@@ -1,0 +1,297 @@
+import { NextRequest, NextResponse } from "next/server";
+import { pool } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
+
+const cleanOptionalText = (value: unknown) => {
+  const text = String(value ?? "").trim();
+  return text || null;
+};
+
+export async function POST(request: NextRequest) {
+  let connection;
+
+  try {
+    const data = await request.json();
+
+    const itemName = String(data.itemName || "").trim();
+    const itemCode = String(data.itemCode || "").trim();
+    const category = String(data.category || "").trim();
+    const unit = String(data.unit || "").trim();
+    const brand = cleanOptionalText(data.brand);
+    const barcode = cleanOptionalText(data.barcode);
+    const supplierId = data.supplierId ? Number(data.supplierId) : null;
+    const invoiceNo = cleanOptionalText(data.invoiceNo);
+    const transactionDate = String(data.transactionDate || "").trim();
+    const createdBy = cleanOptionalText(data.createdBy);
+    const notes = cleanOptionalText(data.notes);
+
+    const quantity = Number(data.quantity);
+    const unitPrice = Number(data.unitPrice);
+    const discountAmount = Number(data.discount || 0);
+    const minStockLevel = Number(data.minStockLevel || 0);
+
+    const today = new Date().toISOString().split("T")[0];
+
+    if (!itemName || !itemCode || !category || !unit) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Item name, item code, category and unit are required.",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      return NextResponse.json(
+        { success: false, message: "Quantity must be greater than zero." },
+        { status: 400 },
+      );
+    }
+
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+      return NextResponse.json(
+        { success: false, message: "Unit price cannot be negative." },
+        { status: 400 },
+      );
+    }
+
+    if (!Number.isFinite(discountAmount) || discountAmount < 0) {
+      return NextResponse.json(
+        { success: false, message: "Discount cannot be negative." },
+        { status: 400 },
+      );
+    }
+
+    if (!Number.isFinite(minStockLevel) || minStockLevel < 0) {
+      return NextResponse.json(
+        { success: false, message: "Minimum stock cannot be negative." },
+        { status: 400 },
+      );
+    }
+
+    if (!transactionDate) {
+      return NextResponse.json(
+        { success: false, message: "Transaction date is required." },
+        { status: 400 },
+      );
+    }
+
+    if (transactionDate > today) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Transaction date cannot be in the future.",
+        },
+        { status: 400 },
+      );
+    }
+
+    const grossAmount = quantity * unitPrice;
+
+    if (discountAmount > grossAmount) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Discount cannot be greater than the gross amount.",
+        },
+        { status: 400 },
+      );
+    }
+
+    const totalAmount = grossAmount - discountAmount;
+
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    if (supplierId !== null) {
+      const [supplierRows]: any = await connection.execute(
+        `
+          SELECT id
+          FROM suppliers
+          WHERE id = ?
+            AND is_active = 1
+          LIMIT 1
+        `,
+        [supplierId],
+      );
+
+      if (supplierRows.length === 0) {
+        await connection.rollback();
+
+        return NextResponse.json(
+          { success: false, message: "Selected supplier does not exist." },
+          { status: 400 },
+        );
+      }
+    }
+
+    const [itemRows]: any = await connection.execute(
+      `
+        SELECT id, current_stock
+        FROM items
+        WHERE item_code = ?
+        LIMIT 1
+        FOR UPDATE
+      `,
+      [itemCode],
+    );
+
+    let itemId: number;
+
+    if (itemRows.length > 0) {
+      itemId = Number(itemRows[0].id);
+
+      await connection.execute(
+        `
+          UPDATE items
+          SET
+            name = ?,
+            category = ?,
+            unit = ?,
+            brand = ?,
+            barcode = ?,
+            min_stock_level = ?,
+            current_stock = COALESCE(current_stock, 0) + ?
+          WHERE id = ?
+        `,
+        [
+          itemName,
+          category,
+          unit,
+          brand,
+          barcode,
+          minStockLevel,
+          quantity,
+          itemId,
+        ],
+      );
+    } else {
+      if (barcode) {
+        const [barcodeRows]: any = await connection.execute(
+          `
+            SELECT id
+            FROM items
+            WHERE barcode = ?
+            LIMIT 1
+          `,
+          [barcode],
+        );
+
+        if (barcodeRows.length > 0) {
+          await connection.rollback();
+
+          return NextResponse.json(
+            {
+              success: false,
+              message: "This barcode is already assigned to another item.",
+            },
+            { status: 409 },
+          );
+        }
+      }
+
+      const [insertItem]: any = await connection.execute(
+        `
+          INSERT INTO items
+          (
+            item_code,
+            name,
+            category,
+            unit,
+            brand,
+            barcode,
+            current_stock,
+            min_stock_level
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `,
+        [
+          itemCode,
+          itemName,
+          category,
+          unit,
+          brand,
+          barcode,
+          quantity,
+          minStockLevel,
+        ],
+      );
+
+      itemId = Number(insertItem.insertId);
+    }
+
+    const [insertEntry]: any = await connection.execute(
+      `
+        INSERT INTO stock_entries
+        (
+          item_id,
+          supplier_id,
+          entry_type,
+          quantity,
+          unit_price,
+          discount_amount,
+          total_amount,
+          invoice_no,
+          transaction_date,
+          created_by,
+          notes
+        )
+        VALUES (?, ?, 'IN', ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+      [
+        itemId,
+        supplierId,
+        quantity,
+        unitPrice,
+        discountAmount,
+        totalAmount,
+        invoiceNo,
+        transactionDate,
+        createdBy,
+        notes,
+      ],
+    );
+
+    await connection.commit();
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: "Stock successfully added and inventory updated.",
+        itemId,
+        entryId: Number(insertEntry.insertId),
+      },
+      { status: 201 },
+    );
+  } catch (error: any) {
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch {
+        // Ignore rollback errors and return the original database error.
+      }
+    }
+
+    console.error("POST Add Stock Error:", error);
+
+    const duplicateEntry =
+      error?.code === "ER_DUP_ENTRY" ||
+      String(error?.message || "").includes("Duplicate entry");
+
+    return NextResponse.json(
+      {
+        success: false,
+        message: duplicateEntry
+          ? "Item code or barcode already exists."
+          : error.message || "Failed to add stock.",
+      },
+      { status: duplicateEntry ? 409 : 500 },
+    );
+  } finally {
+    if (connection) {
+      connection.release();
+    }
+  }
+}
