@@ -1,25 +1,12 @@
 "use client";
 
-import {
-  Eye,
-  EyeOff,
-  Loader2,
-  Save,
-  ShieldCheck,
-  User,
-  X,
-} from "lucide-react";
-import React, {
-  useEffect,
-  useState,
-} from "react";
+import { Loader2, Save, ShieldCheck, User, X } from "lucide-react";
+import React, { useEffect, useState } from "react";
 
 import { showToast } from "../../ui/Toast";
 
-type PanelUserRole =
-  | "manager"
-  | "housekeeper"
-  | "chef";
+type PanelUserRole = "manager" | "housekeeper" | "chef";
+type PhoneCode = "+91" | "+1" | "+44";
 
 type EditUserModalProps = {
   isOpen: boolean;
@@ -31,28 +18,106 @@ type EditUserModalProps = {
 type FormData = {
   name: string;
   email: string;
+  phoneCode: PhoneCode;
   phoneNumber: string;
   role: PanelUserRole;
   isActive: boolean;
-  newPassword: string;
 };
 
 type UserResponse = {
   success?: boolean;
-  user?: Omit<FormData, "newPassword"> & {
+  user?: {
     id: number;
+    name: string;
+    email: string;
+    phoneNumber: string;
+    role: PanelUserRole;
+    isActive: boolean;
   };
   message?: string;
   error?: string;
 };
 
+const PHONE_CODES: Array<{
+  value: PhoneCode;
+  label: string;
+}> = [
+  {
+    value: "+91",
+    label: "(+91)",
+  },
+  {
+    value: "+1",
+    label: "(+1)",
+  },
+  {
+    value: "+44",
+    label: "(+44)",
+  },
+];
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const emptyForm: FormData = {
   name: "",
   email: "",
+  phoneCode: "+91",
   phoneNumber: "",
   role: "manager",
   isActive: true,
-  newPassword: "",
+};
+
+const parseStoredPhone = (
+  value: string,
+): {
+  phoneCode: PhoneCode;
+  phoneNumber: string;
+} => {
+  const normalized = String(value || "")
+    .trim()
+    .replace(/[\s()-]/g, "");
+
+  const matchingCode = PHONE_CODES.find(({ value: code }) =>
+    normalized.startsWith(code),
+  );
+
+  if (matchingCode) {
+    return {
+      phoneCode: matchingCode.value,
+      phoneNumber: normalized
+        .slice(matchingCode.value.length)
+        .replace(/\D/g, "")
+        .slice(0, 10),
+    };
+  }
+
+  const digits = normalized.replace(/\D/g, "");
+
+  if (digits.length > 10 && digits.startsWith("91")) {
+    return {
+      phoneCode: "+91",
+      phoneNumber: digits.slice(2).slice(0, 10),
+    };
+  }
+
+  if (digits.length > 10 && digits.startsWith("44")) {
+    return {
+      phoneCode: "+44",
+      phoneNumber: digits.slice(2).slice(0, 10),
+    };
+  }
+
+  if (digits.length > 10 && digits.startsWith("1")) {
+    return {
+      phoneCode: "+1",
+      phoneNumber: digits.slice(1).slice(0, 10),
+    };
+  }
+
+  return {
+    phoneCode: "+91",
+    phoneNumber: digits.slice(0, 10),
+  };
 };
 
 export default function EditUserModal({
@@ -61,20 +126,13 @@ export default function EditUserModal({
   onClose,
   onSaved,
 }: EditUserModalProps) {
-  const [formData, setFormData] =
-    useState<FormData>(emptyForm);
+  const [formData, setFormData] = useState<FormData>(emptyForm);
 
-  const [isFetching, setIsFetching] =
-    useState(false);
+  const [isFetching, setIsFetching] = useState(false);
 
-  const [isSaving, setIsSaving] =
-    useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
-  const [errorMessage, setErrorMessage] =
-    useState("");
-
-  const [showPassword, setShowPassword] =
-    useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const inputClass =
     "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/15";
@@ -87,42 +145,28 @@ export default function EditUserModal({
       setErrorMessage("");
 
       try {
-        const response = await fetch(
-          `/api/users/${userId}`,
-          {
-            cache: "no-store",
-          },
-        );
+        const response = await fetch(`/api/users/${userId}`, {
+          cache: "no-store",
+        });
 
-        const result =
-          (await response.json()) as UserResponse;
+        const result = (await response.json()) as UserResponse;
 
-        if (
-          !response.ok ||
-          !result.success ||
-          !result.user
-        ) {
-          throw new Error(
-            result.error ||
-              "Failed to fetch panel user.",
-          );
+        if (!response.ok || !result.success || !result.user) {
+          throw new Error(result.error || "Failed to fetch panel user.");
         }
+
+        const parsedPhone = parseStoredPhone(result.user.phoneNumber);
 
         setFormData({
           name: result.user.name || "",
           email: result.user.email || "",
-          phoneNumber:
-            result.user.phoneNumber || "",
+          phoneCode: parsedPhone.phoneCode,
+          phoneNumber: parsedPhone.phoneNumber,
           role: result.user.role,
-          isActive:
-            result.user.isActive ?? true,
-          newPassword: "",
+          isActive: result.user.isActive ?? true,
         });
       } catch (error) {
-        console.error(
-          "Edit user fetch error:",
-          error,
-        );
+        console.error("Edit user fetch error:", error);
 
         setErrorMessage(
           error instanceof Error
@@ -142,14 +186,11 @@ export default function EditUserModal({
 
     setFormData(emptyForm);
     setErrorMessage("");
-    setShowPassword(false);
     onClose();
   };
 
   const handleChange = (
-    event: React.ChangeEvent<
-      HTMLInputElement | HTMLSelectElement
-    >,
+    event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     const { name, value } = event.target;
 
@@ -159,72 +200,75 @@ export default function EditUserModal({
     }));
   };
 
-  const handleSubmit = async (
-    event: React.FormEvent<HTMLFormElement>,
+  const handlePhoneNumberChange = (
+    event: React.ChangeEvent<HTMLInputElement>,
   ) => {
+    const digitsOnly = event.target.value.replace(/\D/g, "").slice(0, 10);
+
+    setFormData((previous) => ({
+      ...previous,
+      phoneNumber: digitsOnly,
+    }));
+  };
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (!userId) return;
 
-    if (
-      !formData.name.trim() ||
-      !formData.email.trim() ||
-      !formData.phoneNumber.trim()
-    ) {
-      showToast(
-        "Please fill all required fields.",
-        "error",
-      );
+    const normalizedName = formData.name.trim();
+    const normalizedEmail = formData.email.trim().toLowerCase();
+    const normalizedPhone = formData.phoneNumber.trim();
+
+    if (!normalizedName || !normalizedEmail || !normalizedPhone) {
+      showToast("Please fill all required fields.", "error");
+      return;
+    }
+
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      showToast("Enter a valid email address.", "error");
+      return;
+    }
+
+    if (!/^\d{7,10}$/.test(normalizedPhone)) {
+      showToast("Phone number must contain between 7 and 10 digits.", "error");
       return;
     }
 
     setIsSaving(true);
 
     try {
-      const response = await fetch(
-        `/api/users/${userId}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            ...formData,
-            name: formData.name.trim(),
-            email: formData.email.trim(),
-            phoneNumber:
-              formData.phoneNumber.trim(),
-          }),
+      const response = await fetch(`/api/users/${userId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
         },
-      );
+        body: JSON.stringify({
+          name: normalizedName,
+          email: normalizedEmail,
+          phoneNumber: `${formData.phoneCode}${normalizedPhone}`,
+          role: formData.role,
+          isActive: formData.isActive,
+        }),
+      });
 
-      const result =
-        (await response.json()) as UserResponse;
+      const result = (await response.json()) as UserResponse;
 
       if (!response.ok || !result.success) {
-        throw new Error(
-          result.error ||
-            "Failed to update panel user.",
-        );
+        throw new Error(result.error || "Failed to update panel user.");
       }
 
       showToast(
-        result.message ||
-          "Panel user updated successfully.",
+        result.message || "Panel user updated successfully.",
         "success",
       );
 
       onSaved();
     } catch (error) {
-      console.error(
-        "Edit panel user error:",
-        error,
-      );
+      console.error("Edit panel user error:", error);
 
       showToast(
-        error instanceof Error
-          ? error.message
-          : "Failed to update panel user.",
+        error instanceof Error ? error.message : "Failed to update panel user.",
         "error",
       );
     } finally {
@@ -267,10 +311,7 @@ export default function EditUserModal({
 
         {isFetching ? (
           <div className="flex min-h-[420px] flex-col items-center justify-center gap-3 bg-[#f8faf9]">
-            <Loader2
-              size={34}
-              className="animate-spin text-[#0F2C23]"
-            />
+            <Loader2 size={34} className="animate-spin text-[#0F2C23]" />
             <p className="text-sm font-medium text-gray-500">
               Loading user information...
             </p>
@@ -280,12 +321,8 @@ export default function EditUserModal({
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-red-50 text-red-500">
               <User size={24} />
             </div>
-            <p className="font-bold text-[#0F2C23]">
-              User could not be loaded
-            </p>
-            <p className="mt-2 text-sm text-gray-500">
-              {errorMessage}
-            </p>
+            <p className="font-bold text-[#0F2C23]">User could not be loaded</p>
+            <p className="mt-2 text-sm text-gray-500">{errorMessage}</p>
           </div>
         ) : (
           <form
@@ -306,12 +343,10 @@ export default function EditUserModal({
                       {formData.role}
                     </p>
                     <h3 className="truncate font-serif text-xl font-bold text-white">
-                      {formData.name ||
-                        "Panel User"}
+                      {formData.name || "Panel User"}
                     </h3>
                     <p className="mt-1 text-sm text-white/60">
-                      Update login, role and account
-                      status.
+                      Update user details, role and account status.
                     </p>
                   </div>
                 </div>
@@ -321,10 +356,7 @@ export default function EditUserModal({
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                   <div>
                     <label className="mb-2 block text-sm font-semibold text-gray-700">
-                      Full Name{" "}
-                      <span className="text-red-500">
-                        *
-                      </span>
+                      Full Name <span className="text-red-500">*</span>
                     </label>
                     <input
                       required
@@ -337,10 +369,7 @@ export default function EditUserModal({
 
                   <div>
                     <label className="mb-2 block text-sm font-semibold text-gray-700">
-                      Email{" "}
-                      <span className="text-red-500">
-                        *
-                      </span>
+                      Email <span className="text-red-500">*</span>
                     </label>
                     <input
                       required
@@ -348,32 +377,35 @@ export default function EditUserModal({
                       name="email"
                       value={formData.email}
                       onChange={handleChange}
+                      autoComplete="email"
                       className={inputClass}
                     />
                   </div>
 
                   <div>
                     <label className="mb-2 block text-sm font-semibold text-gray-700">
-                      Phone Number{" "}
-                      <span className="text-red-500">
-                        *
-                      </span>
+                      Phone Number <span className="text-red-500">*</span>
                     </label>
-                    <input
-                      required
-                      name="phoneNumber"
-                      value={formData.phoneNumber}
-                      onChange={handleChange}
-                      className={inputClass}
-                    />
+
+                    <div className="flex overflow-hidden rounded-xl border border-gray-200 bg-white transition-colors focus-within:border-[#b89565] focus-within:ring-2 focus-within:ring-[#b89565]/15">
+                      <input
+                        required
+                        type="tel"
+                        name="phoneNumber"
+                        value={formData.phoneNumber}
+                        onChange={handlePhoneNumberChange}
+                        inputMode="numeric"
+                        minLength={10}
+                        maxLength={10}
+                        placeholder="Enter phone number"
+                        className="min-w-0 flex-1 bg-white px-4 py-3 text-sm text-gray-700 outline-none"
+                      />
+                    </div>
                   </div>
 
                   <div>
                     <label className="mb-2 block text-sm font-semibold text-gray-700">
-                      Role{" "}
-                      <span className="text-red-500">
-                        *
-                      </span>
+                      Role <span className="text-red-500">*</span>
                     </label>
                     <select
                       required
@@ -382,61 +414,10 @@ export default function EditUserModal({
                       onChange={handleChange}
                       className={inputClass}
                     >
-                      <option value="manager">
-                        Manager
-                      </option>
-                      <option value="housekeeper">
-                        Housekeeper
-                      </option>
-                      <option value="chef">
-                        Chef
-                      </option>
+                      <option value="manager">Manager</option>
+                      <option value="housekeeper">Housekeeper</option>
+                      <option value="chef">Chef</option>
                     </select>
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="mb-2 block text-sm font-semibold text-gray-700">
-                      New Password
-                    </label>
-
-                    <div className="relative">
-                      <input
-                        type={
-                          showPassword
-                            ? "text"
-                            : "password"
-                        }
-                        name="newPassword"
-                        value={formData.newPassword}
-                        onChange={handleChange}
-                        minLength={8}
-                        autoComplete="new-password"
-                        placeholder="Leave blank to keep the current password"
-                        className={`${inputClass} pr-12`}
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setShowPassword(
-                            (previous) =>
-                              !previous,
-                          )
-                        }
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#0F2C23]"
-                        aria-label={
-                          showPassword
-                            ? "Hide password"
-                            : "Show password"
-                        }
-                      >
-                        {showPassword ? (
-                          <EyeOff size={18} />
-                        ) : (
-                          <Eye size={18} />
-                        )}
-                      </button>
-                    </div>
                   </div>
 
                   <div className="sm:col-span-2">
@@ -453,22 +434,15 @@ export default function EditUserModal({
                       <button
                         type="button"
                         role="switch"
-                        aria-checked={
-                          formData.isActive
-                        }
+                        aria-checked={formData.isActive}
                         onClick={() =>
-                          setFormData(
-                            (previous) => ({
-                              ...previous,
-                              isActive:
-                                !previous.isActive,
-                            }),
-                          )
+                          setFormData((previous) => ({
+                            ...previous,
+                            isActive: !previous.isActive,
+                          }))
                         }
                         className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                          formData.isActive
-                            ? "bg-[#0F2C23]"
-                            : "bg-gray-200"
+                          formData.isActive ? "bg-[#0F2C23]" : "bg-gray-200"
                         }`}
                       >
                         <span
@@ -501,16 +475,11 @@ export default function EditUserModal({
                 className="flex items-center gap-2 rounded-lg bg-[#0F2C23] px-5 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-[#1a4034] disabled:opacity-60"
               >
                 {isSaving ? (
-                  <Loader2
-                    size={17}
-                    className="animate-spin"
-                  />
+                  <Loader2 size={17} className="animate-spin" />
                 ) : (
                   <Save size={17} />
                 )}
-                {isSaving
-                  ? "Saving..."
-                  : "Save Changes"}
+                {isSaving ? "Saving..." : "Save Changes"}
               </button>
             </div>
           </form>

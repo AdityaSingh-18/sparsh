@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Edit2,
+  Eye,
   Loader2,
   RefreshCw,
   Search,
@@ -20,6 +21,7 @@ export type PanelUser = {
   phoneNumber: string;
   role: PanelUserRole;
   isActive: boolean;
+  lastLoginAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -44,13 +46,12 @@ type UsersTableProps = {
   statusFilter: StatusFilter;
   isLoading: boolean;
   errorMessage: string;
-  updatingStatusId: number | null;
   onSearchTermChange: (value: string) => void;
   onRoleFilterChange: (value: RoleFilter) => void;
   onStatusFilterChange: (value: StatusFilter) => void;
   onPageChange: (page: number) => void;
   onRefresh: () => void;
-  onStatusChange: (user: PanelUser) => void;
+  onView: (user: PanelUser) => void;
   onEdit: (user: PanelUser) => void;
   onDelete: (user: PanelUser) => void;
 };
@@ -67,22 +68,24 @@ const roleBadgeClass: Record<PanelUserRole, string> = {
   chef: "border-amber-100 bg-amber-50 text-amber-700",
 };
 
-const formatDate = (value: string) => {
-  if (!value) {
-    return "—";
+const avatarClass: Record<PanelUserRole, string> = {
+  manager: "border-blue-100 bg-blue-50 text-blue-700",
+  housekeeper: "border-violet-100 bg-violet-50 text-violet-700",
+  chef: "border-amber-100 bg-amber-50 text-amber-700",
+};
+
+const getInitials = (name: string) => {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+
+  if (words.length === 0) {
+    return "U";
   }
 
-  const date = new Date(`${value}T00:00:00`);
-
-  if (Number.isNaN(date.getTime())) {
-    return "—";
+  if (words.length === 1) {
+    return words[0].slice(0, 2).toUpperCase();
   }
 
-  return date.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase();
 };
 
 export default function UsersTable({
@@ -94,13 +97,12 @@ export default function UsersTable({
   statusFilter,
   isLoading,
   errorMessage,
-  updatingStatusId,
   onSearchTermChange,
   onRoleFilterChange,
   onStatusFilterChange,
   onPageChange,
   onRefresh,
-  onStatusChange,
+  onView,
   onEdit,
   onDelete,
 }: UsersTableProps) {
@@ -189,7 +191,7 @@ export default function UsersTable({
 
       <div className="flex flex-col gap-2 border-b border-gray-100 bg-[#f8faf9] px-4 py-3 text-sm text-gray-500 sm:flex-row sm:items-center sm:justify-between">
         <p>
-          {(!isLoading && pagination.totalItems > 0)
+          {!isLoading && pagination.totalItems > 0
             ? `Showing ${startEntry} to ${endEntry} of ${pagination.totalItems} users`
             : ""}
         </p>
@@ -248,32 +250,29 @@ export default function UsersTable({
             </p>
           </div>
         ) : (
-          <table className="w-full min-w-[920px] border-collapse">
+          <table className="w-full min-w-[980px] border-collapse">
             <thead className="sticky top-0 z-20 bg-white shadow-sm">
               <tr>
-                {[
-                  "USER",
-                  "CONTACT",
-                  "ROLE",
-                  "STATUS",
-                  "CREATED",
-                  "ACTIONS",
-                ].map((header) => (
-                  <th
-                    key={header}
-                    className={`border-b border-gray-100 bg-white p-4 text-[12px] font-bold tracking-wider text-[#64748b] ${
-                      header === "USER" || header === "CONTACT"
-                        ? "text-left"
-                        : "text-center"
-                    } ${
-                      header === "ACTIONS"
-                        ? "sticky right-0 z-30 shadow-[-4px_0_10px_rgba(0,0,0,0.02)]"
-                        : ""
-                    }`}
-                  >
-                    {header}
-                  </th>
-                ))}
+                {["USER", "CONTACT", "EMAIL", "ROLE", "STATUS", "ACTIONS"].map(
+                  (header) => (
+                    <th
+                      key={header}
+                      className={`whitespace-nowrap border-b border-gray-100 bg-white p-4 text-[12px] font-bold tracking-wider text-[#64748b] ${
+                        header === "USER" ||
+                        header === "CONTACT" ||
+                        header === "EMAIL"
+                          ? "text-left"
+                          : "text-center"
+                      } ${
+                        header === "ACTIONS"
+                          ? "sticky right-0 z-30 shadow-[-4px_0_10px_rgba(0,0,0,0.02)]"
+                          : ""
+                      }`}
+                    >
+                      {header}
+                    </th>
+                  ),
+                )}
               </tr>
             </thead>
 
@@ -281,30 +280,34 @@ export default function UsersTable({
               {users.map((user) => (
                 <tr
                   key={user.id}
-                  className="border-b border-gray-50 transition-colors last:border-none hover:bg-slate-50/50"
+                  className="group border-b border-gray-50 transition-colors last:border-none hover:bg-slate-50/50"
                 >
                   <td className="whitespace-nowrap p-4 text-left">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E6F0ED] font-bold text-[#0F2C23]">
-                        {user.name.slice(0, 1).toUpperCase()}
+                      <div
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-sm font-extrabold tracking-wide shadow-sm ring-2 ring-white ${avatarClass[user.role]}`}
+                        aria-hidden="true"
+                      >
+                        {getInitials(user.name)}
                       </div>
 
-                      <div>
-                        <p className="text-sm font-bold text-[#334155]">
+                      <div className="min-w-0">
+                        <p className="max-w-[220px] truncate text-sm font-bold text-[#047857]">
                           {user.name}
                         </p>
-                        <p className="mt-0.5 text-xs text-gray-400">
-                          User ID #{user.id}
+                        <p className="mt-0.5 text-[11px] font-semibold text-gray-400">
+                          {roleLabel[user.role]}
                         </p>
                       </div>
                     </div>
                   </td>
 
-                  <td className="whitespace-nowrap p-4 text-left">
-                    <p className="text-[13px] font-medium text-[#475569]">
-                      {user.phoneNumber}
-                    </p>
-                    <p className="mt-0.5 text-xs text-gray-400">{user.email}</p>
+                  <td className="whitespace-nowrap p-4 text-left text-[13px] font-medium text-[#475569]">
+                    {user.phoneNumber || "—"}
+                  </td>
+
+                  <td className="whitespace-nowrap p-4 text-left text-[13px] font-medium text-[#475569]">
+                    {user.email || "—"}
                   </td>
 
                   <td className="whitespace-nowrap p-4 text-center">
@@ -316,51 +319,35 @@ export default function UsersTable({
                   </td>
 
                   <td className="whitespace-nowrap p-4 text-center">
-                    <div className="inline-flex items-center gap-3">
+                    <span
+                      className={`inline-flex rounded-full border px-3 py-1.5 text-xs font-bold ${
+                        user.isActive
+                          ? "border-green-100 bg-green-50 text-green-700"
+                          : "border-gray-200 bg-gray-100 text-gray-500"
+                      }`}
+                    >
+                      {user.isActive ? "Active" : "Inactive"}
+                    </span>
+                  </td>
+
+                  <td className="sticky right-0 z-10 whitespace-nowrap bg-white p-4 text-center shadow-[-4px_0_10px_rgba(0,0,0,0.02)] transition-colors group-hover:bg-slate-50">
+                    <div className="flex items-center justify-center gap-3">
                       <button
                         type="button"
-                        role="switch"
-                        aria-checked={user.isActive}
-                        onClick={() => onStatusChange(user)}
-                        disabled={updatingStatusId === user.id}
-                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                          user.isActive ? "bg-[#0F2C23]" : "bg-gray-200"
-                        } disabled:opacity-50`}
+                        onClick={() => onView(user)}
+                        className="rounded-lg border border-gray-200 bg-white p-2 text-gray-500 transition-all hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600"
+                        aria-label={`View ${user.name}`}
+                        title="View user"
                       >
-                        <span
-                          className={`h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
-                            user.isActive
-                              ? "translate-x-[22px]"
-                              : "translate-x-0.5"
-                          }`}
-                        />
+                        <Eye size={16} />
                       </button>
 
-                      <span
-                        className={`text-xs font-bold ${
-                          user.isActive ? "text-green-700" : "text-gray-400"
-                        }`}
-                      >
-                        {updatingStatusId === user.id
-                          ? "Updating..."
-                          : user.isActive
-                            ? "Active"
-                            : "Inactive"}
-                      </span>
-                    </div>
-                  </td>
-
-                  <td className="whitespace-nowrap p-4 text-center text-sm font-medium text-[#64748b]">
-                    {formatDate(user.createdAt)}
-                  </td>
-
-                  <td className="sticky right-0 z-10 whitespace-nowrap bg-white p-4 text-center shadow-[-4px_0_10px_rgba(0,0,0,0.02)]">
-                    <div className="flex items-center justify-center gap-2">
                       <button
                         type="button"
                         onClick={() => onEdit(user)}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:border-[#b89565] hover:bg-[#f8f3eb] hover:text-[#0F2C23]"
+                        className="rounded-lg border border-gray-200 bg-white p-2 text-gray-500 transition-all hover:border-yellow-300 hover:bg-yellow-50 hover:text-yellow-600"
                         aria-label={`Edit ${user.name}`}
+                        title="Edit user"
                       >
                         <Edit2 size={16} />
                       </button>
@@ -368,8 +355,9 @@ export default function UsersTable({
                       <button
                         type="button"
                         onClick={() => onDelete(user)}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-red-100 text-red-500 transition-colors hover:bg-red-50"
+                        className="rounded-lg border border-gray-200 bg-white p-2 text-gray-500 transition-all hover:border-red-300 hover:bg-red-50 hover:text-red-600"
                         aria-label={`Delete ${user.name}`}
+                        title="Delete user"
                       >
                         <Trash2 size={16} />
                       </button>

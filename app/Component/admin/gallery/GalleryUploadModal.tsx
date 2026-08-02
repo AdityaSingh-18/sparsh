@@ -1,12 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import {
-  Image as ImageIcon,
-  Loader2,
-  UploadCloud,
-  X,
-} from "lucide-react";
+import { Image as ImageIcon, Loader2, UploadCloud, X } from "lucide-react";
 import {
   type ChangeEvent,
   type DragEvent,
@@ -20,14 +15,15 @@ import toast from "react-hot-toast";
 type GalleryUploadModalProps = {
   isOpen: boolean;
   onClose: () => void;
+  onUploaded: () => void;
 };
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
-
 export default function GalleryUploadModal({
   isOpen,
   onClose,
+  onUploaded,
 }: GalleryUploadModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -195,10 +191,8 @@ export default function GalleryUploadModal({
         id: uploadToast,
       });
 
-      window.dispatchEvent(new Event("image-uploaded"));
-
       resetForm();
-      onClose();
+      onUploaded();
     } catch (error: any) {
       console.error("Gallery upload error:", error);
 
@@ -325,18 +319,10 @@ export default function GalleryUploadModal({
                   <option value="" disabled>
                     Select Category...
                   </option>
-                  <option value="pool">
-                    The Pool
-                  </option>
-                  <option value="rooms">
-                    Boutique Stays
-                  </option>
-                  <option value="events">
-                    Celebrations
-                  </option>
-                  <option value="gaming">
-                    Gaming Zone
-                  </option>
+                  <option value="pool">The Pool</option>
+                  <option value="rooms">Boutique Stays</option>
+                  <option value="events">Celebrations</option>
+                  <option value="gaming">Gaming Zone</option>
                 </select>
               </div>
             </div>

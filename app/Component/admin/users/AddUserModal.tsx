@@ -1,22 +1,11 @@
 "use client";
 
-import {
-  Eye,
-  EyeOff,
-  Loader2,
-  Save,
-  ShieldCheck,
-  User,
-  X,
-} from "lucide-react";
+import { Eye, EyeOff, Loader2, Save, ShieldCheck, User, X } from "lucide-react";
 import React, { useState } from "react";
 
 import { showToast } from "../../ui/Toast";
 
-type PanelUserRole =
-  | "manager"
-  | "housekeeper"
-  | "chef";
+type PanelUserRole = "manager" | "housekeeper" | "chef";
 
 type AddUserModalProps = {
   isOpen: boolean;
@@ -39,6 +28,8 @@ type AddUserResponse = {
   error?: string;
 };
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const initialFormData: FormData = {
   name: "",
   email: "",
@@ -53,14 +44,11 @@ export default function AddUserModal({
   onClose,
   onSaved,
 }: AddUserModalProps) {
-  const [formData, setFormData] =
-    useState<FormData>(initialFormData);
+  const [formData, setFormData] = useState<FormData>(initialFormData);
 
-  const [isSaving, setIsSaving] =
-    useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
-  const [showPassword, setShowPassword] =
-    useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const inputClass =
     "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/15";
@@ -74,9 +62,7 @@ export default function AddUserModal({
   };
 
   const handleChange = (
-    event: React.ChangeEvent<
-      HTMLInputElement | HTMLSelectElement
-    >,
+    event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     const { name, value } = event.target;
 
@@ -86,75 +72,58 @@ export default function AddUserModal({
     }));
   };
 
-  const handleSubmit = async (
-    event: React.FormEvent<HTMLFormElement>,
-  ) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (
-      !formData.name.trim() ||
-      !formData.email.trim() ||
-      !formData.phoneNumber.trim() ||
-      !formData.password
-    ) {
-      showToast(
-        "Please fill all required fields.",
-        "error",
-      );
+    const name = formData.name.trim();
+    const email = formData.email.trim().toLowerCase();
+    const phoneNumber = formData.phoneNumber.trim();
+
+    if (!name || !email || !phoneNumber || !formData.password) {
+      showToast("Please fill all required fields.", "error");
+
+      return;
+    }
+
+    if (!EMAIL_REGEX.test(email)) {
+      showToast("Enter a valid email address.", "error");
+
       return;
     }
 
     setIsSaving(true);
 
     try {
-      const response = await fetch(
-        "/api/users",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            ...formData,
-            name: formData.name.trim(),
-            email: formData.email.trim(),
-            phoneNumber:
-              formData.phoneNumber.trim(),
-          }),
+      const response = await fetch("/api/users", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
         },
-      );
+        body: JSON.stringify({
+          ...formData,
+          name,
+          email,
+          phoneNumber,
+        }),
+      });
 
-      const result =
-        (await response.json()) as AddUserResponse;
+      const result = (await response.json()) as AddUserResponse;
 
       if (!response.ok || !result.success) {
-        throw new Error(
-          result.error ||
-            "Failed to add panel user.",
-        );
+        showToast(result.error || "Failed to add panel user.", "error");
+
+        return;
       }
 
-      showToast(
-        result.message ||
-          "Panel user added successfully.",
-        "success",
-      );
+      showToast(result.message || "Panel user added successfully.", "success");
 
       setFormData(initialFormData);
       setShowPassword(false);
       onSaved();
     } catch (error) {
-      console.error(
-        "Add panel user error:",
-        error,
-      );
+      console.warn("Add panel user request failed:", error);
 
-      showToast(
-        error instanceof Error
-          ? error.message
-          : "Failed to add panel user.",
-        "error",
-      );
+      showToast("Unable to connect to the server. Please try again.", "error");
     } finally {
       setIsSaving(false);
     }
@@ -194,10 +163,7 @@ export default function AddUserModal({
           </button>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="overflow-y-auto bg-[#f8faf9]"
-        >
+        <form onSubmit={handleSubmit} className="overflow-y-auto bg-[#f8faf9]">
           <div className="space-y-5 p-4 sm:p-6 lg:p-7">
             <section className="relative overflow-hidden rounded-2xl bg-[#0F2C23] p-5 shadow-sm sm:p-6">
               <div className="pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full border-[28px] border-white/5" />
@@ -209,12 +175,12 @@ export default function AddUserModal({
 
                 <div>
                   <h3 className="font-serif text-xl font-bold text-white">
-                    Create panel access
+                    Add panel user
                   </h3>
+
                   <p className="mt-1 text-sm leading-6 text-white/60">
-                    Managers use shared manager
-                    permissions. Chef and housekeeper
-                    receive full access to their own panel.
+                    Create a new user account and assign the appropriate role
+                    and access status.
                   </p>
                 </div>
               </div>
@@ -239,10 +205,7 @@ export default function AddUserModal({
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <div>
                   <label className="mb-2 block text-sm font-semibold text-gray-700">
-                    Full Name{" "}
-                    <span className="text-red-500">
-                      *
-                    </span>
+                    Full Name <span className="text-red-500">*</span>
                   </label>
 
                   <input
@@ -257,10 +220,7 @@ export default function AddUserModal({
 
                 <div>
                   <label className="mb-2 block text-sm font-semibold text-gray-700">
-                    Email{" "}
-                    <span className="text-red-500">
-                      *
-                    </span>
+                    Email <span className="text-red-500">*</span>
                   </label>
 
                   <input
@@ -276,15 +236,15 @@ export default function AddUserModal({
 
                 <div>
                   <label className="mb-2 block text-sm font-semibold text-gray-700">
-                    Phone Number{" "}
-                    <span className="text-red-500">
-                      *
-                    </span>
+                    Phone Number <span className="text-red-500">*</span>
                   </label>
 
                   <input
                     required
                     name="phoneNumber"
+                    inputMode="numeric"
+                    minLength={10}
+                    maxLength={10}
                     value={formData.phoneNumber}
                     onChange={handleChange}
                     placeholder="Enter phone number"
@@ -294,10 +254,7 @@ export default function AddUserModal({
 
                 <div>
                   <label className="mb-2 block text-sm font-semibold text-gray-700">
-                    Role{" "}
-                    <span className="text-red-500">
-                      *
-                    </span>
+                    Role <span className="text-red-500">*</span>
                   </label>
 
                   <select
@@ -307,34 +264,21 @@ export default function AddUserModal({
                     onChange={handleChange}
                     className={inputClass}
                   >
-                    <option value="manager">
-                      Manager
-                    </option>
-                    <option value="housekeeper">
-                      Housekeeper
-                    </option>
-                    <option value="chef">
-                      Chef
-                    </option>
+                    <option value="manager">Manager</option>
+                    <option value="housekeeper">Housekeeper</option>
+                    <option value="chef">Chef</option>
                   </select>
                 </div>
 
                 <div className="sm:col-span-2">
                   <label className="mb-2 block text-sm font-semibold text-gray-700">
-                    Password{" "}
-                    <span className="text-red-500">
-                      *
-                    </span>
+                    Password <span className="text-red-500">*</span>
                   </label>
 
                   <div className="relative">
                     <input
                       required
-                      type={
-                        showPassword
-                          ? "text"
-                          : "password"
-                      }
+                      type={showPassword ? "text" : "password"}
                       name="password"
                       value={formData.password}
                       onChange={handleChange}
@@ -346,29 +290,18 @@ export default function AddUserModal({
 
                     <button
                       type="button"
-                      onClick={() =>
-                        setShowPassword(
-                          (previous) => !previous,
-                        )
-                      }
+                      onClick={() => setShowPassword((previous) => !previous)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 transition-colors hover:text-[#0F2C23]"
                       aria-label={
-                        showPassword
-                          ? "Hide password"
-                          : "Show password"
+                        showPassword ? "Hide password" : "Show password"
                       }
                     >
-                      {showPassword ? (
-                        <EyeOff size={18} />
-                      ) : (
-                        <Eye size={18} />
-                      )}
+                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                     </button>
                   </div>
 
                   <p className="mt-2 text-xs text-gray-400">
-                    The user will use this password
-                    when logging in.
+                    The user will use this password when logging in.
                   </p>
                 </div>
 
@@ -390,14 +323,11 @@ export default function AddUserModal({
                       onClick={() =>
                         setFormData((previous) => ({
                           ...previous,
-                          isActive:
-                            !previous.isActive,
+                          isActive: !previous.isActive,
                         }))
                       }
                       className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                        formData.isActive
-                          ? "bg-[#0F2C23]"
-                          : "bg-gray-200"
+                        formData.isActive ? "bg-[#0F2C23]" : "bg-gray-200"
                       }`}
                     >
                       <span
@@ -430,17 +360,12 @@ export default function AddUserModal({
               className="flex items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-5 py-2.5 text-sm font-semibold text-white shadow-md transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isSaving ? (
-                <Loader2
-                  size={17}
-                  className="animate-spin"
-                />
+                <Loader2 size={17} className="animate-spin" />
               ) : (
                 <Save size={17} />
               )}
 
-              {isSaving
-                ? "Adding..."
-                : "Add User"}
+              {isSaving ? "Adding..." : "Add User"}
             </button>
           </div>
         </form>

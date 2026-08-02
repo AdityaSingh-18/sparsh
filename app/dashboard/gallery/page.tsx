@@ -2,13 +2,170 @@
 
 import Link from "next/link";
 import { ImagePlus } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
 
-import GalleryList from "../../Component/admin/gallery/GalleryList";
+import GalleryList, {
+  type GalleryCategoryCounts,
+  type GalleryDeleteTarget,
+  type GalleryFilter,
+  type GalleryImage,
+  isGalleryCategory,
+} from "../../Component/admin/gallery/GalleryList";
 import GalleryUploadModal from "../../Component/admin/gallery/GalleryUploadModal";
 
+const emptyCategoryCounts: GalleryCategoryCounts = {
+  pool: 0,
+  rooms: 0,
+  events: 0,
+  gaming: 0,
+};
+
 export default function GalleryPage() {
+  const [images, setImages] = useState<GalleryImage[]>([]);
+  const [activeCategory, setActiveCategory] = useState<GalleryFilter>("all");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+
+  const fetchImages = useCallback(async (showInitialLoader = false) => {
+    if (showInitialLoader) {
+      setIsLoading(true);
+    } else {
+      setIsRefreshing(true);
+    }
+
+    try {
+      const response = await fetch("/api/gallery", {
+        cache: "no-store",
+      });
+
+      const responseText = await response.text();
+      let result: unknown = [];
+
+      try {
+        result = responseText ? JSON.parse(responseText) : [];
+      } catch {
+        result = [];
+      }
+
+      if (!response.ok) {
+        const errorMessage =
+          typeof result === "object" &&
+          result !== null &&
+          "error" in result &&
+          typeof result.error === "string"
+            ? result.error
+            : "Failed to load gallery images.";
+
+        toast.error(errorMessage);
+        return;
+      }
+
+      setImages(Array.isArray(result) ? (result as GalleryImage[]) : []);
+    } catch (error) {
+      console.warn("Gallery request failed:", error);
+
+      toast.error("Unable to load gallery images. Please try again.");
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchImages(true);
+  }, [fetchImages]);
+
+  const categoryCounts = useMemo<GalleryCategoryCounts>(
+    () =>
+      images.reduce(
+        (counts, image) => {
+          if (isGalleryCategory(image.category)) {
+            counts[image.category] += 1;
+          }
+
+          return counts;
+        },
+        {
+          ...emptyCategoryCounts,
+        },
+      ),
+    [images],
+  );
+
+  const visibleImages = useMemo(() => {
+    if (activeCategory === "all") {
+      return images;
+    }
+
+    return images.filter((image) => image.category === activeCategory);
+  }, [activeCategory, images]);
+
+  const handleDeleteImage = async (
+    target: GalleryDeleteTarget,
+  ): Promise<boolean> => {
+    if (deletingId !== null) {
+      return false;
+    }
+
+    setDeletingId(target.id);
+
+    try {
+      const response = await fetch("/api/gallery/delete", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          id: target.id,
+          imageUrl: target.src,
+        }),
+      });
+
+      const responseText = await response.text();
+
+      let result: {
+        success?: boolean;
+        message?: string;
+        error?: string;
+      } = {};
+
+      try {
+        result = responseText ? JSON.parse(responseText) : {};
+      } catch {
+        result = {};
+      }
+
+      if (!response.ok || !result.success) {
+        toast.error(result.error || "Failed to delete the image.");
+
+        return false;
+      }
+
+      setImages((previous) =>
+        previous.filter((image) => image.id !== target.id),
+      );
+
+      toast.success(result.message || "Gallery image deleted successfully.");
+
+      return true;
+    } catch (error) {
+      console.warn("Gallery delete request failed:", error);
+      toast.error("Unable to delete the gallery image. Please try again.");
+
+      return false;
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleUploaded = () => {
+    setIsUploadModalOpen(false);
+    setActiveCategory("all");
+    void fetchImages(false);
+  };
 
   return (
     <div className="relative grid w-full min-w-0 max-w-full grid-cols-1 gap-6">
@@ -42,11 +199,23 @@ export default function GalleryPage() {
         </button>
       </div>
 
-      <GalleryList />
+      <GalleryList
+        images={visibleImages}
+        totalImages={images.length}
+        activeCategory={activeCategory}
+        categoryCounts={categoryCounts}
+        isLoading={isLoading}
+        isRefreshing={isRefreshing}
+        deletingId={deletingId}
+        onCategoryChange={setActiveCategory}
+        onRefresh={() => void fetchImages(false)}
+        onDelete={handleDeleteImage}
+      />
 
       <GalleryUploadModal
         isOpen={isUploadModalOpen}
         onClose={() => setIsUploadModalOpen(false)}
+        onUploaded={handleUploaded}
       />
     </div>
   );

@@ -16,7 +16,7 @@ import AddUserModal from "../../Component/admin/users/AddUserModal";
 import DeleteUserModal from "../../Component/admin/users/DeleteUserModal";
 import EditUserModal from "../../Component/admin/users/EditUserModal";
 import UsersTable from "../../Component/admin/users/UsersTable";
-import { showToast } from "../../Component/ui/Toast";
+import ViewUserModal from "../../Component/admin/users/ViewUserModal";
 
 type PanelUserRole = "manager" | "housekeeper" | "chef";
 
@@ -27,6 +27,7 @@ type PanelUser = {
   phoneNumber: string;
   role: PanelUserRole;
   isActive: boolean;
+  lastLoginAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -107,9 +108,9 @@ export default function PanelUsersPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [viewingUser, setViewingUser] = useState<PanelUser | null>(null);
   const [editUserId, setEditUserId] = useState<number | null>(null);
   const [deleteUser, setDeleteUser] = useState<PanelUser | null>(null);
-  const [updatingStatusId, setUpdatingStatusId] = useState<number | null>(null);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -184,43 +185,6 @@ export default function PanelUsersPage() {
   const refreshUsers = useCallback(() => {
     setRefreshKey((previous) => previous + 1);
   }, []);
-
-  const handleStatusChange = async (user: PanelUser) => {
-    setUpdatingStatusId(user.id);
-
-    try {
-      const response = await fetch(`/api/users/${user.id}/status`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          isActive: !user.isActive,
-        }),
-      });
-
-      const result = await readJsonResponse<UsersResponse>(response);
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.error || "Failed to update user status.");
-      }
-
-      showToast(result.message || "User status updated.", "success");
-
-      refreshUsers();
-    } catch (error) {
-      console.error("Panel user status error:", error);
-
-      showToast(
-        error instanceof Error
-          ? error.message
-          : "Failed to update user status.",
-        "error",
-      );
-    } finally {
-      setUpdatingStatusId(null);
-    }
-  };
 
   const statCards = useMemo(
     () => [
@@ -314,7 +278,6 @@ export default function PanelUsersPage() {
         statusFilter={statusFilter}
         isLoading={isLoading}
         errorMessage={errorMessage}
-        updatingStatusId={updatingStatusId}
         onSearchTermChange={setSearchTerm}
         onRoleFilterChange={(value) => {
           setRoleFilter(value);
@@ -326,7 +289,7 @@ export default function PanelUsersPage() {
         }}
         onPageChange={setCurrentPage}
         onRefresh={refreshUsers}
-        onStatusChange={handleStatusChange}
+        onView={(user) => setViewingUser(user)}
         onEdit={(user) => setEditUserId(user.id)}
         onDelete={(user) => setDeleteUser(user)}
       />
@@ -338,6 +301,12 @@ export default function PanelUsersPage() {
           setIsAddModalOpen(false);
           refreshUsers();
         }}
+      />
+
+      <ViewUserModal
+        isOpen={viewingUser !== null}
+        user={viewingUser}
+        onClose={() => setViewingUser(null)}
       />
 
       <EditUserModal

@@ -8,24 +8,35 @@ import {
   Edit2,
   Eye,
   FileSpreadsheet,
+  Loader2,
   RefreshCw,
   Search,
   User,
   X,
   Trash2,
 } from "lucide-react";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 type Pagination = {
   currentPage: number;
   pageSize: number;
   totalItems: number;
   totalPages: number;
+};
+
+type QuickDateFilter =
+  | "none"
+  | "bookedToday"
+  | "checkInToday"
+  | "checkOutToday";
+
+type BookingStatus = "Booked" | "Checked In" | "Checked Out";
+
+type StatusMenuPosition = {
+  top: number;
+  left: number;
+  placement: "top" | "bottom";
 };
 
 type BookingsTableProps = {
@@ -43,6 +54,9 @@ type BookingsTableProps = {
 
   sortBy: string;
   onSortByChange: (value: string) => void;
+
+  quickDateFilter: QuickDateFilter;
+  onQuickDateFilter: (value: Exclude<QuickDateFilter, "none">) => void;
 
   fromDate: string;
   toDate: string;
@@ -63,8 +77,9 @@ type BookingsTableProps = {
   onEdit: (booking: any) => void;
   setBookingToDelete: (booking: any | null) => void;
   setIsDeleteModalOpen: (value: boolean) => void;
-  
-  onCheckout: (bookingDbId: number) => void;
+
+  updatingStatusId: number | null;
+  onStatusUpdate: (bookingDbId: number, status: BookingStatus) => void;
 };
 
 const tableHeaders = [
@@ -83,10 +98,7 @@ const tableHeaders = [
 const formatFilterDate = (date: string | null) => {
   if (!date) return "—";
 
-  const [year, month, day] = String(date)
-    .slice(0, 10)
-    .split("-")
-    .map(Number);
+  const [year, month, day] = String(date).slice(0, 10).split("-").map(Number);
 
   if (!year || !month || !day) return "—";
 
@@ -113,6 +125,29 @@ const toDateValue = (date: Date) => {
   const day = String(date.getDate()).padStart(2, "0");
 
   return `${year}-${month}-${day}`;
+};
+
+const toIndiaDateValue = (value: unknown) => {
+  if (!value) return "";
+
+  const parsedDate = value instanceof Date ? value : new Date(String(value));
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "";
+  }
+
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(parsedDate);
+
+  const values = Object.fromEntries(
+    parts.map((part) => [part.type, part.value]),
+  );
+
+  return `${values.year}-${values.month}-${values.day}`;
 };
 
 const monthLabel = (date: Date) =>
@@ -207,19 +242,14 @@ function DatePickerField({
     );
 
     return Boolean(
-      (minDate && normalized < minDate) ||
-        (maxDate && normalized > maxDate),
+      (minDate && normalized < minDate) || (maxDate && normalized > maxDate),
     );
   };
 
   const changeMonth = (offset: number) => {
     setViewDate(
       (previous) =>
-        new Date(
-          previous.getFullYear(),
-          previous.getMonth() + offset,
-          1,
-        ),
+        new Date(previous.getFullYear(), previous.getMonth() + offset, 1),
     );
   };
 
@@ -235,10 +265,7 @@ function DatePickerField({
         }`}
         aria-expanded={isOpen}
       >
-        <CalendarDays
-          size={17}
-          className="shrink-0 text-[#b89565]"
-        />
+        <CalendarDays size={17} className="shrink-0 text-[#b89565]" />
 
         <span className="min-w-0 flex-1">
           <span className="block text-[8px] font-bold uppercase tracking-[0.12em] text-gray-400">
@@ -332,8 +359,7 @@ function DatePickerField({
               type="button"
               onClick={() => {
                 const todayValue = toDateValue(new Date());
-                const nextValue =
-                  max && max < todayValue ? max : todayValue;
+                const nextValue = max && max < todayValue ? max : todayValue;
 
                 if (!isDisabled(parseDate(nextValue) || new Date())) {
                   onChange(nextValue);
@@ -352,21 +378,30 @@ function DatePickerField({
   );
 }
 
-const getStatusStyle = (status: string) => {
+const getPaymentStatusStyle = (status: string) => {
   const normalizedStatus = status.trim().toLowerCase();
 
-  if (normalizedStatus === "paid" || normalizedStatus === "checkedin") {
+  if (normalizedStatus === "paid") {
     return "border border-[#d1fae5] bg-[#ecfdf5] text-[#047857]";
   }
 
-  if (
-    normalizedStatus === "cancelled" ||
-    normalizedStatus === "refunded" ||
-    normalizedStatus === "checkedout") {
+  if (normalizedStatus === "cancelled" || normalizedStatus === "refunded") {
     return "border border-[#fee2e2] bg-[#fef2f2] text-[#ef4444]";
   }
 
   return "border border-[#ffedd5] bg-[#fff7ed] text-[#ea580c]";
+};
+
+const getBookingStatusStyle = (status: BookingStatus) => {
+  if (status === "Booked") {
+    return "bg-purple-100 text-purple-700";
+  }
+
+  if (status === "Checked In") {
+    return "border border-[#ffedd5] bg-[#fff7ed] text-[#d97706]";
+  }
+
+  return "border border-[#d1fae5] bg-[#ecfdf5] text-[#047857]";
 };
 
 export default function BookingsTable({
@@ -380,6 +415,8 @@ export default function BookingsTable({
   onPaymentStatusChange,
   sortBy,
   onSortByChange,
+  quickDateFilter,
+  onQuickDateFilter,
   fromDate,
   toDate,
   today,
@@ -396,9 +433,94 @@ export default function BookingsTable({
   onEdit,
   setBookingToDelete,
   setIsDeleteModalOpen,
-  onCheckout,
+  updatingStatusId,
+  onStatusUpdate,
 }: BookingsTableProps) {
   const totalPages = pagination.totalPages;
+
+  const [openStatusMenuId, setOpenStatusMenuId] = useState<number | null>(null);
+
+  const statusMenuRef = useRef<HTMLDivElement>(null);
+
+  const [statusMenuPosition, setStatusMenuPosition] =
+    useState<StatusMenuPosition | null>(null);
+
+  const toggleStatusMenu = (
+    event: React.MouseEvent<HTMLButtonElement>,
+    bookingId: number,
+  ) => {
+    if (openStatusMenuId === bookingId) {
+      setOpenStatusMenuId(null);
+      setStatusMenuPosition(null);
+      return;
+    }
+
+    const triggerRect = event.currentTarget.getBoundingClientRect();
+
+    const menuWidth = 192;
+    const estimatedMenuHeight = 112;
+    const screenPadding = 16;
+    const gap = 8;
+
+    const availableBelow = window.innerHeight - triggerRect.bottom;
+
+    const placement =
+      availableBelow >= estimatedMenuHeight + gap ? "bottom" : "top";
+
+    const left = Math.min(
+      window.innerWidth - menuWidth - screenPadding,
+      Math.max(screenPadding, triggerRect.right - menuWidth),
+    );
+
+    setStatusMenuPosition({
+      top:
+        placement === "bottom"
+          ? triggerRect.bottom + gap
+          : triggerRect.top - gap,
+      left,
+      placement,
+    });
+
+    setOpenStatusMenuId(bookingId);
+  };
+
+  useEffect(() => {
+    if (openStatusMenuId === null) {
+      return;
+    }
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+
+      if (target.closest('[data-booking-status-trigger="true"]')) {
+        return;
+      }
+
+      if (statusMenuRef.current && !statusMenuRef.current.contains(target)) {
+        setOpenStatusMenuId(null);
+        setStatusMenuPosition(null);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+
+    const closePositionedMenu = () => {
+      setOpenStatusMenuId(null);
+      setStatusMenuPosition(null);
+    };
+
+    window.addEventListener("resize", closePositionedMenu);
+
+    window.addEventListener("scroll", closePositionedMenu, true);
+
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+
+      window.removeEventListener("resize", closePositionedMenu);
+
+      window.removeEventListener("scroll", closePositionedMenu, true);
+    };
+  }, [openStatusMenuId]);
 
   const startEntry =
     pagination.totalItems === 0
@@ -415,147 +537,184 @@ export default function BookingsTable({
   return (
     <div className="flex w-full flex-col rounded-2xl border border-gray-100 bg-white shadow-sm">
       {/* Filters */}
-      <div className="grid w-full grid-cols xl:grid-cols-2 gap-4 border-b border-gray-100 bg-white p-4 sm:p-5">
+      <div className="w-full space-y-4 border-b border-gray-100 bg-white p-4 sm:p-5">
         {/* Row 1: Search and dropdown filters */}
-        <div>
-          <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
-            Search
-          </span>
-          <div className="relative w-full">
-            <Search
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-              size={16}
-            />
-
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Search guest, booking ID, contact..."
-              className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2.5 pl-9 pr-4 text-sm outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 items-center justify-between xl:grid-cols-2 gap-4">
           <div>
             <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
-              Room Type
+              Search
             </span>
+            <div className="relative w-full">
+              <Search
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                size={16}
+              />
 
-            <select
-              value={bookingType}
-              onChange={(event) =>
-                onBookingTypeChange(event.target.value)
-              }
-              className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
-              aria-label="Filter room or booking type"
-            >
-              <option value="All">All Category</option>
-              <option value="Room Booking">
-                Room Booking
-              </option>
-              <option value="Wedding & Event Booking">
-                Wedding & Events
-              </option>
-            </select>
-          </div>
-
-          <div>
-            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
-              Payment Status
-            </span>
-
-            <select
-              value={paymentStatus}
-              onChange={(event) =>
-                onPaymentStatusChange(event.target.value)
-              }
-              className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
-              aria-label="Filter payment status"
-            >
-              <option value="All">All Payment</option>
-              <option value="Pending">Pending</option>
-              <option value="Paid">Paid</option>
-              <option value="Refunded">Refunded</option>
-              <option value="Cancelled">Cancelled</option>
-            </select>
-          </div>
-
-          <div>
-            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
-              Sort By
-            </span>
-
-            <select
-              value={sortBy}
-              onChange={(event) =>
-                onSortByChange(event.target.value)
-              }
-              className="w-full cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
-              aria-label="Sort bookings and choose the date range field"
-            >
-              <option value="latestBooking">Latest Booking</option>
-              <option value="latestCheckIn">Latest Check-in</option>
-              <option value="latestCheckOut">Latest Check-out</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Row 2: One date-range filter and actions */}
-        <div className="flex w-full md:w-[400px] lg:w-full flex-col items-start justify-between gap-1">
-         <div className="w-full">
-            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
-              Date Range
-            </span>
-
-            <div
-              className={`grid w-full items-center gap-2 md:gap-3 ${
-                hasCustomDates
-                  ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px]"
-                  : "grid-cols-2"
-              }`}
-            >
-              <div className="min-w-0">
-                <DatePickerField
-                  label="Start Date"
-                  value={fromDate}
-                  max={toDate || today}
-                  onChange={onFromDateChange}
-                />
-              </div>
-
-              <div className="min-w-0">
-                <DatePickerField
-                  label="End Date"
-                  value={toDate}
-                  min={fromDate || undefined}
-                  max={today}
-                  onChange={onToDateChange}
-                />
-              </div>
-
-              {hasCustomDates && (
-                <button
-                  type="button"
-                  onClick={onClearDates}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-red-200 bg-red-600 text-white transition-colors cursor-pointer"
-                  title="Clear selected date range"
-                  aria-label="Clear selected date range"
-                >
-                  <X size={18} />
-                </button>
-              )}
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(event) => onSearchChange(event.target.value)}
+                placeholder="Search guest, booking ID, contact..."
+                className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2.5 pl-9 pr-4 text-sm outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+              />
             </div>
           </div>
 
-          <p className="mt-0.5 text-xs text-gray-400">
-            {sortBy === "latestCheckIn"
-              ? "Showing bookings whose check-in date falls inside this range."
-              : sortBy === "latestCheckOut"
-                ? "Showing bookings whose check-out date falls inside this range."
-                : "Showing bookings created inside this range."}
-          </p>
+          <div className="grid grid-cols md:grid-cols-3 gap-3">
+            <div>
+              <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+                Room Type
+              </span>
+
+              <select
+                value={bookingType}
+                onChange={(event) => onBookingTypeChange(event.target.value)}
+                className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+                aria-label="Filter room or booking type"
+              >
+                <option value="All">All Category</option>
+                <option value="Room Booking">Room Booking</option>
+                <option value="Wedding & Event Booking">
+                  Wedding & Events
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+                Payment Status
+              </span>
+
+              <select
+                value={paymentStatus}
+                onChange={(event) => onPaymentStatusChange(event.target.value)}
+                className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+                aria-label="Filter payment status"
+              >
+                <option value="All">All Payment</option>
+                <option value="Pending">Pending</option>
+                <option value="Paid">Paid</option>
+                <option value="Refunded">Refunded</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
+            </div>
+
+            <div>
+              <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+                Sort By
+              </span>
+
+              <select
+                value={sortBy}
+                onChange={(event) => onSortByChange(event.target.value)}
+                className="w-full cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+                aria-label="Sort bookings and choose the date range field"
+              >
+                <option value="latestBooking">Latest Booking</option>
+                <option value="latestCheckIn">Latest Check-in</option>
+                <option value="latestCheckOut">Latest Check-out</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols items-start gap-4 md:grid-cols-2">
+          {/* Row 3: Quick filters */}
+          <div className="">
+            <span className="mb-2 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+              Quick Date Filters
+            </span>
+
+            <div className="flex w-full max-w-[520px] flex-wrap items-center gap-2">
+              {[
+                {
+                  value: "bookedToday" as const,
+                  label: "Booked Today",
+                },
+                {
+                  value: "checkInToday" as const,
+                  label: "Check-ins Today",
+                },
+                {
+                  value: "checkOutToday" as const,
+                  label: "Check-outs Today",
+                },
+              ].map((filter) => {
+                const isActive = quickDateFilter === filter.value;
+
+                return (
+                  <button
+                    key={filter.value}
+                    type="button"
+                    onClick={() => onQuickDateFilter(filter.value)}
+                    className={`rounded-lg border px-3 py-2.5 text-sm transition-colors ${
+                      isActive
+                        ? "border-[#0F2C23] bg-[#0F2C23] text-white shadow-sm"
+                        : "border-gray-200 bg-white text-gray-600 hover:border-[#b89565] hover:text-[#0F2C23]"
+                    }`}
+                  >
+                    {filter.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Row 2: One date-range filter and actions */}
+          <div className="flex w-full md:w-[400px] lg:w-full flex-col items-start justify-between gap-1">
+            <div className="w-full">
+              <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+                Date Range
+              </span>
+
+              <div
+                className={`grid w-full items-center gap-2 md:gap-3 ${
+                  hasCustomDates
+                    ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px]"
+                    : "grid-cols-2"
+                }`}
+              >
+                <div className="min-w-0">
+                  <DatePickerField
+                    label="Start Date"
+                    value={fromDate}
+                    max={toDate || today}
+                    onChange={onFromDateChange}
+                  />
+                </div>
+
+                <div className="min-w-0">
+                  <DatePickerField
+                    label="End Date"
+                    value={toDate}
+                    min={fromDate || undefined}
+                    max={today}
+                    onChange={onToDateChange}
+                  />
+                </div>
+
+                {hasCustomDates && (
+                  <button
+                    type="button"
+                    onClick={onClearDates}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-red-200 bg-red-600 text-white transition-colors cursor-pointer"
+                    title="Clear selected date range"
+                    aria-label="Clear selected date range"
+                  >
+                    <X size={18} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <p className="mt-0.5 text-xs text-gray-400">
+              {sortBy === "latestCheckIn"
+                ? "Showing bookings whose check-in date falls inside this range."
+                : sortBy === "latestCheckOut"
+                  ? "Showing bookings whose check-out date falls inside this range."
+                  : "Showing bookings created inside this range."}
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center justify-end gap-2 md:gap-3">
@@ -576,10 +735,7 @@ export default function BookingsTable({
             title="Refresh bookings"
             aria-label="Refresh bookings"
           >
-            <RefreshCw
-              size={18}
-              className={loading ? "animate-spin" : ""}
-            />
+            <RefreshCw size={18} className={loading ? "animate-spin" : ""} />
             Refresh
           </button>
         </div>
@@ -637,9 +793,7 @@ export default function BookingsTable({
                   <th
                     key={header.label}
                     className={`whitespace-nowrap border-b border-gray-100 bg-white/95 px-2 py-4 text-[12px] font-bold tracking-wider text-[#64748b] backdrop-blur-sm ${
-                      header.label === "ACTIONS"
-                        ? "sticky right-0 z-30"
-                        : ""
+                      header.label === "ACTIONS" ? "sticky right-0 z-30" : ""
                     }`}
                   >
                     {header.label}
@@ -655,8 +809,42 @@ export default function BookingsTable({
                     .trim()
                     .toLowerCase() === "paid";
 
-                const isCheckedOut =
-                  Number(booking.rawData.is_checked_out || 0) === 1;
+                const storedStatus = String(
+                  booking.rawData.booking_status || booking.bookingStatus || "",
+                ).trim();
+
+                const bookingStatus: BookingStatus | null = !isPaid
+                  ? null
+                  : storedStatus === "Checked In" ||
+                      storedStatus === "Checked Out" ||
+                      storedStatus === "Booked"
+                    ? (storedStatus as BookingStatus)
+                    : "Booked";
+
+                const usesRoom =
+                  booking.type.name === "Room Booking" ||
+                  Boolean(Number(booking.rawData.need_room || 0));
+
+                const checkInDate = toIndiaDateValue(
+                  booking.rawData.check_in_date_value ||
+                    booking.rawData.check_in_date ||
+                    booking.rawData.start_date,
+                );
+
+                const canCheckIn =
+                  usesRoom &&
+                  bookingStatus === "Booked" &&
+                  Boolean(checkInDate) &&
+                  checkInDate <= today;
+
+                const canManageStatus =
+                  usesRoom &&
+                  Boolean(bookingStatus) &&
+                  (canCheckIn ||
+                    bookingStatus === "Checked In" ||
+                    bookingStatus === "Checked Out");
+
+                const isUpdatingStatus = updatingStatusId === booking.dbId;
 
                 return (
                   <tr
@@ -687,49 +875,155 @@ export default function BookingsTable({
                     {/* Payment status */}
                     <td className="px-3 py-4 text-center align-middle">
                       <span
-                        className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider ${getStatusStyle(
-                          booking.status
+                        className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider ${getPaymentStatusStyle(
+                          booking.status,
                         )}`}
                       >
                         {booking.status}
                       </span>
                     </td>
 
-                    {/* Checkout status/action */}
+                    {/* Booking status */}
                     <td className="whitespace-nowrap px-3 py-4 text-center text-[11px] font-bold uppercase">
-                      {(booking.type.name === "Room Booking" &&
-                      isPaid &&
-                      !isCheckedOut && isSameDate(
-                          new Date(),
-                          new Date(booking.checkInOut.in),
-                        )) 
-                      ? (
-                        <button
-                          type="button"
-                          onClick={() => onCheckout(booking.dbId)}
-                          className={`rounded-full px-3 py-1.5 ${getStatusStyle("checkedin")}`}
+                      {!bookingStatus ? (
+                        <span className="text-gray-400">-</span>
+                      ) : canManageStatus ? (
+                        <div
+                          ref={
+                            openStatusMenuId === booking.dbId
+                              ? statusMenuRef
+                              : null
+                          }
+                          className="relative inline-block text-left"
                         >
-                          <span className="uppercase">
-                           Checked In
-                          </span>
-                        </button>
-                      ) : (booking.type.name === "Room Booking" &&
-                          isPaid &&
-                          isCheckedOut) ? (
-                          <span className={`${getStatusStyle("checkedout")} rounded-full px-3 py-1.5`}>
-                            Checked Out
-                          </span>
-                      ) /* : booking.type.name === "Room Booking" ? (
-                          <span className="rounded-lg bg-amber-100 px-3 py-1.5 text-amber-600">
-                            Awaiting payment
-                          </span>
-                  ) */ : (isPaid ?
-                          <span className={`rounded-full px-3 py-1.5 ${getStatusStyle("Booked")}`}>
-                            Booked
-                          </span>
-                          : <span>
-                            —
-                          </span>
+                          <button
+                            type="button"
+                            onClick={(event) =>
+                              toggleStatusMenu(event, booking.dbId)
+                            }
+                            disabled={isUpdatingStatus}
+                            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${getBookingStatusStyle(
+                              bookingStatus,
+                            )} disabled:cursor-not-allowed disabled:opacity-60`}
+                            data-booking-status-trigger="true"
+                            aria-haspopup="menu"
+                            aria-expanded={openStatusMenuId === booking.dbId}
+                          >
+                            {isUpdatingStatus ? (
+                              <Loader2 size={13} className="animate-spin" />
+                            ) : null}
+
+                            <span>{bookingStatus.toUpperCase()}</span>
+
+                            {!isUpdatingStatus ? (
+                              <ChevronDown
+                                size={13}
+                                className={`transition-transform ${
+                                  openStatusMenuId === booking.dbId
+                                    ? "rotate-180"
+                                    : ""
+                                }`}
+                              />
+                            ) : null}
+                          </button>
+
+                          {openStatusMenuId === booking.dbId &&
+                          statusMenuPosition &&
+                          !isUpdatingStatus
+                            ? createPortal(
+                                <div
+                                  ref={statusMenuRef}
+                                  className="fixed z-50 w-48 overflow-hidden rounded-xl border border-gray-100 bg-white p-1.5 text-left shadow-xl"
+                                  style={{
+                                    top: statusMenuPosition.top,
+                                    left: statusMenuPosition.left,
+                                    transform:
+                                      statusMenuPosition.placement === "top"
+                                        ? "translateY(-100%)"
+                                        : undefined,
+                                  }}
+                                  role="menu"
+                                >
+                                  {bookingStatus === "Booked" ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenStatusMenuId(null);
+                                        setStatusMenuPosition(null);
+                                        onStatusUpdate(
+                                          booking.dbId,
+                                          "Checked In",
+                                        );
+                                      }}
+                                      className="w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold normal-case text-amber-700 transition-colors hover:bg-amber-50"
+                                      role="menuitem"
+                                    >
+                                      Mark Checked In
+                                    </button>
+                                  ) : bookingStatus === "Checked In" ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenStatusMenuId(null);
+                                          setStatusMenuPosition(null);
+                                          onStatusUpdate(
+                                            booking.dbId,
+                                            "Booked",
+                                          );
+                                        }}
+                                        className="w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold normal-case text-purple-700 transition-colors hover:bg-purple-50"
+                                        role="menuitem"
+                                      >
+                                        Revert to Booked
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenStatusMenuId(null);
+                                          setStatusMenuPosition(null);
+                                          onStatusUpdate(
+                                            booking.dbId,
+                                            "Checked Out",
+                                          );
+                                        }}
+                                        className="w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold normal-case text-green-700 transition-colors hover:bg-green-50"
+                                        role="menuitem"
+                                      >
+                                        Mark Checked Out
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenStatusMenuId(null);
+                                        setStatusMenuPosition(null);
+                                        onStatusUpdate(
+                                          booking.dbId,
+                                          "Checked In",
+                                        );
+                                      }}
+                                      className="w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold normal-case text-amber-700 transition-colors hover:bg-amber-50"
+                                      role="menuitem"
+                                    >
+                                      Revert to Checked In
+                                    </button>
+                                  )}
+                                </div>,
+                                document.body,
+                              )
+                            : null}
+                        </div>
+                      ) : (
+                        <span
+                          className={`inline-flex rounded-full px-3 py-1.5 ${getBookingStatusStyle(
+                            bookingStatus,
+                          )}`}
+                        >
+                          {bookingStatus.toUpperCase()}
+                        </span>
                       )}
                     </td>
 

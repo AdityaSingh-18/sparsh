@@ -1,23 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import {
-  Eye,
-  ImageOff,
-  Loader2,
-  RefreshCw,
-  Trash2,
-  X,
-} from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-import toast from "react-hot-toast";
+import { Eye, ImageOff, Loader2, RefreshCw, Trash2, X } from "lucide-react";
+import { useEffect, useState } from "react";
 
-type GalleryImage = {
+export type GalleryImage = {
   id: number;
   category: string;
   title: string;
@@ -26,190 +13,117 @@ type GalleryImage = {
   alt?: string;
 };
 
-type DeleteTarget = {
+export type GalleryDeleteTarget = {
   id: number;
   title: string;
   src: string;
 };
 
-const GALLERY_CATEGORIES = [
-  { value: "pool", label: "The Pool" },
-  { value: "rooms", label: "Boutique Stays" },
-  { value: "events", label: "Celebrations" },
-  { value: "gaming", label: "Gaming Zone" },
+export const GALLERY_CATEGORIES = [
+  {
+    value: "pool",
+    label: "The Pool",
+  },
+  {
+    value: "rooms",
+    label: "Boutique Stays",
+  },
+  {
+    value: "events",
+    label: "Celebrations",
+  },
+  {
+    value: "gaming",
+    label: "Gaming Zone",
+  },
 ] as const;
 
-type GalleryCategory =
-  (typeof GALLERY_CATEGORIES)[number]["value"];
+export type GalleryCategory = (typeof GALLERY_CATEGORIES)[number]["value"];
 
-type GalleryFilter = "all" | GalleryCategory;
+export type GalleryFilter = "all" | GalleryCategory;
 
-const isGalleryCategory = (
-  value: string,
-): value is GalleryCategory =>
-  GALLERY_CATEGORIES.some(
-    (category) => category.value === value,
-  );
+export type GalleryCategoryCounts = Record<GalleryCategory, number>;
+
+export const isGalleryCategory = (value: string): value is GalleryCategory =>
+  GALLERY_CATEGORIES.some((category) => category.value === value);
 
 const getCategoryLabel = (category: string) =>
-  GALLERY_CATEGORIES.find(
-    (item) => item.value === category,
-  )?.label || "Other";
+  GALLERY_CATEGORIES.find((item) => item.value === category)?.label || "Other";
 
-export default function GalleryList() {
-  const [images, setImages] = useState<GalleryImage[]>([]);
-  const [activeCategory, setActiveCategory] = useState<GalleryFilter>("all");
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [deletingId, setDeletingId] = useState<number | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+type GalleryListProps = {
+  images: GalleryImage[];
+  totalImages: number;
+  activeCategory: GalleryFilter;
+  categoryCounts: GalleryCategoryCounts;
+  isLoading: boolean;
+  isRefreshing: boolean;
+  deletingId: number | null;
+  onCategoryChange: (category: GalleryFilter) => void;
+  onRefresh: () => void;
+  onDelete: (target: GalleryDeleteTarget) => Promise<boolean>;
+};
+
+export default function GalleryList({
+  images,
+  totalImages,
+  activeCategory,
+  categoryCounts,
+  isLoading,
+  isRefreshing,
+  deletingId,
+  onCategoryChange,
+  onRefresh,
+  onDelete,
+}: GalleryListProps) {
   const [previewImage, setPreviewImage] = useState<GalleryImage | null>(null);
 
-  const fetchImages = useCallback(async (showInitialLoader = false) => {
-    if (showInitialLoader) {
-      setLoading(true);
-    } else {
-      setRefreshing(true);
-    }
-
-    try {
-      const response = await fetch("/api/gallery", {
-        cache: "no-store",
-      });
-
-      const responseText = await response.text();
-      let result: any = [];
-
-      try {
-        result = responseText ? JSON.parse(responseText) : [];
-      } catch {
-        result = [];
-      }
-
-      if (!response.ok) {
-        throw new Error(result?.error || "Failed to load gallery images.");
-      }
-
-      setImages(Array.isArray(result) ? result : []);
-    } catch (error: any) {
-      console.error("Gallery fetch error:", error);
-
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Failed to load gallery images.",
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+  const [deleteTarget, setDeleteTarget] = useState<GalleryDeleteTarget | null>(
+    null,
+  );
 
   useEffect(() => {
-    void fetchImages(true);
-
-    const handleImageUploaded = () => {
-      setActiveCategory("all");
-      void fetchImages(false);
-    };
-
-    window.addEventListener("image-uploaded", handleImageUploaded);
-
-    return () => {
-      window.removeEventListener("image-uploaded", handleImageUploaded);
-    };
-  }, [fetchImages]);
-
-  const categoryCounts = useMemo(() => {
-    return images.reduce<Record<GalleryCategory, number>>(
-      (counts, image) => {
-        if (isGalleryCategory(image.category)) {
-          counts[image.category] += 1;
-        }
-
-        return counts;
-      },
-      {
-        pool: 0,
-        rooms: 0,
-        events: 0,
-        gaming: 0,
-      },
-    );
-  }, [images]);
-
-  const visibleImages = useMemo(() => {
-    if (activeCategory === "all") {
-      return images;
+    if (!previewImage && !deleteTarget) {
+      return;
     }
 
-    return images.filter(
-      (image) => image.category === activeCategory,
-    );
-  }, [activeCategory, images]);
+    const previousOverflow = document.body.style.overflow;
 
-  const handleDelete = async () => {
-    if (!deleteTarget || deletingId !== null) return;
+    document.body.style.overflow = "hidden";
 
-    const target = deleteTarget;
-
-    setDeletingId(target.id);
-
-    const deleteToast = toast.loading("Deleting gallery image...");
-
-    try {
-      const response = await fetch("/api/gallery/delete", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          id: target.id,
-          imageUrl: target.src,
-        }),
-      });
-
-      const responseText = await response.text();
-      let result: any = {};
-
-      try {
-        result = responseText ? JSON.parse(responseText) : {};
-      } catch {
-        result = {};
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || deletingId !== null) {
+        return;
       }
 
-      if (!response.ok || !result.success) {
-        throw new Error(result?.error || "Failed to delete the image.");
-      }
-
-      setImages((previous) =>
-        previous.filter((image) => image.id !== target.id),
-      );
+      setPreviewImage(null);
       setDeleteTarget(null);
+    };
 
-      toast.success("Gallery image deleted successfully.", {
-        id: deleteToast,
-      });
-    } catch (error: any) {
-      console.error("Gallery delete error:", error);
+    document.addEventListener("keydown", handleEscape);
 
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Failed to delete the gallery image.",
-        {
-          id: deleteToast,
-        },
-      );
-    } finally {
-      setDeletingId(null);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [deleteTarget, deletingId, previewImage]);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || deletingId !== null) {
+      return;
+    }
+
+    const deleted = await onDelete(deleteTarget);
+
+    if (deleted) {
+      setDeleteTarget(null);
     }
   };
 
   return (
     <>
       <section className="flex min-h-[560px] w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-        <div className="flex shrink-0 gap-4 border-b border-gray-100 px-4 py-4 sm:px-5 items-center justify-between">
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-gray-100 px-4 py-4 sm:px-5">
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#b89565]">
               Gallery Library
@@ -218,22 +132,22 @@ export default function GalleryList() {
             <h2 className="mt-0.5 truncate font-serif text-xl font-bold text-[#0F2C23]">
               Uploaded Images
               <span className="ml-2 text-sm font-semibold text-gray-400">
-                ({images.length})
+                ({totalImages})
               </span>
             </h2>
           </div>
 
           <button
             type="button"
-            onClick={() => void fetchImages(false)}
-            disabled={loading || refreshing}
-            className="bg-[#0F2C23] text-white px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 hover:bg-[#1a4034] transition-colors text-sm font-medium shrink-0 disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={onRefresh}
+            disabled={isLoading || isRefreshing}
+            className="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60"
             title="Refresh gallery"
             aria-label="Refresh gallery"
           >
             <RefreshCw
               size={17}
-              className={refreshing ? "animate-spin" : ""}
+              className={isRefreshing ? "animate-spin" : ""}
             />
             Refresh
           </button>
@@ -243,7 +157,7 @@ export default function GalleryList() {
           <div className="flex max-w-full items-center gap-2 overflow-x-auto pb-1 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-200">
             <button
               type="button"
-              onClick={() => setActiveCategory("all")}
+              onClick={() => onCategoryChange("all")}
               className={`flex shrink-0 items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-bold transition-colors ${
                 activeCategory === "all"
                   ? "border-[#0F2C23] bg-[#0F2C23] text-white"
@@ -258,21 +172,18 @@ export default function GalleryList() {
                     : "bg-gray-100 text-gray-500"
                 }`}
               >
-                {images.length}
+                {totalImages}
               </span>
             </button>
 
             {GALLERY_CATEGORIES.map((category) => {
-              const isActive =
-                activeCategory === category.value;
+              const isActive = activeCategory === category.value;
 
               return (
                 <button
                   key={category.value}
                   type="button"
-                  onClick={() =>
-                    setActiveCategory(category.value)
-                  }
+                  onClick={() => onCategoryChange(category.value)}
                   className={`flex shrink-0 items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-bold transition-colors ${
                     isActive
                       ? "border-[#0F2C23] bg-[#0F2C23] text-white"
@@ -288,7 +199,7 @@ export default function GalleryList() {
                         : "bg-gray-100 text-gray-500"
                     }`}
                   >
-                    {categoryCounts[category.value] || 0}
+                    {categoryCounts[category.value]}
                   </span>
                 </button>
               );
@@ -297,38 +208,35 @@ export default function GalleryList() {
         </div>
 
         <div className="min-h-0 flex-1">
-          {loading ? (
+          {isLoading ? (
             <div className="flex min-h-[430px] flex-col items-center justify-center px-6 text-center">
-              <Loader2
-                size={30}
-                className="mb-3 animate-spin text-[#0F2C23]"
-              />
+              <Loader2 size={30} className="mb-3 animate-spin text-[#0F2C23]" />
 
               <p className="text-sm font-bold text-gray-700">
                 Loading gallery images...
               </p>
             </div>
-          ) : visibleImages.length === 0 ? (
+          ) : images.length === 0 ? (
             <div className="flex min-h-[430px] flex-col items-center justify-center px-6 text-center">
               <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f8f3eb] text-[#b89565]">
                 <ImageOff size={25} />
               </div>
 
               <h3 className="font-bold text-[#0F2C23]">
-                {images.length === 0
+                {totalImages === 0
                   ? "No gallery images yet"
                   : "No images in this category"}
               </h3>
 
               <p className="mt-1 max-w-sm text-sm leading-6 text-gray-400">
-                {images.length === 0
+                {totalImages === 0
                   ? "Use the Add Gallery Image button to upload your first image."
                   : "Choose another category or upload an image to this category."}
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-3">
-              {visibleImages.map((image) => (
+              {images.map((image) => (
                 <article
                   key={image.id}
                   className="group min-w-0 overflow-hidden rounded-xl border border-gray-100 bg-white transition-all hover:-translate-y-0.5 hover:border-[#b89565]/35 hover:shadow-md"
@@ -347,8 +255,8 @@ export default function GalleryList() {
                         type="button"
                         onClick={() => setPreviewImage(image)}
                         className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/95 text-gray-600 shadow-md transition-colors hover:bg-white hover:text-blue-600"
-                        title="Preview image"
-                        aria-label={`Preview ${image.title}`}
+                        title="View image"
+                        aria-label={`View ${image.title}`}
                       >
                         <Eye size={16} />
                       </button>
@@ -377,28 +285,22 @@ export default function GalleryList() {
                   </div>
 
                   <div className="p-4">
-                    <div className="flex min-w-0 items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <h3 className="truncate text-sm font-bold text-[#0F2C23]">
-                          {image.title || "Untitled image"}
-                        </h3>
+                    <h3 className="truncate text-sm font-bold text-[#0F2C23]">
+                      {image.title || "Untitled image"}
+                    </h3>
 
-                        {image.subtitle ? (
-                          <p className="mt-1 line-clamp-2 min-h-8 text-xs leading-4 text-gray-400">
-                            {image.subtitle}
-                          </p>
-                        ) : (
-                          <p className="mt-1 min-h-8 text-xs text-gray-300">
-                            No subtitle
-                          </p>
-                        )}
-                      </div>
-                    </div>
+                    {image.subtitle ? (
+                      <p className="mt-1 line-clamp-2 min-h-8 text-xs leading-4 text-gray-400">
+                        {image.subtitle}
+                      </p>
+                    ) : (
+                      <p className="mt-1 min-h-8 text-xs text-gray-300">
+                        No subtitle
+                      </p>
+                    )}
 
                     <span className="mt-3 inline-flex rounded-full border border-[#dbe9e4] bg-[#edf5f2] px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.12em] text-[#0F2C23]">
-                      {getCategoryLabel(
-                        image.category,
-                      )}
+                      {getCategoryLabel(image.category)}
                     </span>
                   </div>
                 </article>
@@ -410,7 +312,7 @@ export default function GalleryList() {
 
       {previewImage && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
               setPreviewImage(null);
@@ -420,7 +322,7 @@ export default function GalleryList() {
           aria-modal="true"
           aria-label="Gallery image preview"
         >
-          <div className="flex h-[90vh] max-h-[900px] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">            
+          <div className="flex h-[90vh] max-h-[900px] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
             <div className="flex shrink-0 items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#b89565]">
@@ -448,7 +350,7 @@ export default function GalleryList() {
               </button>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-hidden bg-[#f4f6f5]">
+            <div className="min-h-0 flex-1 overflow-hidden bg-[#f4f6f5] p-3 sm:p-4">
               <div className="relative h-full w-full overflow-hidden rounded-xl">
                 <Image
                   src={previewImage.src}
@@ -467,9 +369,7 @@ export default function GalleryList() {
 
             <div className="flex shrink-0 items-center justify-between gap-3 border-t border-gray-100 bg-white px-5 py-4 sm:px-6">
               <span className="inline-flex rounded-full border border-[#dbe9e4] bg-[#edf5f2] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#0F2C23]">
-                {getCategoryLabel(
-                  previewImage.category,
-                )}
+                {getCategoryLabel(previewImage.category)}
               </span>
 
               <button
@@ -486,12 +386,9 @@ export default function GalleryList() {
 
       {deleteTarget && (
         <div
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
           onMouseDown={(event) => {
-            if (
-              event.target === event.currentTarget &&
-              deletingId === null
-            ) {
+            if (event.target === event.currentTarget && deletingId === null) {
               setDeleteTarget(null);
             }
           }}
@@ -503,7 +400,7 @@ export default function GalleryList() {
             <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-red-500">
-                  Permanent action
+                  Permanent Action
                 </p>
 
                 <h2 className="mt-0.5 font-serif text-xl font-bold text-[#0F2C23]">
@@ -540,8 +437,8 @@ export default function GalleryList() {
                   </h3>
 
                   <p className="mt-1 text-sm leading-6 text-gray-500">
-                    This removes the image from both S3 storage and the gallery
-                    database. This action cannot be undone.
+                    This image will be removed permanently. This action cannot
+                    be undone.
                   </p>
                 </div>
               </div>
@@ -559,7 +456,7 @@ export default function GalleryList() {
 
               <button
                 type="button"
-                onClick={() => void handleDelete()}
+                onClick={() => void handleConfirmDelete()}
                 disabled={deletingId !== null}
                 className="flex min-w-[145px] items-center justify-center gap-2 rounded-lg bg-red-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
               >

@@ -1,15 +1,7 @@
-import {
-  NextRequest,
-  NextResponse,
-} from "next/server";
-import type {
-  ResultSetHeader,
-} from "mysql2";
+import { NextRequest, NextResponse } from "next/server";
+import type { ResultSetHeader } from "mysql2";
 
 import { pool } from "@/lib/db";
-import {
-  requireAdminApi,
-} from "@/lib/auth/requireAdmin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,28 +13,12 @@ type RouteContext = {
   }>;
 };
 
-export async function PATCH(
-  request: NextRequest,
-  context: RouteContext,
-) {
-  const authorization =
-    await requireAdminApi();
-
-  if (!authorization.authorized) {
-    return authorization.response;
-  }
-
+export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
-    const { userId: rawUserId } =
-      await context.params;
+    const { userId: rawUserId } = await context.params;
+    const userId = Number(rawUserId);
 
-    const userId =
-      Number(rawUserId);
-
-    if (
-      !Number.isInteger(userId) ||
-      userId <= 0
-    ) {
+    if (!Number.isInteger(userId) || userId <= 0) {
       return NextResponse.json(
         {
           success: false,
@@ -52,53 +28,36 @@ export async function PATCH(
       );
     }
 
-    const data =
-      await request.json();
-
-    if (
-      typeof data.isActive !==
-      "boolean"
-    ) {
+    const data = await request.json();
+    if (typeof data.isActive !== "boolean") {
       return NextResponse.json(
         {
           success: false,
-          error:
-            "isActive must be a boolean value.",
+          error: "isActive must be a boolean value.",
         },
         { status: 400 },
       );
     }
 
-    const [result] =
-      await pool.query<
-        ResultSetHeader
-      >(
-        `
-          UPDATE users
-          SET status = ?
-          WHERE id = ?
-            AND role IN (
-              'manager',
-              'housekeeper',
-              'chef'
-            )
-        `,
-        [
-          data.isActive
-            ? "active"
-            : "inactive",
-          userId,
-        ],
-      );
+    const [result] = await pool.query<ResultSetHeader>(
+      `
+        UPDATE users
+        SET status = ?
+        WHERE id = ?
+          AND role IN (
+            'manager',
+            'housekeeper',
+            'chef'
+          )
+      `,
+      [data.isActive ? "active" : "inactive", userId],
+    );
 
-    if (
-      result.affectedRows === 0
-    ) {
+    if (result.affectedRows === 0) {
       return NextResponse.json(
         {
           success: false,
-          error:
-            "Panel user not found.",
+          error: "Panel user not found.",
         },
         { status: 404 },
       );
@@ -111,10 +70,7 @@ export async function PATCH(
         : "User deactivated successfully.",
     });
   } catch (error) {
-    console.error(
-      "PATCH Panel User Status Error:",
-      error,
-    );
+    console.error("PATCH Panel User Status Error:", error);
 
     return NextResponse.json(
       {

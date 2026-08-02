@@ -14,10 +14,31 @@ const SORT_COLUMNS = {
 
 type SortBy = keyof typeof SORT_COLUMNS;
 
-const isValidDateValue = (value: string) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(value);
+const isValidDateValue = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 type BookingType = "Room Booking" | "Wedding & Event Booking";
+
+const BOOKING_STATUSES = ["Booked", "Checked In", "Checked Out"] as const;
+
+type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+const isBookingStatus = (value: unknown): value is BookingStatus =>
+  BOOKING_STATUSES.includes(String(value) as BookingStatus);
+
+const getIndiaDateValue = () => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  const values = Object.fromEntries(
+    parts.map((part) => [part.type, part.value]),
+  );
+
+  return `${values.year}-${values.month}-${values.day}`;
+};
 
 // Disabled booking types preserved for future use.
 // | "Dining Reservation"
@@ -278,18 +299,45 @@ const checkRoomConflicts = async (
 
   const [rows]: any = await connection.query(
     `
-      SELECT DISTINCT rb.room_no
+      SELECT DISTINCT
+        rb.room_no
+
       FROM room_bookings rb
-      LEFT JOIN payments p
+
+      INNER JOIN bookings b
+        ON b.id = rb.booking_id
+
+      INNER JOIN payments p
         ON p.booking_id = rb.booking_id
+
       WHERE rb.room_id IN (?)
         ${exclusionSql}
-        AND COALESCE(rb.is_checked_out, 0) = 0
+
+        AND COALESCE(
+          rb.is_checked_out,
+          0
+        ) = 0
+
         AND rb.check_in_date < ?
         AND rb.check_out_date > ?
+
         AND LOWER(
-          COALESCE(p.payment_status, 'pending')
-        ) NOT IN ('cancelled', 'refunded')
+          TRIM(
+            COALESCE(
+              p.payment_status,
+              ''
+            )
+          )
+        ) = 'paid'
+
+        AND LOWER(
+          TRIM(
+            COALESCE(
+              b.booking_status,
+              'booked'
+            )
+          )
+        ) != 'checked out'
     `,
     params,
   );
@@ -546,8 +594,9 @@ export async function GET(req: Request) {
 
     const search = (searchParams.get("search") || "").trim();
 
-    const requestedSortBy =
-      (searchParams.get("sortBy") || "latestBooking").trim();
+    const requestedSortBy = (
+      searchParams.get("sortBy") || "latestBooking"
+    ).trim();
 
     const sortBy: SortBy =
       requestedSortBy in SORT_COLUMNS
@@ -631,26 +680,12 @@ export async function GET(req: Request) {
     const whereSql =
       conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
-    // Existing application behavior: expired room stays become checked out
-    // and the rooms move to cleaning pending.
-    await pool.query(`
-      UPDATE rooms r
-      INNER JOIN room_bookings rb
-        ON r.id = rb.room_id
-      SET r.cleaning_status = 'Pending'
-      WHERE DATE(rb.check_out_date) < CURDATE()
-        AND COALESCE(rb.is_checked_out, 0) = 0
-    `);
-
-    await pool.query(`
-      UPDATE room_bookings
-      SET is_checked_out = 1
-      WHERE DATE(check_out_date) < CURDATE()
-        AND COALESCE(is_checked_out, 0) = 0
-    `);
+    // Booking lifecycle status is updated manually by panel users.
+    // Dates only control filters and when check-in becomes available.
 
     // Stats are calculated in SQL over the complete booking database.
-    const [statsRows]: any = await pool.query(`
+    const [statsRows]: any = await pool.query(
+      `
       SELECT
         COUNT(DISTINCT b.id) AS totalBookings,
 
@@ -704,7 +739,7 @@ export async function GET(req: Request) {
       `,
       filterValues,
     );
-    
+
     const [countRows]: any = await pool.query(
       `
         SELECT COUNT(DISTINCT b.id) AS totalItems
@@ -750,6 +785,7 @@ export async function GET(req: Request) {
             b.id,
             b.booking_id,
             b.booking_type,
+            b.booking_status,
             b.guest_name,
             b.email,
             b.phone_code,
@@ -786,16 +822,13 @@ export async function GET(req: Request) {
             rb.is_checked_out,
 
             CASE
-              WHEN b.booking_type != 'Room Booking'
-                AND rb.id IS NULL
-              THEN 'N/A'
               WHEN LOWER(
                 COALESCE(p.payment_status, '')
               ) != 'paid'
               THEN 'N/A'
-              WHEN COALESCE(rb.is_checked_out, 0) = 1
-              THEN 'Checked Out'
-              ELSE 'Not Checked Out'
+              WHEN b.booking_status IS NULL
+              THEN 'N/A'
+              ELSE b.booking_status
             END AS checkout_status,
 
             eb.event_name,
@@ -918,6 +951,11 @@ export async function POST(req: Request) {
       checkOutDate,
     };
 
+    const paymentStatus =
+      String(data.paymentStatus || "Pending").trim() || "Pending";
+
+    const isPaidBooking = paymentStatus.toLowerCase() === "paid";
+
     connection = await pool.getConnection();
 
     // Dining conflict check is disabled for now.
@@ -945,19 +983,24 @@ export async function POST(req: Request) {
         data.adultsCount,
         data.childrenCount,
       );
-      const conflicts = await checkRoomConflicts(
-        connection,
-        roomIds,
-        data.checkInDate,
-        checkOutDate,
-      );
 
-      if (conflicts.length > 0) {
-        throw new Error(
-          `Room ${conflicts
-            .map((row: any) => row.room_no)
-            .join(", ")} is already booked for these dates.`,
+      if (isPaidBooking) {
+        const conflicts = await checkRoomConflicts(
+          connection,
+          roomIds,
+          data.checkInDate,
+          checkOutDate,
         );
+
+        if (conflicts.length > 0) {
+          throw new Error(
+            `Room ${conflicts
+              .map((row: any) => row.room_no)
+              .join(
+                ", ",
+              )} was booked by another paid booking. Please select another room before completing payment.`,
+          );
+        }
       }
     }
 
@@ -982,7 +1025,13 @@ export async function POST(req: Request) {
       checkOutDate,
     );
 
-    const datePart = new Date().toLocaleDateString('en-GB').replace(/\//g, '').slice(0, 4);
+    const initialBookingStatus: BookingStatus | null =
+      paymentStatus.toLowerCase() === "paid" ? "Booked" : null;
+
+    const datePart = new Date()
+      .toLocaleDateString("en-GB")
+      .replace(/\//g, "")
+      .slice(0, 4);
     const bookingId = `BK-${datePart}-${Math.floor(1000 + Math.random() * 9000)}`;
     const billNumber = `BILL-${datePart}-${Math.floor(10000 + Math.random() * 90000)}`;
 
@@ -1000,6 +1049,7 @@ export async function POST(req: Request) {
           id_proof_number,
           id_proof_file,
           booking_type,
+          booking_status,
           check_in_date,
           check_out_date,
           need_room,
@@ -1014,7 +1064,7 @@ export async function POST(req: Request) {
         )
         VALUES (
           ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         )
       `,
       [
@@ -1029,6 +1079,7 @@ export async function POST(req: Request) {
         toNullableString(data.idProofNumber),
         toNullableString(data.idProofFile),
         bookingType,
+        initialBookingStatus,
         data.checkInDate,
         checkOutDate,
         needRoom ? 1 : 0,
@@ -1044,9 +1095,6 @@ export async function POST(req: Request) {
     );
 
     const masterId = Number(bookingResult.insertId);
-
-    const paymentStatus =
-      String(data.paymentStatus || "Pending").trim() || "Pending";
 
     await connection.query(
       `
@@ -1105,7 +1153,11 @@ export async function POST(req: Request) {
         error: error.message || "Database error while creating booking.",
       },
       {
-        status: String(error.message || "").includes("already") ? 409 : 500,
+        status:
+          String(error.message || "").includes("already") ||
+          String(error.message || "").includes("booked by another paid booking")
+            ? 409
+            : 500,
       },
     );
   } finally {
@@ -1181,7 +1233,9 @@ export async function PUT(req: Request) {
 
     const [bookingRows]: any = await connection.query(
       `
-        SELECT id
+        SELECT
+          id,
+          booking_status
         FROM bookings
         WHERE id = ?
         LIMIT 1
@@ -1202,18 +1256,23 @@ export async function PUT(req: Request) {
       );
     }
 
-    const [checkoutRows]: any = await connection.query(
-      `
-        SELECT
-          COALESCE(MAX(is_checked_out), 0)
-            AS was_checked_out
-        FROM room_bookings
-        WHERE booking_id = ?
-      `,
-      [bookingId],
-    );
+    const existingBookingStatus = isBookingStatus(
+      bookingRows[0]?.booking_status,
+    )
+      ? bookingRows[0].booking_status
+      : null;
 
-    const wasCheckedOut = Number(checkoutRows[0]?.was_checked_out || 0);
+    const paymentStatus =
+      String(data.paymentStatus || "Pending").trim() || "Pending";
+
+    const isPaidBooking = paymentStatus.toLowerCase() === "paid";
+
+    const nextBookingStatus: BookingStatus | null =
+      paymentStatus.toLowerCase() === "paid"
+        ? existingBookingStatus || "Booked"
+        : null;
+
+    const checkedOutValue = nextBookingStatus === "Checked Out" ? 1 : 0;
 
     const selectedRoomRows = await loadSelectedRooms(connection, roomIds);
 
@@ -1223,20 +1282,34 @@ export async function PUT(req: Request) {
         data.adultsCount,
         data.childrenCount,
       );
-      const conflicts = await checkRoomConflicts(
-        connection,
-        roomIds,
-        data.checkInDate,
-        checkOutDate,
-        bookingId,
-      );
 
-      if (conflicts.length > 0) {
-        throw new Error(
-          `Room ${conflicts
-            .map((row: any) => row.room_no)
-            .join(", ")} is already booked for these dates.`,
+      /*
+       * Pending bookings do not reserve the room.
+       *
+       * When this request changes the payment to
+       * Paid, loadSelectedRooms() has already locked
+       * the selected room rows with FOR UPDATE.
+       * Simultaneous payment attempts for the same
+       * room are therefore processed one at a time.
+       */
+      if (isPaidBooking) {
+        const conflicts = await checkRoomConflicts(
+          connection,
+          roomIds,
+          data.checkInDate,
+          checkOutDate,
+          bookingId,
         );
+
+        if (conflicts.length > 0) {
+          throw new Error(
+            `Room ${conflicts
+              .map((row: any) => row.room_no)
+              .join(
+                ", ",
+              )} was already booked by another paid booking. Payment was not completed; please select another room.`,
+          );
+        }
       }
     }
 
@@ -1275,6 +1348,7 @@ export async function PUT(req: Request) {
           id_proof_number = ?,
           id_proof_file = COALESCE(?, id_proof_file),
           booking_type = ?,
+          booking_status = ?,
           check_in_date = ?,
           check_out_date = ?,
           need_room = ?,
@@ -1298,6 +1372,7 @@ export async function PUT(req: Request) {
         toNullableString(data.idProofNumber),
         toNullableString(data.idProofFile),
         bookingType,
+        nextBookingStatus,
         data.checkInDate,
         checkOutDate,
         needRoom ? 1 : 0,
@@ -1312,9 +1387,6 @@ export async function PUT(req: Request) {
         bookingId,
       ],
     );
-
-    const paymentStatus =
-      String(data.paymentStatus || "Pending").trim() || "Pending";
 
     const [paymentResult]: any = await connection.query(
       `
@@ -1407,7 +1479,7 @@ export async function PUT(req: Request) {
       connection,
       normalizedData,
       bookingId,
-      wasCheckedOut,
+      checkedOutValue,
     );
 
     await connection.commit();
@@ -1433,8 +1505,331 @@ export async function PUT(req: Request) {
         error: error.message || "Failed to update booking.",
       },
       {
-        status: String(error.message || "").includes("already") ? 409 : 500,
+        status:
+          String(error.message || "").includes("already") ||
+          String(error.message || "").includes("booked by another paid booking")
+            ? 409
+            : 500,
       },
+    );
+  } finally {
+    if (connection) {
+      connection.release();
+    }
+  }
+}
+
+export async function PATCH(req: Request) {
+  let connection: any;
+
+  try {
+    const data = await req.json();
+    const bookingId = Number(data.id);
+    const nextStatus = String(data.status || "").trim();
+
+    if (!Number.isInteger(bookingId) || bookingId <= 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "A valid booking ID is required.",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (!isBookingStatus(nextStatus)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "A valid booking status is required.",
+        },
+        { status: 400 },
+      );
+    }
+
+    connection = await pool.getConnection();
+
+    await connection.beginTransaction();
+
+    const [bookingRows]: any = await connection.query(
+      `
+          SELECT
+            b.id,
+            b.booking_type,
+            b.need_room,
+            DATE_FORMAT(
+              b.check_in_date,
+              '%Y-%m-%d'
+            ) AS check_in_date_value,
+            b.booking_status,
+            LOWER(
+              COALESCE(
+                p.payment_status,
+                'pending'
+              )
+            ) AS payment_status
+          FROM bookings b
+          LEFT JOIN payments p
+            ON p.booking_id = b.id
+          WHERE b.id = ?
+          LIMIT 1
+          FOR UPDATE
+        `,
+      [bookingId],
+    );
+
+    if (bookingRows.length === 0) {
+      await connection.rollback();
+
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Booking not found.",
+        },
+        { status: 404 },
+      );
+    }
+
+    const booking = bookingRows[0];
+
+    if (booking.payment_status !== "paid") {
+      await connection.rollback();
+
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Complete the payment before updating the booking status.",
+        },
+        { status: 400 },
+      );
+    }
+
+    const usesRoom =
+      booking.booking_type === "Room Booking" ||
+      Boolean(Number(booking.need_room || 0));
+
+    if (!usesRoom) {
+      await connection.rollback();
+
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Check-in and checkout status is available only for bookings with rooms.",
+        },
+        { status: 400 },
+      );
+    }
+
+    const currentStatus: BookingStatus = isBookingStatus(booking.booking_status)
+      ? booking.booking_status
+      : "Booked";
+
+    if (currentStatus === nextStatus) {
+      await connection.commit();
+
+      return NextResponse.json({
+        success: true,
+        message: `Booking is already ${nextStatus}.`,
+        status: nextStatus,
+      });
+    }
+
+    const canCheckIn =
+      currentStatus === "Booked" && nextStatus === "Checked In";
+
+    const canReturnToBooked =
+      currentStatus === "Checked In" && nextStatus === "Booked";
+
+    const canCheckOut =
+      currentStatus === "Checked In" && nextStatus === "Checked Out";
+
+    const canReturnToCheckedIn =
+      currentStatus === "Checked Out" && nextStatus === "Checked In";
+
+    if (
+      !canCheckIn &&
+      !canReturnToBooked &&
+      !canCheckOut &&
+      !canReturnToCheckedIn
+    ) {
+      await connection.rollback();
+
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Cannot change booking status from ${currentStatus} to ${nextStatus}.`,
+        },
+        { status: 400 },
+      );
+    }
+
+    if (canCheckIn) {
+      const checkInDate = String(booking.check_in_date_value || "").trim();
+
+      if (!isValidDateValue(checkInDate) || checkInDate > getIndiaDateValue()) {
+        await connection.rollback();
+
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "This booking cannot be checked in before its check-in date.",
+          },
+          { status: 400 },
+        );
+      }
+    }
+
+    if (canReturnToCheckedIn) {
+      const [assignedRoomRows]: any = await connection.query(
+        `
+            SELECT DISTINCT
+              room_id,
+              DATE_FORMAT(
+                check_in_date,
+                '%Y-%m-%d'
+              ) AS check_in_date,
+              DATE_FORMAT(
+                check_out_date,
+                '%Y-%m-%d'
+              ) AS check_out_date
+            FROM room_bookings
+            WHERE booking_id = ?
+            FOR UPDATE
+          `,
+        [bookingId],
+      );
+
+      const roomIds = Array.from(
+        new Set(
+          assignedRoomRows
+            .map((row: any) => Number(row.room_id))
+            .filter((roomId: number) => Number.isInteger(roomId) && roomId > 0),
+        ),
+      ) as number[];
+
+      if (roomIds.length === 0 || assignedRoomRows.length === 0) {
+        await connection.rollback();
+
+        return NextResponse.json(
+          {
+            success: false,
+            error: "The assigned rooms could not be found for this booking.",
+          },
+          { status: 409 },
+        );
+      }
+
+      const originalCheckInDate = String(
+        assignedRoomRows[0].check_in_date || "",
+      ).trim();
+
+      const originalCheckOutDate = String(
+        assignedRoomRows[0].check_out_date || "",
+      ).trim();
+
+      await loadSelectedRooms(connection, roomIds);
+
+      const conflicts = await checkRoomConflicts(
+        connection,
+        roomIds,
+        originalCheckInDate,
+        originalCheckOutDate,
+        bookingId,
+      );
+
+      if (conflicts.length > 0) {
+        await connection.rollback();
+
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Cannot revert to Checked In because room ${conflicts
+              .map((row: any) => row.room_no)
+              .join(
+                ", ",
+              )} is already assigned to another booking for these dates.`,
+          },
+          { status: 409 },
+        );
+      }
+    }
+
+    await connection.query(
+      `
+        UPDATE bookings
+        SET booking_status = ?
+        WHERE id = ?
+      `,
+      [nextStatus, bookingId],
+    );
+
+    if (nextStatus === "Checked Out") {
+      await connection.query(
+        `
+          UPDATE rooms r
+          INNER JOIN room_bookings rb
+            ON rb.room_id = r.id
+          SET r.cleaning_status = 'Pending'
+          WHERE rb.booking_id = ?
+        `,
+        [bookingId],
+      );
+
+      await connection.query(
+        `
+          UPDATE room_bookings
+          SET is_checked_out = 1
+          WHERE booking_id = ?
+        `,
+        [bookingId],
+      );
+    } else {
+      await connection.query(
+        `
+          UPDATE room_bookings
+          SET is_checked_out = 0
+          WHERE booking_id = ?
+        `,
+        [bookingId],
+      );
+    }
+
+    await connection.commit();
+
+    return NextResponse.json({
+      success: true,
+      message:
+        nextStatus === "Checked In"
+          ? currentStatus === "Checked Out"
+            ? "Booking reverted to Checked In successfully."
+            : "Guest checked in successfully."
+          : nextStatus === "Checked Out"
+            ? "Guest checked out and the room was sent for cleaning."
+            : "Booking status changed back to Booked.",
+      status: nextStatus,
+    });
+  } catch (error: any) {
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        console.error("PATCH Booking Status Rollback Error:", rollbackError);
+      }
+    }
+
+    console.error("PATCH Booking Status Error:", error);
+
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Failed to update booking status.",
+      },
+      { status: 500 },
     );
   } finally {
     if (connection) {
@@ -1550,10 +1945,7 @@ export async function DELETE(req: Request) {
       try {
         await connection.rollback();
       } catch (rollbackError) {
-        console.error(
-          "DELETE Booking Rollback Error:",
-          rollbackError,
-        );
+        console.error("DELETE Booking Rollback Error:", rollbackError);
       }
     }
 
@@ -1581,9 +1973,7 @@ export async function DELETE(req: Request) {
       {
         success: false,
         error:
-          error instanceof Error
-            ? error.message
-            : "Failed to delete booking.",
+          error instanceof Error ? error.message : "Failed to delete booking.",
       },
       { status: 500 },
     );

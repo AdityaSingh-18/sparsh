@@ -57,18 +57,11 @@ export async function POST(req: Request) {
     const region = process.env.AWS_REGION;
 
     if (!bucketName || !region) {
-      throw new Error(
-        "AWS_BUCKET_NAME or AWS_REGION is missing.",
-      );
+      throw new Error("AWS_BUCKET_NAME or AWS_REGION is missing.");
     }
 
-    const fileBuffer = Buffer.from(
-      await file.arrayBuffer(),
-    );
-
-    const fileName =
-      `${Date.now()}-${randomUUID()}${extension}`;
-
+    const fileBuffer = Buffer.from(await file.arrayBuffer());
+    const fileName = `${Date.now()}-${randomUUID()}${extension}`;
     const s3Key = `booking-id-proofs/${fileName}`;
 
     await s3Client.send(
@@ -81,8 +74,7 @@ export async function POST(req: Request) {
       }),
     );
 
-    const fileUrl =
-      `https://${bucketName}.s3.${region}.amazonaws.com/${s3Key}`;
+    const fileUrl = `https://${bucketName}.s3.${region}.amazonaws.com/${s3Key}`;
 
     return NextResponse.json({
       success: true,
@@ -91,10 +83,7 @@ export async function POST(req: Request) {
       fileType: file.type,
     });
   } catch (error: any) {
-    console.error(
-      "Identity document upload error:",
-      error,
-    );
+    console.error("Identity document upload error:", error);
 
     return NextResponse.json(
       {

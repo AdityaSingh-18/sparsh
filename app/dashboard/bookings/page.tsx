@@ -24,11 +24,7 @@ import BookingsTable from "../../Component/admin/bookings/BookingsTable";
 import BookingDeleteModal from "../../Component/admin/bookings/BookingDeleteModal";
 
 const normalizeFloor = (value: unknown) => {
-  if (
-    value === null ||
-    value === undefined ||
-    String(value).trim() === ""
-  ) {
+  if (value === null || value === undefined || String(value).trim() === "") {
     return "—";
   }
 
@@ -68,6 +64,14 @@ const getToday = () => {
   return `${values.year}-${values.month}-${values.day}`;
 };
 
+type QuickDateFilter =
+  | "none"
+  | "bookedToday"
+  | "checkInToday"
+  | "checkOutToday";
+
+type BookingStatus = "Booked" | "Checked In" | "Checked Out";
+
 export default function BookingsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
@@ -75,6 +79,7 @@ export default function BookingsPage() {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [bookingToDelete, setBookingToDelete] = useState<any>(null);
   const [isDeletingBooking, setIsDeletingBooking] = useState(false);
+  const [updatingStatusId, setUpdatingStatusId] = useState<number | null>(null);
 
   const [dbBookings, setDbBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,6 +90,8 @@ export default function BookingsPage() {
   const [fromDate, setFromDate] = useState("");
   const today = getToday();
   const [toDate, setToDate] = useState(today);
+  const [quickDateFilter, setQuickDateFilter] =
+    useState<QuickDateFilter>("none");
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -126,12 +133,9 @@ export default function BookingsPage() {
         params.set("toDate", toDate);
       }
 
-      const res = await fetch(
-        `/api/bookings/export?${params.toString()}`,
-        {
-          cache: "no-store",
-        },
-      );
+      const res = await fetch(`/api/bookings/export?${params.toString()}`, {
+        cache: "no-store",
+      });
 
       const result = await res.json();
 
@@ -166,8 +170,7 @@ export default function BookingsPage() {
 
         if (roomNo) {
           const roomBookingKey =
-            row.room_booking_id !== null &&
-            row.room_booking_id !== undefined
+            row.room_booking_id !== null && row.room_booking_id !== undefined
               ? `room-booking-${row.room_booking_id}`
               : `export-row-${rowIndex}`;
 
@@ -207,13 +210,11 @@ export default function BookingsPage() {
         const sgst = Number(b.sgst_amount || 0);
         const igst = Number(b.total_tax_amount || 0);
         const grandTotal =
-          Number(b.grand_total) > 0
-            ? Number(b.grand_total)
-            : baseAmount;
+          Number(b.grand_total) > 0 ? Number(b.grand_total) : baseAmount;
 
         return {
           "Guest Name": b.guest_name || "-",
-          "Contact": b.phone_number || "-",
+          Contact: b.phone_number || "-",
           "Booking ID": b.booking_id || "-",
           "Bill No": b.bill_number || "-",
           "Booking Date": formatDate(b.created_at),
@@ -223,11 +224,8 @@ export default function BookingsPage() {
           Category: b.booking_type || "N/A",
           "Checkout Status": b.checkout_status || "N/A",
           "Room No":
-            b.rooms.map((room: any) => room.roomNo).join(", ") ||
-            "N/A",
-          Floor:
-            b.rooms.map((room: any) => room.floor).join(", ") ||
-            "-",
+            b.rooms.map((room: any) => room.roomNo).join(", ") || "N/A",
+          Floor: b.rooms.map((room: any) => room.floor).join(", ") || "-",
           "Base Amount (₹)": baseAmount,
           "Discount (₹)": discount,
           "CGST (₹)": cgst,
@@ -262,7 +260,7 @@ export default function BookingsPage() {
 
       worksheetData.push({
         "Guest Name": "",
-        "Contact": "",
+        Contact: "",
         "Booking ID": "",
         "Bill No": "",
         "Booking Date": "",
@@ -427,7 +425,7 @@ export default function BookingsPage() {
               venueSub = row.pool_guests_count
                 ? `${row.pool_guests_count} Guests`
                 : "-";
-            
+
             // Date format helper
             const formatDate = (dateStr: string) => {
               if (!dateStr) return "-";
@@ -438,7 +436,11 @@ export default function BookingsPage() {
               });
             };
 
-            const checkInDate = row.check_in_date || row.start_date || row.reservation_date || row.booking_date;
+            const checkInDate =
+              row.check_in_date ||
+              row.start_date ||
+              row.reservation_date ||
+              row.booking_date;
             const checkOutDate = row.check_out_date || row.end_date;
 
             return {
@@ -459,13 +461,9 @@ export default function BookingsPage() {
               total_amount: row.total_amount || 0,
               phone: row.phone_number,
               room_no:
-                all_room_nos.length > 0
-                  ? all_room_nos.join(", ")
-                  : "N/A",
+                all_room_nos.length > 0 ? all_room_nos.join(", ") : "N/A",
               room_floor:
-                all_room_floors.length > 0
-                  ? all_room_floors.join(", ")
-                  : "-",
+                all_room_floors.length > 0 ? all_room_floors.join(", ") : "-",
               guest: {
                 name: row.guest_name,
                 email: row.email,
@@ -494,6 +492,7 @@ export default function BookingsPage() {
                 txId: row.transaction_id || "N/A",
               },
               status: row.payment_status || "Pending",
+              bookingStatus: row.booking_status || null,
               bookedOn: { date: formatDate(row.created_at), time: "-" },
             };
           }); // End of map
@@ -552,26 +551,50 @@ export default function BookingsPage() {
     setSelectedBooking(null);
   };
 
-  const handleCheckout = async (bookingDbId: number) => {
-    if (!window.confirm("Are you sure? This Room will be marked as checked out and marked for cleaning."))
+  const handleBookingStatusUpdate = async (
+    bookingDbId: number,
+    status: BookingStatus,
+  ) => {
+    if (
+      status === "Checked Out" &&
+      !window.confirm(
+        "Check out this guest? The assigned room will be marked as cleaning pending.",
+      )
+    ) {
       return;
+    }
+
+    setUpdatingStatusId(bookingDbId);
 
     try {
-      const res = await fetch("/api/bookings/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookingDbId }), // 🔥 Ab sirf main integer DB ID bhejenge
+      const response = await fetch("/api/bookings", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          id: bookingDbId,
+          status,
+        }),
       });
 
-      const data = await res.json();
-      if (data.success) {
-        toast.success("Checked Out Successfully!");
-        setRefreshKey((prev) => prev + 1);
-      } else {
-        toast.error("Error: " + data.error);
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        toast.error(result.error || "Failed to update booking status.");
+
+        return;
       }
+
+      toast.success(result.message || "Booking status updated successfully.");
+
+      setRefreshKey((previous) => previous + 1);
     } catch (error) {
-      toast.error("Failed to checkout.");
+      console.warn("Booking status request failed:", error);
+
+      toast.error("Unable to update booking status. Please try again.");
+    } finally {
+      setUpdatingStatusId(null);
     }
   };
 
@@ -600,9 +623,7 @@ export default function BookingsPage() {
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        throw new Error(
-          data.error || "Failed to delete booking.",
-        );
+        throw new Error(data.error || "Failed to delete booking.");
       }
 
       toast.success("Booking deleted successfully!", {
@@ -617,9 +638,7 @@ export default function BookingsPage() {
       setRefreshKey((previous) => previous + 1);
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : "Failed to delete booking.",
+        error instanceof Error ? error.message : "Failed to delete booking.",
         { id: toastId },
       );
     } finally {
@@ -645,6 +664,7 @@ export default function BookingsPage() {
 
   const handleSortByChange = (value: string) => {
     setSortBy(value);
+    setQuickDateFilter("none");
     setCurrentPage(1);
   };
 
@@ -657,6 +677,7 @@ export default function BookingsPage() {
       setToDate("");
     }
 
+    setQuickDateFilter("none");
     setCurrentPage(1);
   };
 
@@ -668,12 +689,37 @@ export default function BookingsPage() {
     }
 
     setToDate(safeValue);
+    setQuickDateFilter("none");
+    setCurrentPage(1);
+  };
+
+  const handleQuickDateFilter = (value: Exclude<QuickDateFilter, "none">) => {
+    if (quickDateFilter === value) {
+      setQuickDateFilter("none");
+      setFromDate("");
+      setToDate(today);
+      setCurrentPage(1);
+      return;
+    }
+
+    const nextSortBy =
+      value === "bookedToday"
+        ? "latestBooking"
+        : value === "checkInToday"
+          ? "latestCheckIn"
+          : "latestCheckOut";
+
+    setSortBy(nextSortBy);
+    setFromDate(today);
+    setToDate(today);
+    setQuickDateFilter(value);
     setCurrentPage(1);
   };
 
   const handleClearDates = () => {
     setFromDate("");
     setToDate(today);
+    setQuickDateFilter("none");
     setCurrentPage(1);
   };
 
@@ -753,7 +799,7 @@ export default function BookingsPage() {
         ].map((stat, i) => (
           <div
             key={i}
-            className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-3 w-full overflow-hidden"
+            className="bg-white p-3 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-3 w-full overflow-hidden"
           >
             <div className="w-12 h-12 rounded-full bg-[#0F2C23] flex items-center justify-center text-[#b89565] shrink-0">
               <stat.icon size={20} strokeWidth={2} />
@@ -762,7 +808,9 @@ export default function BookingsPage() {
               <p className="text-xs text-gray-500 font-semibold mb-0.5 truncate">
                 {stat.title}
               </p>
-              <h3 className={`${stat.title === "Total Revenue" ? "mt-1 text-md" : "text-xl"} font-bold text-[#0F2C23]`}>
+              <h3
+                className={`${stat.title === "Total Revenue" ? "mt-1 text-md" : "text-xl"} truncate font-bold text-[#0F2C23]`}
+              >
                 {stat.value}
               </h3>
             </div>
@@ -781,6 +829,8 @@ export default function BookingsPage() {
         onPaymentStatusChange={handleStatusFilterChange}
         sortBy={sortBy}
         onSortByChange={handleSortByChange}
+        quickDateFilter={quickDateFilter}
+        onQuickDateFilter={handleQuickDateFilter}
         fromDate={fromDate}
         toDate={toDate}
         today={today}
@@ -797,7 +847,8 @@ export default function BookingsPage() {
         onEdit={openModal}
         setBookingToDelete={setBookingToDelete}
         setIsDeleteModalOpen={setIsDeleteModalOpen}
-        onCheckout={handleCheckout}
+        updatingStatusId={updatingStatusId}
+        onStatusUpdate={handleBookingStatusUpdate}
       />
 
       {isViewModalOpen && selectedBooking && (
