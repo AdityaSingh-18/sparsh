@@ -9,6 +9,8 @@ import { pool } from "@/lib/db";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+const PAGE_SIZE = 10;
+
 type RoomStatus =
   | "Active"
   | "Maintenance"
@@ -17,6 +19,7 @@ type RoomStatus =
 type RoomRow = RowDataPacket & {
   id: number;
   price: number | string | null;
+  floor: number | string | null;
   max_adults: number | string | null;
   max_children: number | string | null;
   status: string | null;
@@ -108,16 +111,87 @@ const normalizeStringArray = (
     .filter(Boolean);
 };
 
-export async function GET() {
+export async function GET(
+  request: Request,
+) {
   try {
-    const [roomsResult, statsResult] =
-      await Promise.all([
-        pool.execute<RoomRow[]>(`
-          SELECT *
-          FROM rooms
-          ORDER BY created_at DESC
-        `),
-        pool.execute<StatsRow[]>(`
+    const { searchParams } = new URL(
+      request.url,
+    );
+
+    const requestedPage = Math.max(
+      Number.parseInt(
+        searchParams.get("page") || "1",
+        10,
+      ) || 1,
+      1,
+    );
+
+    const search = String(
+      searchParams.get("search") || "",
+    ).trim();
+
+    const roomType = String(
+      searchParams.get("roomType") || "All",
+    ).trim();
+
+    const status = String(
+      searchParams.get("status") || "All",
+    ).trim();
+
+    const conditions: string[] = [];
+    const filterValues: Array<
+      string | number
+    > = [];
+
+    if (roomType !== "All") {
+      conditions.push(
+        "LOWER(TRIM(room_type)) = LOWER(?)",
+      );
+      filterValues.push(roomType);
+    }
+
+    if (status !== "All") {
+      conditions.push(
+        "LOWER(TRIM(status)) = LOWER(?)",
+      );
+      filterValues.push(status);
+    }
+
+    if (search) {
+      const searchValue = `%${search}%`;
+
+      conditions.push(`
+        (
+          room_name LIKE ?
+          OR room_no LIKE ?
+          OR room_type LIKE ?
+          OR CAST(floor AS CHAR) LIKE ?
+        )
+      `);
+
+      filterValues.push(
+        searchValue,
+        searchValue,
+        searchValue,
+        searchValue,
+      );
+    }
+
+    const whereSql =
+      conditions.length > 0
+        ? `WHERE ${conditions.join(
+            " AND ",
+          )}`
+        : "";
+
+    /*
+     * Stats use the complete filtered result,
+     * not only the current paginated page.
+     */
+    const [statsRows] =
+      await pool.execute<StatsRow[]>(
+        `
           SELECT
             COUNT(*) AS total,
 
@@ -151,41 +225,101 @@ export async function GET() {
               0
             ) AS maintenance,
 
-            COALESCE(MAX(price), 0) AS maxPrice
+            COALESCE(
+              MAX(price),
+              0
+            ) AS maxPrice
 
           FROM rooms
-        `),
-      ]);
-
-    const [rows] = roomsResult;
-    const [statsRows] = statsResult;
-
-    const formattedRooms = rows.map((room) => ({
-      ...room,
-      id: Number(room.id),
-      status: normalizeRoomStatus(
-        room.status,
-      ),
-      price: Number(room.price || 0),
-      max_adults: Number(
-        room.max_adults ?? 2,
-      ),
-      max_children: Number(
-        room.max_children ?? 0,
-      ),
-      gallery: parseJsonArray(room.gallery),
-      amenities: parseJsonArray(
-        room.amenities,
-      ),
-    }));
+          ${whereSql}
+        `,
+        filterValues,
+      );
 
     const rawStats = statsRows?.[0];
+    const totalItems = Number(
+      rawStats?.total || 0,
+    );
+
+    const totalPages = Math.ceil(
+      totalItems / PAGE_SIZE,
+    );
+
+    const currentPage =
+      totalPages > 0
+        ? Math.min(
+            requestedPage,
+            totalPages,
+          )
+        : 1;
+
+    const offset =
+      (currentPage - 1) * PAGE_SIZE;
+
+    /*
+     * Only the requested page is returned,
+     * after filtering the full rooms table.
+     */
+    const [rows] =
+      await pool.execute<RoomRow[]>(
+        `
+          SELECT *
+          FROM rooms
+          ${whereSql}
+          ORDER BY created_at DESC
+          LIMIT ? OFFSET ?
+        `,
+        [
+          ...filterValues,
+          PAGE_SIZE,
+          offset,
+        ],
+      );
+
+    const formattedRooms = rows.map(
+      (room) => ({
+        ...room,
+        id: Number(room.id),
+
+        status: normalizeRoomStatus(
+          room.status,
+        ),
+
+        price: Number(
+          room.price || 0,
+        ),
+
+        floor:
+          room.floor === null ||
+          room.floor === undefined ||
+          String(room.floor).trim() === ""
+            ? null
+            : Number(room.floor),
+
+        max_adults: Number(
+          room.max_adults ?? 2,
+        ),
+
+        max_children: Number(
+          room.max_children ?? 0,
+        ),
+
+        gallery: parseJsonArray(
+          room.gallery,
+        ),
+
+        amenities: parseJsonArray(
+          room.amenities,
+        ),
+      }),
+    );
 
     return NextResponse.json({
       success: true,
       rooms: formattedRooms,
+
       stats: {
-        total: Number(rawStats?.total || 0),
+        total: totalItems,
         available: Number(
           rawStats?.available || 0,
         ),
@@ -196,9 +330,19 @@ export async function GET() {
           rawStats?.maxPrice || 0,
         ),
       },
+
+      pagination: {
+        currentPage,
+        pageSize: PAGE_SIZE,
+        totalItems,
+        totalPages,
+      },
     });
-  } catch (error: unknown) {
-    console.error("GET Rooms Error:", error);
+  } catch (error: any) {
+    console.error(
+      "GET Rooms Error:",
+      error,
+    );
 
     return NextResponse.json(
       {
@@ -213,7 +357,9 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(
+  request: Request,
+) {
   try {
     const body: Record<string, unknown> =
       await request.json();
@@ -245,12 +391,36 @@ export async function POST(request: Request) {
     }
 
     const roomType =
-      String(body.room_type ?? "").trim() ||
-      "Deluxe Room";
+      String(
+        body.room_type ?? "",
+      ).trim() || "Deluxe Room";
+
+    const rawFloor = body.floor;
 
     const floor =
-      String(body.floor ?? "").trim() ||
-      "Ground Floor";
+      rawFloor === null ||
+      rawFloor === undefined ||
+      String(rawFloor).trim() === ""
+        ? null
+        : Number(rawFloor);
+
+    if (
+      floor !== null &&
+      (
+        !Number.isInteger(floor) ||
+        floor < 0 ||
+        floor > 3
+      )
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Floor must be Ground, 1st, 2nd, 3rd, or left unselected.",
+        },
+        { status: 400 },
+      );
+    }
 
     const status = normalizeRoomStatus(
       body.status,
@@ -267,8 +437,9 @@ export async function POST(request: Request) {
       ).trim() || null;
 
     const sqft =
-      String(body.sqft ?? "").trim() ||
-      null;
+      String(
+        body.sqft ?? "",
+      ).trim() || null;
 
     const policies =
       String(
@@ -280,34 +451,47 @@ export async function POST(request: Request) {
         body.cover_image ?? "",
       ).trim() || null;
 
-    const gallery = normalizeStringArray(
-      body.gallery,
-    );
+    const gallery =
+      normalizeStringArray(
+        body.gallery,
+      );
 
     const amenities =
-      normalizeStringArray(body.amenities);
+      normalizeStringArray(
+        body.amenities,
+      );
 
-    const parsedAdults = Number.parseInt(
-      String(body.max_adults ?? 2),
-      10,
-    );
+    const parsedAdults =
+      Number.parseInt(
+        String(
+          body.max_adults ?? 2,
+        ),
+        10,
+      );
 
-    const parsedChildren = Number.parseInt(
-      String(body.max_children ?? 0),
-      10,
-    );
+    const parsedChildren =
+      Number.parseInt(
+        String(
+          body.max_children ?? 0,
+        ),
+        10,
+      );
 
-    const maxAdults = Number.isFinite(
-      parsedAdults,
-    )
-      ? Math.max(parsedAdults, 0)
-      : 2;
+    const maxAdults =
+      Number.isFinite(parsedAdults)
+        ? Math.max(
+            parsedAdults,
+            0,
+          )
+        : 2;
 
-    const maxChildren = Number.isFinite(
-      parsedChildren,
-    )
-      ? Math.max(parsedChildren, 0)
-      : 0;
+    const maxChildren =
+      Number.isFinite(parsedChildren)
+        ? Math.max(
+            parsedChildren,
+            0,
+          )
+        : 0;
 
     const slug = generateSlug(
       `${roomName}-${roomNo}`,
@@ -352,10 +536,14 @@ export async function POST(request: Request) {
           cleaningStatus,
           description,
           sqft,
-          JSON.stringify(amenities),
+          JSON.stringify(
+            amenities,
+          ),
           policies,
           coverImage,
-          JSON.stringify(gallery),
+          JSON.stringify(
+            gallery,
+          ),
           maxAdults,
           maxChildren,
         ],
@@ -370,14 +558,18 @@ export async function POST(request: Request) {
       },
       { status: 201 },
     );
-  } catch (error: unknown) {
-    console.error("POST Room Error:", error);
+  } catch (error: any) {
+    console.error(
+      "POST Room Error:",
+      error,
+    );
 
     const databaseError =
       error as { code?: string };
 
     if (
-      databaseError.code === "ER_DUP_ENTRY"
+      databaseError.code ===
+      "ER_DUP_ENTRY"
     ) {
       return NextResponse.json(
         {

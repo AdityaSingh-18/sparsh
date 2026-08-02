@@ -6,6 +6,35 @@ export const revalidate = 0;
 
 const PAGE_SIZE = 20;
 
+type DatabaseValue = string | number;
+
+type StatsRow = {
+  totalEmployees: number | string;
+  totalDepartments: number | string;
+  fullTimeEmployees: number | string;
+  joinedThisMonth: number | string;
+  monthlyPayroll: number | string;
+};
+
+type CountRow = {
+  totalItems: number | string;
+};
+
+type EmployeeRow = {
+  id: number | string;
+  employee_code: string;
+  full_name: string;
+  email: string | null;
+  phone_number: string | null;
+  department: string | null;
+  designation: string | null;
+  employment_type: string | null;
+  shift: string | null;
+  joining_date: string | null;
+  monthly_salary: number | string | null;
+  profile_photo: string | null;
+};
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -21,7 +50,7 @@ export async function GET(request: NextRequest) {
     const shift = searchParams.get("shift") || "All";
 
     const conditions: string[] = [];
-    const values: Array<string | number> = [];
+    const values: DatabaseValue[] = [];
 
     if (search) {
       const searchValue = `%${search}%`;
@@ -65,22 +94,49 @@ export async function GET(request: NextRequest) {
     const whereSql =
       conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
-    const [statsRows]: any = await pool.query(`
-      SELECT
-        COUNT(*) AS totalEmployees,
-        COUNT(DISTINCT NULLIF(TRIM(department), '')) AS totalDepartments,
-        SUM(
-          CASE
-            WHEN LOWER(COALESCE(employment_type, '')) = 'full time'
-            THEN 1
-            ELSE 0
-          END
-        ) AS fullTimeEmployees,
-        COALESCE(SUM(monthly_salary), 0) AS monthlyPayroll
-      FROM employees
-    `);
+    /*
+     * Statistics now use the same filters as the employee list.
+     * Therefore, the stat cards represent only the currently filtered data.
+     */
+    const [statsResult] = await pool.query(
+      `
+        SELECT
+          COUNT(*) AS totalEmployees,
 
-    const [countRows]: any = await pool.query(
+          COUNT(
+            DISTINCT NULLIF(TRIM(e.department), '')
+          ) AS totalDepartments,
+
+          SUM(
+            CASE
+              WHEN LOWER(TRIM(COALESCE(e.employment_type, ''))) IN (
+                'full time',
+                'full-time'
+              )
+              THEN 1
+              ELSE 0
+            END
+          ) AS fullTimeEmployees,
+
+          SUM(
+            CASE
+              WHEN YEAR(e.joining_date) = YEAR(CURRENT_DATE())
+                AND MONTH(e.joining_date) = MONTH(CURRENT_DATE())
+              THEN 1
+              ELSE 0
+            END
+          ) AS joinedThisMonth,
+
+          COALESCE(SUM(e.monthly_salary), 0) AS monthlyPayroll
+        FROM employees e
+        ${whereSql}
+      `,
+      values,
+    );
+
+    const statsRows = statsResult as StatsRow[];
+
+    const [countResult] = await pool.query(
       `
         SELECT COUNT(*) AS totalItems
         FROM employees e
@@ -89,13 +145,17 @@ export async function GET(request: NextRequest) {
       values,
     );
 
+    const countRows = countResult as CountRow[];
+
     const totalItems = Number(countRows[0]?.totalItems || 0);
     const totalPages = Math.ceil(totalItems / PAGE_SIZE);
+
     const currentPage =
       totalPages > 0 ? Math.min(requestedPage, totalPages) : 1;
+
     const offset = (currentPage - 1) * PAGE_SIZE;
 
-    const [rows]: any = await pool.query(
+    const [employeesResult] = await pool.query(
       `
         SELECT
           e.id,
@@ -118,7 +178,13 @@ export async function GET(request: NextRequest) {
       [...values, PAGE_SIZE, offset],
     );
 
-    const [departmentRows]: any = await pool.query(`
+    const rows = employeesResult as EmployeeRow[];
+
+    /*
+     * These queries remain unfiltered so the dropdowns always contain
+     * every available filter option.
+     */
+    const [departmentResult] = await pool.query(`
       SELECT DISTINCT department
       FROM employees
       WHERE department IS NOT NULL
@@ -126,7 +192,11 @@ export async function GET(request: NextRequest) {
       ORDER BY department ASC
     `);
 
-    const [employmentTypeRows]: any = await pool.query(`
+    const departmentRows = departmentResult as Array<{
+      department: string;
+    }>;
+
+    const [employmentTypeResult] = await pool.query(`
       SELECT DISTINCT employment_type
       FROM employees
       WHERE employment_type IS NOT NULL
@@ -134,7 +204,11 @@ export async function GET(request: NextRequest) {
       ORDER BY employment_type ASC
     `);
 
-    const [shiftRows]: any = await pool.query(`
+    const employmentTypeRows = employmentTypeResult as Array<{
+      employment_type: string;
+    }>;
+
+    const [shiftResult] = await pool.query(`
       SELECT DISTINCT shift
       FROM employees
       WHERE shift IS NOT NULL
@@ -142,13 +216,17 @@ export async function GET(request: NextRequest) {
       ORDER BY shift ASC
     `);
 
-    const stats = statsRows[0] || {};
+    const shiftRows = shiftResult as Array<{
+      shift: string;
+    }>;
+
+    const stats = statsRows[0];
 
     return NextResponse.json(
       {
         success: true,
 
-        data: rows.map((row: any) => ({
+        data: rows.map((row) => ({
           id: Number(row.id),
           employeeCode: row.employee_code,
           fullName: row.full_name,
@@ -164,11 +242,11 @@ export async function GET(request: NextRequest) {
         })),
 
         stats: {
-          totalEmployees: Number(stats.totalEmployees || 0),
-          totalDepartments: Number(stats.totalDepartments || 0),
-          fullTimeEmployees: Number(stats.fullTimeEmployees || 0),
-          joinedThisMonth: Number(stats.joinedThisMonth || 0),
-          monthlyPayroll: Number(stats.monthlyPayroll || 0),
+          totalEmployees: Number(stats?.totalEmployees || 0),
+          totalDepartments: Number(stats?.totalDepartments || 0),
+          fullTimeEmployees: Number(stats?.fullTimeEmployees || 0),
+          joinedThisMonth: Number(stats?.joinedThisMonth || 0),
+          monthlyPayroll: Number(stats?.monthlyPayroll || 0),
         },
 
         pagination: {
@@ -179,11 +257,11 @@ export async function GET(request: NextRequest) {
         },
 
         filters: {
-          departments: departmentRows.map((row: any) => row.department),
+          departments: departmentRows.map((row) => row.department),
           employmentTypes: employmentTypeRows.map(
-            (row: any) => row.employment_type,
+            (row) => row.employment_type,
           ),
-          shifts: shiftRows.map((row: any) => row.shift),
+          shifts: shiftRows.map((row) => row.shift),
         },
       },
       {
@@ -192,13 +270,16 @@ export async function GET(request: NextRequest) {
         },
       },
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("GET Staff Management Error:", error);
+
+    const message =
+      error instanceof Error ? error.message : "Failed to fetch employees.";
 
     return NextResponse.json(
       {
         success: false,
-        error: error.message || "Failed to fetch employees.",
+        error: message,
       },
       { status: 500 },
     );

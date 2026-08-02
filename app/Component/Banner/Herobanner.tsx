@@ -110,7 +110,7 @@ export default function Herobanner() {
         >
           <source
             src="/video/IMG_4499.MP4"
-            type="video/mp4"
+            type="video/MP4"
           />
         </video>
         {/* Elegant Dual-Layer Dark Backdrop mask for maximum copy contrast */}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   BriefcaseBusiness,
@@ -183,7 +183,7 @@ export default function StaffManagementPage() {
     refreshKey,
   ]);
 
-  const formatDate = (value: string | null | undefined) => {
+  const formatDate = (value?: string | null) => {
     if (!value) return "—";
 
     const date = new Date(`${value}T00:00:00`);

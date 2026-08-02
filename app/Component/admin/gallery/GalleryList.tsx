@@ -32,28 +32,33 @@ type DeleteTarget = {
   src: string;
 };
 
-const categoryLabels: Record<string, string> = {
-  rooms: "Boutique Rooms",
-  pool: "The Pool",
-  events: "Events",
-  gaming: "Gaming Zone",
-  weddings: "Weddings",
-  parties: "Parties",
-  corporate: "Corporate Events",
-  uncategorized: "Uncategorized",
-};
+const GALLERY_CATEGORIES = [
+  { value: "pool", label: "The Pool" },
+  { value: "rooms", label: "Boutique Stays" },
+  { value: "events", label: "Celebrations" },
+  { value: "gaming", label: "Gaming Zone" },
+] as const;
+
+type GalleryCategory =
+  (typeof GALLERY_CATEGORIES)[number]["value"];
+
+type GalleryFilter = "all" | GalleryCategory;
+
+const isGalleryCategory = (
+  value: string,
+): value is GalleryCategory =>
+  GALLERY_CATEGORIES.some(
+    (category) => category.value === value,
+  );
 
 const getCategoryLabel = (category: string) =>
-  categoryLabels[category] ||
-  category
-    .split(/[-_\s]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+  GALLERY_CATEGORIES.find(
+    (item) => item.value === category,
+  )?.label || "Other";
 
 export default function GalleryList() {
   const [images, setImages] = useState<GalleryImage[]>([]);
-  const [activeCategory, setActiveCategory] = useState("all");
+  const [activeCategory, setActiveCategory] = useState<GalleryFilter>("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
@@ -86,7 +91,7 @@ export default function GalleryList() {
       }
 
       setImages(Array.isArray(result) ? result : []);
-    } catch (error: unknown) {
+    } catch (error: any) {
       console.error("Gallery fetch error:", error);
 
       toast.error(
@@ -115,28 +120,22 @@ export default function GalleryList() {
     };
   }, [fetchImages]);
 
-  const categories = useMemo(() => {
-    const values = Array.from(
-      new Set(
-        images
-          .map((image) => image.category || "uncategorized")
-          .filter(Boolean),
-      ),
-    );
-
-    return values.sort((first, second) =>
-      getCategoryLabel(first).localeCompare(getCategoryLabel(second)),
-    );
-  }, [images]);
-
   const categoryCounts = useMemo(() => {
-    return images.reduce<Record<string, number>>((counts, image) => {
-      const category = image.category || "uncategorized";
+    return images.reduce<Record<GalleryCategory, number>>(
+      (counts, image) => {
+        if (isGalleryCategory(image.category)) {
+          counts[image.category] += 1;
+        }
 
-      counts[category] = (counts[category] || 0) + 1;
-
-      return counts;
-    }, {});
+        return counts;
+      },
+      {
+        pool: 0,
+        rooms: 0,
+        events: 0,
+        gaming: 0,
+      },
+    );
   }, [images]);
 
   const visibleImages = useMemo(() => {
@@ -145,18 +144,9 @@ export default function GalleryList() {
     }
 
     return images.filter(
-      (image) => (image.category || "uncategorized") === activeCategory,
+      (image) => image.category === activeCategory,
     );
   }, [activeCategory, images]);
-
-  useEffect(() => {
-    if (
-      activeCategory !== "all" &&
-      !categories.includes(activeCategory)
-    ) {
-      setActiveCategory("all");
-    }
-  }, [activeCategory, categories]);
 
   const handleDelete = async () => {
     if (!deleteTarget || deletingId !== null) return;
@@ -200,7 +190,7 @@ export default function GalleryList() {
       toast.success("Gallery image deleted successfully.", {
         id: deleteToast,
       });
-    } catch (error: unknown) {
+    } catch (error: any) {
       console.error("Gallery delete error:", error);
 
       toast.error(
@@ -219,7 +209,7 @@ export default function GalleryList() {
   return (
     <>
       <section className="flex min-h-[560px] w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-        <div className="flex shrink-0 flex-col gap-4 border-b border-gray-100 px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex shrink-0 gap-4 border-b border-gray-100 px-4 py-4 sm:px-5 items-center justify-between">
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#b89565]">
               Gallery Library
@@ -237,7 +227,7 @@ export default function GalleryList() {
             type="button"
             onClick={() => void fetchImages(false)}
             disabled={loading || refreshing}
-            className="flex h-10 w-10 shrink-0 items-center justify-center self-end rounded-lg border border-gray-200 bg-white text-gray-500 transition-colors hover:border-[#b89565] hover:text-[#0F2C23] disabled:cursor-not-allowed disabled:opacity-50 lg:self-auto"
+            className="bg-[#0F2C23] text-white px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 hover:bg-[#1a4034] transition-colors text-sm font-medium shrink-0 disabled:cursor-not-allowed disabled:opacity-60"
             title="Refresh gallery"
             aria-label="Refresh gallery"
           >
@@ -245,6 +235,7 @@ export default function GalleryList() {
               size={17}
               className={refreshing ? "animate-spin" : ""}
             />
+            Refresh
           </button>
         </div>
 
@@ -271,21 +262,24 @@ export default function GalleryList() {
               </span>
             </button>
 
-            {categories.map((category) => {
-              const isActive = activeCategory === category;
+            {GALLERY_CATEGORIES.map((category) => {
+              const isActive =
+                activeCategory === category.value;
 
               return (
                 <button
-                  key={category}
+                  key={category.value}
                   type="button"
-                  onClick={() => setActiveCategory(category)}
+                  onClick={() =>
+                    setActiveCategory(category.value)
+                  }
                   className={`flex shrink-0 items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-bold transition-colors ${
                     isActive
                       ? "border-[#0F2C23] bg-[#0F2C23] text-white"
                       : "border-gray-200 bg-white text-gray-600 hover:border-[#b89565] hover:text-[#0F2C23]"
                   }`}
                 >
-                  {getCategoryLabel(category)}
+                  {category.label}
 
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] ${
@@ -294,7 +288,7 @@ export default function GalleryList() {
                         : "bg-gray-100 text-gray-500"
                     }`}
                   >
-                    {categoryCounts[category] || 0}
+                    {categoryCounts[category.value] || 0}
                   </span>
                 </button>
               );
@@ -403,7 +397,7 @@ export default function GalleryList() {
 
                     <span className="mt-3 inline-flex rounded-full border border-[#dbe9e4] bg-[#edf5f2] px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.12em] text-[#0F2C23]">
                       {getCategoryLabel(
-                        image.category || "uncategorized",
+                        image.category,
                       )}
                     </span>
                   </div>
@@ -474,7 +468,7 @@ export default function GalleryList() {
             <div className="flex shrink-0 items-center justify-between gap-3 border-t border-gray-100 bg-white px-5 py-4 sm:px-6">
               <span className="inline-flex rounded-full border border-[#dbe9e4] bg-[#edf5f2] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#0F2C23]">
                 {getCategoryLabel(
-                  previewImage.category || "uncategorized",
+                  previewImage.category,
                 )}
               </span>
 

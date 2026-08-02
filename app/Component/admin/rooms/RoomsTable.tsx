@@ -22,7 +22,7 @@ type Room = {
   room_name?: string;
   room_no?: string | number;
   room_type?: string;
-  floor?: string;
+  floor?: number | string | null;
   max_adults?: number | string;
   max_children?: number | string;
   description?: string;
@@ -79,6 +79,36 @@ const normalizeRoomStatus = (
   return "Active";
 };
 
+const formatFloor = (value: unknown) => {
+  if (
+    value === null ||
+    value === undefined ||
+    String(value).trim() === ""
+  ) {
+    return "—";
+  }
+
+  const floor = String(value).trim().toLowerCase();
+
+  if (floor === "0") {
+    return "Ground";
+  }
+
+  if (floor === "1") {
+    return "1st Floor";
+  }
+
+  if (floor === "2") {
+    return "2nd Floor";
+  }
+
+  if (floor === "3") {
+    return "3rd Floor";
+  }
+
+  return String(value).trim();
+};
+
 const roomStatusStyles: Record<
   RoomStatus,
   {
@@ -104,8 +134,8 @@ const roomStatusStyles: Record<
 };
 
 const tableHeaders = [
-  { label: "ROOM / SUITE", },
-  { label: "ROOM NUMBER", },
+  { label: "ROOM", },
+  { label: "ROOM NO.", },
   { label: "TYPE", },
   { label: "FLOOR", },
   { label: "CAPACITY", },
@@ -138,9 +168,13 @@ export default function RoomsTable({
 }: RoomsTableProps) {
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 flex flex-col w-full min-w-0 overflow-hidden relative">
-      <div className="p-5 border-b border-gray-100 flex flex-col lg:flex-row items-center justify-between gap-4 bg-white z-10 shrink-0 w-full">
-        <div className="flex flex-wrap lg:flex-nowrap items-center gap-3 w-full lg:w-auto">
-          <div className="relative w-full lg:w-72">
+      <div className="grid w-full grid-cols-1 gap-4 border-b border-gray-100 bg-white p-4 sm:p-5 lg:grid-cols-[minmax(260px,1.2fr)_minmax(0,1.5fr)_auto] lg:items-end">
+        <div>
+          <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+            Search
+          </span>
+
+          <div className="relative w-full">
             <Search
               className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
               size={16}
@@ -150,45 +184,68 @@ export default function RoomsTable({
               type="text"
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Search Room / Number..."
-              className="w-full pl-9 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-[#b89565]"
+              placeholder="Search room or room number..."
+              className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2.5 pl-9 pr-4 text-sm outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
             />
           </div>
-
-          <select
-            value={filterType}
-            onChange={handleTypeFilterChange}
-            className="w-full sm:w-auto px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm text-gray-700 outline-none cursor-pointer hover:border-[#b89565] transition-colors"
-          >
-            <option value="All">All Types</option>
-            <option value="Deluxe Room">Deluxe Room</option>
-            <option value="Premium Room">Premium Room</option>
-            <option value="Suite">Suite</option>
-            <option value="Cottage">Cottage</option>
-          </select>
-
-          <select
-            value={filterStatus}
-            onChange={handleStatusFilterChange}
-            className="w-full sm:w-auto px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm text-gray-700 outline-none cursor-pointer hover:border-[#b89565] transition-colors"
-          >
-            <option value="All">All Statuses</option>
-            <option value="Active">Active</option>
-            <option value="Maintenance">Maintenance</option>
-            <option value="Inactive">Inactive</option>
-          </select>
         </div>
 
-        <button
-          type="button"
-          onClick={handleRefresh}
-          disabled={isLoading}
-          className="w-full lg:w-auto bg-[#0F2C23] text-white px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 hover:bg-[#1a4034] transition-colors shadow-md text-sm font-medium shrink-0 disabled:opacity-60 disabled:cursor-not-allowed"
-          title="Refresh rooms"
-        >
-          <RefreshCw size={18} className={isLoading ? "animate-spin" : ""} />
-          Refresh
-        </button>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+              Room Type
+            </span>
+
+            <select
+              value={filterType}
+              onChange={handleTypeFilterChange}
+              className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10 sm:px-4"
+              aria-label="Filter room type"
+            >
+              <option value="All">All Types</option>
+              <option value="Deluxe Room">Deluxe Room</option>
+              <option value="Premium Room">Premium Room</option>
+              <option value="Suite">Suite</option>
+              <option value="Cottage">Cottage</option>
+            </select>
+          </div>
+
+          <div>
+            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+              Room Status
+            </span>
+
+            <select
+              value={filterStatus}
+              onChange={handleStatusFilterChange}
+              className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10 sm:px-4"
+              aria-label="Filter room status"
+            >
+              <option value="All">All Status</option>
+              <option value="Active">Active</option>
+              <option value="Maintenance">Maintenance</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end">
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={isLoading}
+            className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-5 text-sm font-medium text-white shadow-md transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
+            title="Refresh rooms"
+            aria-label="Refresh rooms"
+          >
+            <RefreshCw
+              size={18}
+              className={isLoading ? "animate-spin" : ""}
+            />
+
+            Refresh
+          </button>
+        </div>
       </div>
 
       <div className="p-4 sm:p-5 border-t border-gray-100 flex items-center justify-between gap-4 text-sm text-gray-500 shrink-0 w-full">
@@ -242,10 +299,9 @@ export default function RoomsTable({
                 {tableHeaders.map((header) => (
                   <th
                     key={header.label}
-                    className={`p-4 text-[12px] font-bold text-[#64748b] tracking-wider border-b border-gray-100 whitespace-nowrap bg-white/95 backdrop-blur-sm ${
-                      header.label === "ROOM / SUITE" ? "text-left" : ""} ${
+                    className={`px-3 py-4 text-[12px] font-bold text-[#64748b] tracking-wider border-b border-gray-100 whitespace-nowrap bg-white/95 backdrop-blur-sm ${
                       header.label === "ACTIONS"
-                        ? "sticky right-0 z-30 shadow-[-4px_0_10px_rgba(0,0,0,0.02)]"
+                        ? "sticky right-0 z-30"
                         : ""
                     }`}
                   >
@@ -282,7 +338,7 @@ export default function RoomsTable({
                     key={room.id}
                     className="hover:bg-slate-50/50 transition-colors group border-b border-gray-50 last:border-none"
                   >
-                    <td className="p-4 align-middle whitespace-nowrap text-left">
+                    <td className="px-3 py-4 align-middle whitespace-nowrap text-left">
                       <div className="flex items-center gap-4">
                         <img
                           src={
@@ -295,35 +351,38 @@ export default function RoomsTable({
 
                         <div className="min-w-0">
                           <h3 className="text-[15px] font-bold text-[#047857]">
-                            {room.room_name || "Unnamed Room"}
+                            {room.room_name}
                           </h3>
 
-                          <p className="text-[12px] text-[#94a3b8] font-medium mt-0.5 truncate max-w-[220px]">
+                          <p 
+                            className="text-xs text-[#94a3b8] font-medium mt-0.5 truncate max-w-[120px]"
+                            title={plainDescription || "No description"} 
+                          >
                             {plainDescription || "No description"}
                           </p>
                         </div>
                       </div>
                     </td>
 
-                    <td className="p-4 align-middle text-center whitespace-nowrap">
-                      <span className="text-sm font-bold text-gray-500">
-                        {room.room_no || "—"}
+                    <td className="px-3 py-4 align-middle text-center whitespace-nowrap">
+                      <span className="text-[13px] font-bold text-gray-500">
+                        {room.room_no}
                       </span>
                     </td>
 
-                    <td className="p-4 align-middle text-center whitespace-nowrap">
+                    <td className="px-3 py-4 align-middle text-center whitespace-nowrap">
                       <span className="bg-[#f1f5f9] text-[#475569] text-[12px] font-semibold px-3 py-1.5 rounded-md">
-                        {room.room_type || "—"}
+                        {room.room_type}
                       </span>
                     </td>
 
-                    <td className="p-4 align-middle text-center whitespace-nowrap">
+                    <td className="px-3 py-4 align-middle text-center whitespace-nowrap">
                       <span className="text-[13px] font-medium text-[#64748b]">
-                        {room.floor || "—"}
+                        {formatFloor(room.floor)}
                       </span>
                     </td>
 
-                    <td className="p-4 align-middle text-center whitespace-nowrap">
+                    <td className="px-3 py-4 align-middle text-center whitespace-nowrap">
                       <div className="flex flex-col items-center gap-1">
                         <span className="text-[13px] font-semibold text-[#475569]">
                           Adults: {adults}
@@ -337,13 +396,13 @@ export default function RoomsTable({
                       </div>
                     </td>
 
-                    <td className="p-4 align-middle text-center whitespace-nowrap">
+                    <td className="px-3 py-4 align-middle text-center whitespace-nowrap">
                       <span className="text-[14px] font-bold text-[#334155]">
                         ₹ {Number(room.price || 0).toLocaleString("en-IN")}
                       </span>
                     </td>
 
-                    <td className="p-4 align-middle text-center whitespace-nowrap">
+                    <td className="px-3 py-4 align-middle text-center whitespace-nowrap">
                       <span
                         className={`inline-flex rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-wide ${statusStyle.className}`}
                       >
@@ -351,8 +410,8 @@ export default function RoomsTable({
                       </span>
                     </td>
 
-                    <td className="p-4 sticky right-0 bg-white group-hover:bg-slate-50 shadow-[-4px_0_10px_rgba(0,0,0,0.02)] z-20 transition-colors">
-                      <div className="flex justify-center items-center gap-3 text-gray-500">
+                    <td className="px-3 py-4 sticky right-0 bg-white group-hover:bg-slate-50 z-20 transition-colors">
+                      <div className="flex justify-center items-center gap-2 text-gray-500">
                         <button
                           onClick={() => openViewModal(room)}
                           className="p-2 rounded-lg border border-gray-200 hover:border-blue-300 hover:text-blue-600 transition-all bg-white cursor-pointer"

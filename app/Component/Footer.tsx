@@ -8,7 +8,7 @@ import { ArrowRight, MapPin, Phone, Mail, Clock } from "lucide-react";
 export default function Footer() {
   const pathname = usePathname(); // 2. Call hook
 
-  const isHideFooter = pathname === "/login" || pathname.startsWith("/dashboard") || pathname.startsWith("/worker");
+  const isHideFooter = pathname === "/login" || pathname.startsWith("/dashboard") || pathname.startsWith("/housekeeping") || pathname.startsWith("/kitchen");
 
   // 3. Return null if we are on an admin route
   if (isHideFooter) {

@@ -82,7 +82,7 @@ const formatCurrency = (value: number) =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(Number(value || 0));
 
 const formatDate = (value: string) => {
@@ -165,7 +165,7 @@ export default function Dashboard() {
       }
 
       setData(result);
-    } catch (error: unknown) {
+    } catch (error: any) {
       console.error("Dashboard fetch error:", error);
 
       toast.error(
@@ -190,25 +190,21 @@ export default function Dashboard() {
       {
         title: "Total Bookings",
         value: stats.totalBookings.toLocaleString("en-IN"),
-        subtitle: data?.period.monthLabel || "Current month",
         icon: CalendarDays,
       },
       {
         title: "Rooms Occupied",
         value: stats.occupiedRooms.toLocaleString("en-IN"),
-        subtitle: "Currently occupied",
         icon: BedDouble,
       },
       {
         title: "Events",
         value: stats.eventBookings.toLocaleString("en-IN"),
-        subtitle: data?.period.monthLabel || "Current month",
         icon: PartyPopper,
       },
       {
         title: "Booking Revenue",
         value: formatCurrency(stats.totalRevenue),
-        subtitle: data?.period.monthLabel || "Current month",
         icon: IndianRupee,
       },
     ],
@@ -283,10 +279,6 @@ export default function Dashboard() {
               <h2 className="mt-0.5 truncate text-xl font-bold text-[#0F2C23]">
                 {stat.value}
               </h2>
-
-              <p className="mt-0.5 truncate text-[10px] text-gray-400">
-                {stat.subtitle}
-              </p>
             </div>
           </article>
         ))}
@@ -301,7 +293,7 @@ export default function Dashboard() {
               </h2>
 
               <p className="mt-1 text-xs text-gray-400">
-                Bookings created during {data?.period.monthLabel || "this month"}
+                Bookings created during the last 30 days
               </p>
             </div>
           </div>
@@ -386,7 +378,7 @@ export default function Dashboard() {
                   />
 
                   <p className="text-sm font-semibold text-gray-500">
-                    No bookings recorded this month
+                    No bookings recorded in the last 30 days
                   </p>
                 </div>
               </div>
@@ -399,7 +391,7 @@ export default function Dashboard() {
             <h2 className="font-bold text-[#0F2C23]">Bookings by Type</h2>
 
             <p className="mt-1 text-xs text-gray-400">
-              Current-month booking mix
+              Booking mix from the last 30 days
             </p>
           </div>
 

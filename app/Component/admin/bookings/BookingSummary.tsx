@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import {
   BedDouble,
   CalendarDays,
@@ -74,7 +74,6 @@ const formatCurrency = (amount: number) =>
 export default function BookingSummary({
   bookingType,
   needRoom,
-  roomType,
   adults,
   children,
   checkInDate,
@@ -137,7 +136,7 @@ export default function BookingSummary({
     <aside className="w-full">
       <div
         className={`overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm ${
-          sticky === false ? "" : "sticky top-6"
+          sticky === false ? "" : "sticky top-24"
         }`}
       >
         <div className="bg-[#0F2C23] px-6 py-5 text-white">

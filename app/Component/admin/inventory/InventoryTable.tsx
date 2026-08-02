@@ -11,6 +11,7 @@ import {
   Package,
   RefreshCw,
   Search,
+  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -56,22 +57,30 @@ type InventoryTableProps = {
   onRefresh: () => void;
   onView: (itemId: number) => void;
   onEdit: (itemId: number) => void;
+  onDelete: (item: any) => void;
 };
 
 const tableHeaders = [
-  { label: "DATE", align: "text-center" },
   { label: "ITEM", align: "text-left" },
   { label: "CATEGORY", align: "text-center" },
-  { label: "SUPPLIER", align: "text-center" },
-  { label: "INVOICE", align: "text-center" },
-  { label: "QUANTITY", align: "text-center" },
-  { label: "UNIT PRICE", align: "text-center" },
-  { label: "TOTAL", align: "text-center" },
-  { label: "STATUS", align: "text-center" },
+  { label: "LAST UPDATED", align: "text-center" },
+  { label: "STOCK STATUS", align: "text-center" },
+  { label: "CURRENT STOCK", align: "text-center" },
+  { label: "LOW STOCK", align: "text-center" },
   { label: "ACTIONS", align: "text-center" },
 ];
 
-const formatDate = (date: string | null | undefined) => {
+const INVENTORY_CATEGORIES = [
+  "Housekeeping & Cleaning",
+  "Guest Amenities",
+  "Linen & Laundry",
+  "Kitchen & Service Supplies",
+  "Machines & Appliances",
+  "Maintenance & General Supplies",
+  "Others"
+] as const;
+
+const formatDate = (date: string | null) => {
   if (!date) return "—";
 
   const [year, month, day] = String(date).slice(0, 10).split("-").map(Number);
@@ -212,7 +221,7 @@ function DatePickerField({
   };
 
   return (
-    <div ref={containerRef} className="relative min-w-0">
+    <div ref={containerRef} className="relative">
       <button
         type="button"
         onClick={() => setIsOpen((previous) => !previous)}
@@ -247,7 +256,7 @@ function DatePickerField({
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 top-full z-[80] mt-2 w-[290px] max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-100 bg-white p-4 shadow-2xl">
+        <div className="absolute left-0 top-full z-[80] mt-2 w-[250px] md:w-[290px] rounded-2xl border border-gray-100 bg-white p-4 shadow-2xl">
           <div className="mb-4 flex items-center justify-between">
             <button
               type="button"
@@ -315,18 +324,7 @@ function DatePickerField({
             })}
           </div>
 
-          <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-3">
-            <button
-              type="button"
-              onClick={() => {
-                onChange("");
-                setIsOpen(false);
-              }}
-              className="text-xs font-semibold text-gray-400 transition-colors hover:text-red-500"
-            >
-              Clear
-            </button>
-
+          <div className="mt-4 flex items-center justify-end border-t border-gray-100 pt-3">
             <button
               type="button"
               onClick={() => {
@@ -372,6 +370,7 @@ export default function InventoryTable({
   onRefresh,
   onView,
   onEdit,
+  onDelete,
 }: InventoryTableProps) {
   const totalPages = pagination.totalPages;
 
@@ -388,94 +387,123 @@ export default function InventoryTable({
   const hasCustomDates = Boolean(fromDate || toDate !== today);
 
   return (
-    <div className="relative flex w-full min-w-0 flex-col rounded-2xl border border-gray-100 bg-white shadow-sm">
+    <div className="flex w-full min-w-0 flex-col rounded-2xl border border-gray-100 bg-white shadow-sm">
       {/* Filters */}
-      <div className="relative z-40 grid w-full shrink-0 grid-cols-1 gap-4 border-b border-gray-100 bg-white p-4 sm:p-5 md:grid-cols-2">
-        {/* Row 1 / Child 1: Search */}
-        <div className="relative min-w-0">
-          <Search
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-            size={16}
-          />
+      <div className="grid w-full grid-cols-1 gap-4 border-b border-gray-100 bg-white p-4 sm:p-5 xl:grid-cols-2">
+        <div>
+          <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+            Search
+          </span>
 
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Search item, code, invoice..."
-            className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2.5 pl-9 pr-4 text-sm outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
-          />
+          <div className="relative w-full">
+            <Search
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              size={16}
+            />
+
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder="Search item, code, category, brand..."
+              className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2.5 pl-9 pr-4 text-sm outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+            />
+          </div>
         </div>
 
-        {/* Row 1 / Child 2: Category and status */}
-        <div className="grid min-w-0 grid-cols-2 gap-3">
-          <select
-            value={categoryFilter}
-            onChange={(event) => onCategoryChange(event.target.value)}
-            className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] sm:px-4"
-            aria-label="Filter inventory category"
-          >
-            <option value="All">All Categories</option>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+              Category
+            </span>
 
-            {categories.map((category) => (
-              <option key={category} value={category}>
-                {category}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={statusFilter}
-            onChange={(event) => onStatusChange(event.target.value)}
-            className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] sm:px-4"
-            aria-label="Filter inventory status"
-          >
-            <option value="All">All Status</option>
-            <option value="In Stock">In Stock</option>
-            <option value="Low Stock">Low Stock</option>
-            <option value="Out of Stock">Out of Stock</option>
-          </select>
-        </div>
-
-        <div
-          className={`grid min-w-0 items-center gap-2 md:col-span-2 md:gap-3 ${
-            hasCustomDates
-              ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px_40px] md:grid-cols-[minmax(180px,240px)_minmax(180px,240px)_40px_minmax(0,1fr)]"
-              : "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px] md:grid-cols-[minmax(180px,240px)_minmax(180px,240px)_minmax(0,1fr)]"
-          }`}
-        >
-          <DatePickerField
-            label="From Date"
-            value={fromDate}
-            max={toDate || today}
-            onChange={onFromDateChange}
-          />
-
-          <DatePickerField
-            label="To Date"
-            value={toDate}
-            min={fromDate || undefined}
-            max={today}
-            onChange={onToDateChange}
-          />
-
-          {hasCustomDates && (
-            <button
-              type="button"
-              onClick={onClearDates}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-600 transition-colors hover:bg-red-100"
-              title="Clear selected dates"
-              aria-label="Clear selected dates"
+            <select
+              value={categoryFilter}
+              onChange={(event) => onCategoryChange(event.target.value)}
+              className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10 sm:px-4"
+              aria-label="Filter inventory category"
             >
-              <X size={17} />
-            </button>
-          )}
+              <option value="All">All Categories</option>
+              {categories.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          </div>
 
+          <div>
+            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+              Stock Status
+            </span>
+
+            <select
+              value={statusFilter}
+              onChange={(event) => onStatusChange(event.target.value)}
+              className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10 sm:px-4"
+              aria-label="Filter inventory stock status"
+            >
+              <option value="All">All Status</option>
+              <option value="In Stock">In Stock</option>
+              <option value="Low Stock">Low Stock</option>
+              <option value="Out of Stock">Out of Stock</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex w-full flex-col items-start justify-between gap-1">
+          <div className="w-full">
+            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+              Date Range
+            </span>
+
+            <div
+              className={`grid w-full items-center gap-2 md:gap-3 ${
+                hasCustomDates
+                  ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px]"
+                  : "grid-cols-2"
+              }`}
+            >
+              <DatePickerField
+                label="Start Date"
+                value={fromDate}
+                max={toDate || today}
+                onChange={onFromDateChange}
+              />
+
+              <DatePickerField
+                label="End Date"
+                value={toDate}
+                min={fromDate || undefined}
+                max={today}
+                onChange={onToDateChange}
+              />
+
+              {hasCustomDates && (
+                <button
+                  type="button"
+                  onClick={onClearDates}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-red-200 bg-red-600 text-white transition-colors cursor-pointer"
+                  title="Clear selected date range"
+                  aria-label="Clear selected date range"
+                >
+                  <X size={18} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <p className="mt-0.5 text-xs text-gray-400">
+            Showing items with stock-up activity inside this range.
+          </p>
+        </div>
+
+        <div className="flex items-center justify-end mb-1">
           <button
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="flex h-10 w-10 shrink-0 items-center justify-center gap-2 justify-self-end rounded-lg bg-[#0F2C23] text-white shadow-md transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60 md:w-auto md:px-5"
+            className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-5 text-sm font-medium text-white shadow-md transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
             title="Refresh inventory"
             aria-label="Refresh inventory"
           >
@@ -483,10 +511,7 @@ export default function InventoryTable({
               size={18}
               className={loading ? "animate-spin" : ""}
             />
-
-            <span className="hidden md:inline">
-              Refresh
-            </span>
+            Refresh
           </button>
         </div>
       </div>
@@ -496,7 +521,7 @@ export default function InventoryTable({
           {!loading && pagination.totalItems > 0 ? (
             <p className="truncate sm:whitespace-nowrap">
               Showing {startEntry} to {endEntry} of {pagination.totalItems}{" "}
-              entries
+              items
             </p>
           ) : null}
         </div>
@@ -553,7 +578,7 @@ export default function InventoryTable({
             <p className="mt-2 text-sm text-gray-500">{errorMessage}</p>
           </div>
         ) : (
-          <table className="w-full min-w-[1350px] border-collapse">
+          <table className="w-full border-collapse">
             <thead className="sticky top-0 z-20 bg-white shadow-sm">
               <tr>
                 {tableHeaders.map((header) => (
@@ -574,25 +599,20 @@ export default function InventoryTable({
             <tbody className="bg-white">
               {entries.map((row) => (
                 <tr
-                  key={row.entryId}
+                  key={row.itemId}
                   className="group border-b border-gray-50 transition-colors last:border-none hover:bg-slate-50/50"
                 >
-                  <td className="whitespace-nowrap p-4 text-center text-[12.5px] font-medium text-[#475569]">
-                    {formatDate(row.transactionDate)}
-                  </td>
-
                   <td className="whitespace-nowrap p-4 text-left">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-[#f8fafc]">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-[#f8fafc]">
                         <Package size={17} className="text-gray-400" />
                       </div>
 
-                      <div>
-                        <p className="text-[14px] font-bold text-[#047857]">
+                      <div className="min-w-0">
+                        <p className="max-w-[220px] truncate text-[14px] font-bold text-[#047857]">
                           {row.itemName}
                         </p>
-
-                        <p className="mt-0.5 text-[11px] font-medium text-gray-400">
+                        <p className="mt-0.5 truncate text-[11px] font-medium tracking-wide text-gray-400">
                           {row.itemCode}
                         </p>
                       </div>
@@ -606,23 +626,7 @@ export default function InventoryTable({
                   </td>
 
                   <td className="whitespace-nowrap p-4 text-center text-[13px] font-medium text-[#64748b]">
-                    {row.supplierName}
-                  </td>
-
-                  <td className="whitespace-nowrap p-4 text-center text-[13px] font-medium text-[#64748b]">
-                    {row.invoiceNo}
-                  </td>
-
-                  <td className="whitespace-nowrap p-4 text-center text-[14px] font-bold text-[#334155]">
-                    {Number(row.quantity).toLocaleString("en-IN")} {row.unit}
-                  </td>
-
-                  <td className="whitespace-nowrap p-4 text-center text-[13px] font-medium text-[#64748b]">
-                    ₹ {Number(row.unitPrice).toLocaleString("en-IN")}
-                  </td>
-
-                  <td className="whitespace-nowrap p-4 text-center text-[14px] font-bold text-[#334155]">
-                    ₹ {Number(row.totalAmount).toLocaleString("en-IN")}
+                    {formatDate(row.lastUpdated)}
                   </td>
 
                   <td className="whitespace-nowrap p-4 text-center">
@@ -639,8 +643,16 @@ export default function InventoryTable({
                     </span>
                   </td>
 
+                  <td className="whitespace-nowrap p-4 text-center text-[14px] font-bold text-[#334155]">
+                    {Number(row.currentStock || 0).toLocaleString("en-IN")} {row.unit}
+                  </td>
+
+                  <td className="whitespace-nowrap p-4 text-center text-[14px] font-semibold text-[#64748b]">
+                    {Number(row.minStockLevel || 0).toLocaleString("en-IN")} {row.unit}
+                  </td>
+
                   <td className="sticky right-0 z-20 bg-white p-4 shadow-[-4px_0_10px_rgba(0,0,0,0.02)] transition-colors group-hover:bg-slate-50">
-                    <div className="flex items-center justify-center gap-3">
+                    <div className="flex items-center justify-center gap-2">
                       <button
                         type="button"
                         onClick={() => onView(Number(row.itemId))}
@@ -654,11 +666,21 @@ export default function InventoryTable({
                       <button
                         type="button"
                         onClick={() => onEdit(Number(row.itemId))}
-                        className="rounded-lg border border-gray-200 bg-white p-2 text-gray-500 transition-all hover:border-green-300 hover:text-green-600"
+                        className="rounded-lg border border-gray-200 bg-white p-2 text-gray-500 transition-all hover:border-yellow-300 hover:text-yellow-600"
                         aria-label={`Edit ${row.itemName}`}
                         title="Edit item"
                       >
                         <Edit2 size={16} />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onDelete(row)}
+                        className="rounded-lg border border-gray-200 bg-white p-2 text-gray-500 transition-all hover:border-red-300 hover:text-red-600"
+                        aria-label={`Delete ${row.itemName}`}
+                        title="Delete item"
+                      >
+                        <Trash2 size={16} />
                       </button>
                     </div>
                   </td>
@@ -668,10 +690,10 @@ export default function InventoryTable({
               {entries.length === 0 && (
                 <tr>
                   <td
-                    colSpan={10}
+                    colSpan={7}
                     className="bg-white py-16 text-center font-medium text-gray-400"
                   >
-                    No inventory entries found.
+                    No inventory items found.
                   </td>
                 </tr>
               )}

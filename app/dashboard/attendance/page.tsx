@@ -55,7 +55,7 @@ export default function AttendanceList() {
 
   const [pagination, setPagination] = useState({
     currentPage: 1,
-    pageSize: 20,
+    pageSize: 10,
     totalItems: 0,
     totalPages: 0,
   });
@@ -118,7 +118,7 @@ export default function AttendanceList() {
 
       setPagination({
         currentPage: Number(result.pagination?.currentPage || 1),
-        pageSize: Number(result.pagination?.pageSize || 20),
+        pageSize: Number(result.pagination?.pageSize || 10),
         totalItems: Number(result.pagination?.totalItems || 0),
         totalPages: Number(result.pagination?.totalPages || 0),
       });
@@ -141,7 +141,7 @@ export default function AttendanceList() {
       });
       setPagination({
         currentPage: 1,
-        pageSize: 20,
+        pageSize: 10,
         totalItems: 0,
         totalPages: 0,
       });

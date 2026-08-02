@@ -1,14 +1,15 @@
 import { randomUUID } from "crypto";
-import { mkdir, writeFile } from "fs/promises";
-import path from "path";
+import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
+
+import { s3Client } from "@/lib/aws";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
-const allowedTypes = new Map([
+const allowedTypes = new Map<string, string>([
   ["image/jpeg", ".jpg"],
   ["image/png", ".png"],
   ["image/webp", ".webp"],
@@ -52,36 +53,56 @@ export async function POST(req: Request) {
       );
     }
 
-    const uploadDirectory = path.join(
-      process.cwd(),
-      "public",
-      "uploads",
-      "booking-id-proofs",
+    const bucketName = process.env.AWS_BUCKET_NAME;
+    const region = process.env.AWS_REGION;
+
+    if (!bucketName || !region) {
+      throw new Error(
+        "AWS_BUCKET_NAME or AWS_REGION is missing.",
+      );
+    }
+
+    const fileBuffer = Buffer.from(
+      await file.arrayBuffer(),
     );
 
-    await mkdir(uploadDirectory, {
-      recursive: true,
-    });
+    const fileName =
+      `${Date.now()}-${randomUUID()}${extension}`;
 
-    const fileName = `${Date.now()}-${randomUUID()}${extension}`;
-    const absolutePath = path.join(uploadDirectory, fileName);
+    const s3Key = `booking-id-proofs/${fileName}`;
 
-    const fileBuffer = Buffer.from(await file.arrayBuffer());
+    await s3Client.send(
+      new PutObjectCommand({
+        Bucket: bucketName,
+        Key: s3Key,
+        Body: fileBuffer,
+        ContentType: file.type,
+        ContentDisposition: `inline; filename="${fileName}"`,
+      }),
+    );
 
-    await writeFile(absolutePath, fileBuffer);
+    const fileUrl =
+      `https://${bucketName}.s3.${region}.amazonaws.com/${s3Key}`;
 
     return NextResponse.json({
       success: true,
-      fileName,
-      filePath: `/uploads/booking-id-proofs/${fileName}`,
+      url: fileUrl,
+      fileName: file.name,
+      fileType: file.type,
     });
   } catch (error: any) {
-    console.error("Identity document upload error:", error);
+    console.error(
+      "Identity document upload error:",
+      error,
+    );
 
     return NextResponse.json(
       {
         success: false,
-        error: error.message || "Failed to upload identity document.",
+        error:
+          error instanceof Error
+            ? error.message
+            : "Failed to upload identity document.",
       },
       { status: 500 },
     );

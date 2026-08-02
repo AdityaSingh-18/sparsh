@@ -1,8 +1,12 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   BriefcaseBusiness,
+  CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   FileText,
   IndianRupee,
   Loader2,
@@ -42,10 +46,512 @@ type EmployeeFormData = {
 };
 
 type AddEmployeeResponse = {
+  success?: boolean;
   employeeCode?: string;
   message?: string;
   error?: string;
 };
+
+type EmployeePhotoUploadResponse = {
+  success?: boolean;
+  url?: string;
+  error?: string;
+  message?: string;
+};
+
+
+const getToday = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+const formatPickerDate = (value: string) => {
+  if (!value) return "Select date";
+
+  const [year, month, day] = value
+    .split("-")
+    .map(Number);
+
+  if (!year || !month || !day) {
+    return "Select date";
+  }
+
+  return new Date(
+    year,
+    month - 1,
+    day,
+  ).toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const parseDate = (value: string) => {
+  if (!value) return null;
+
+  const [year, month, day] = value
+    .split("-")
+    .map(Number);
+
+  if (!year || !month || !day) {
+    return null;
+  }
+
+  return new Date(year, month - 1, day);
+};
+
+const toDateValue = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(
+    date.getMonth() + 1,
+  ).padStart(2, "0");
+  const day = String(
+    date.getDate(),
+  ).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+
+const MONTH_OPTIONS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+const MIN_EMPLOYEE_YEAR = 1900;
+
+
+const isSameDate = (
+  first: Date,
+  second: Date,
+) =>
+  first.getFullYear() === second.getFullYear() &&
+  first.getMonth() === second.getMonth() &&
+  first.getDate() === second.getDate();
+
+type EmployeeDatePickerProps = {
+  value: string;
+  max: string;
+  onChange: (value: string) => void;
+  ariaLabel: string;
+};
+
+function EmployeeDatePicker({
+  value,
+  max,
+  onChange,
+  ariaLabel,
+}: EmployeeDatePickerProps) {
+  const containerRef =
+    useRef<HTMLDivElement>(null);
+
+  const selectedDate = parseDate(value);
+  const fallbackDate =
+    parseDate(max) || new Date();
+
+  const [isOpen, setIsOpen] =
+    useState(false);
+
+  const [viewDate, setViewDate] =
+    useState(
+      selectedDate
+        ? new Date(
+            selectedDate.getFullYear(),
+            selectedDate.getMonth(),
+            1,
+          )
+        : new Date(
+            fallbackDate.getFullYear(),
+            fallbackDate.getMonth(),
+            1,
+          ),
+    );
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleOutsideClick = (
+      event: MouseEvent,
+    ) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(
+          event.target as Node,
+        )
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener(
+      "mousedown",
+      handleOutsideClick,
+    );
+
+    return () => {
+      document.removeEventListener(
+        "mousedown",
+        handleOutsideClick,
+      );
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!selectedDate) return;
+
+    setViewDate(
+      new Date(
+        selectedDate.getFullYear(),
+        selectedDate.getMonth(),
+        1,
+      ),
+    );
+  }, [value]);
+
+  const calendarDays = useMemo(() => {
+    const firstDayOfMonth = new Date(
+      viewDate.getFullYear(),
+      viewDate.getMonth(),
+      1,
+    );
+
+    const gridStart = new Date(
+      firstDayOfMonth,
+    );
+
+    const mondayBasedOffset =
+      (firstDayOfMonth.getDay() + 6) % 7;
+
+    gridStart.setDate(
+      gridStart.getDate() -
+        mondayBasedOffset,
+    );
+
+    return Array.from(
+      { length: 42 },
+      (_, index) => {
+        const date = new Date(gridStart);
+
+        date.setDate(
+          gridStart.getDate() + index,
+        );
+
+        return date;
+      },
+    );
+  }, [viewDate]);
+
+  const maxDate = parseDate(max);
+
+  const yearOptions = useMemo(() => {
+    const maximumYear =
+      maxDate?.getFullYear() ||
+      new Date().getFullYear();
+
+    return Array.from(
+      {
+        length:
+          maximumYear -
+          MIN_EMPLOYEE_YEAR +
+          1,
+      },
+      (_, index) =>
+        maximumYear - index,
+    );
+  }, [max]);
+
+  const isDisabled = (date: Date) => {
+    if (!maxDate) return false;
+
+    const normalized = new Date(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+    );
+
+    return normalized > maxDate;
+  };
+
+  const setCalendarMonth = (
+    year: number,
+    month: number,
+  ) => {
+    let nextYear = year;
+    let nextMonth = month;
+
+    if (
+      maxDate &&
+      (nextYear > maxDate.getFullYear() ||
+        (nextYear ===
+          maxDate.getFullYear() &&
+          nextMonth > maxDate.getMonth()))
+    ) {
+      nextYear = maxDate.getFullYear();
+      nextMonth = maxDate.getMonth();
+    }
+
+    setViewDate(
+      new Date(
+        nextYear,
+        nextMonth,
+        1,
+      ),
+    );
+  };
+
+  const changeMonth = (offset: number) => {
+    const candidate = new Date(
+      viewDate.getFullYear(),
+      viewDate.getMonth() + offset,
+      1,
+    );
+
+    setCalendarMonth(
+      candidate.getFullYear(),
+      candidate.getMonth(),
+    );
+  };
+
+  const handleMonthChange = (
+    event: React.ChangeEvent<HTMLSelectElement>,
+  ) => {
+    setCalendarMonth(
+      viewDate.getFullYear(),
+      Number(event.target.value),
+    );
+  };
+
+  const handleYearChange = (
+    event: React.ChangeEvent<HTMLSelectElement>,
+  ) => {
+    setCalendarMonth(
+      Number(event.target.value),
+      viewDate.getMonth(),
+    );
+  };
+
+  const nextMonthDisabled = Boolean(
+    maxDate &&
+      viewDate.getFullYear() ===
+        maxDate.getFullYear() &&
+      viewDate.getMonth() >=
+        maxDate.getMonth(),
+  );
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative z-30 min-w-0"
+    >
+      <button
+        type="button"
+        onClick={() =>
+          setIsOpen(
+            (previous) => !previous,
+          )
+        }
+        className={`flex w-full min-w-0 items-center gap-3 rounded-xl border bg-white px-4 py-3 text-left text-sm transition-colors ${
+          isOpen
+            ? "border-[#b89565] ring-2 ring-[#b89565]/15"
+            : "border-gray-200 hover:border-[#b89565]"
+        }`}
+        aria-expanded={isOpen}
+        aria-label={ariaLabel}
+      >
+        <CalendarDays
+          size={17}
+          className="shrink-0 text-[#b89565]"
+        />
+
+        <span className="min-w-0 flex-1 truncate font-medium text-gray-700">
+          {formatPickerDate(value)}
+        </span>
+
+        <ChevronDown
+          size={15}
+          className={`shrink-0 text-gray-400 transition-transform ${
+            isOpen ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {isOpen && (
+        <div className="absolute left-0 top-full z-[140] mt-2 w-[290px] max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-100 bg-white p-4 shadow-2xl">
+          <div className="mb-4 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                changeMonth(-1)
+              }
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-[#0F2C23]"
+              aria-label="Previous month"
+            >
+              <ChevronLeft size={16} />
+            </button>
+
+            <select
+              value={viewDate.getMonth()}
+              onChange={handleMonthChange}
+              className="min-w-0 flex-1 cursor-pointer rounded-lg border border-gray-200 bg-white px-2 py-2 text-xs font-semibold text-[#0F2C23] outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+              aria-label="Select month"
+            >
+              {MONTH_OPTIONS.map(
+                (month, index) => {
+                  const disabled = Boolean(
+                    maxDate &&
+                      viewDate.getFullYear() ===
+                        maxDate.getFullYear() &&
+                      index >
+                        maxDate.getMonth(),
+                  );
+
+                  return (
+                    <option
+                      key={month}
+                      value={index}
+                      disabled={disabled}
+                    >
+                      {month}
+                    </option>
+                  );
+                },
+              )}
+            </select>
+
+            <select
+              value={viewDate.getFullYear()}
+              onChange={handleYearChange}
+              className="w-[92px] shrink-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-2 py-2 text-xs font-semibold text-[#0F2C23] outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+              aria-label="Select year"
+            >
+              {yearOptions.map((year) => (
+                <option
+                  key={year}
+                  value={year}
+                >
+                  {year}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => changeMonth(1)}
+              disabled={nextMonthDisabled}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-[#0F2C23] disabled:cursor-not-allowed disabled:opacity-40"
+              aria-label="Next month"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+
+          <div className="mb-2 grid grid-cols-7 text-center">
+            {[
+              "Mo",
+              "Tu",
+              "We",
+              "Th",
+              "Fr",
+              "Sa",
+              "Su",
+            ].map((day) => (
+              <span
+                key={day}
+                className="py-1 text-[10px] font-bold uppercase text-gray-400"
+              >
+                {day}
+              </span>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-1">
+            {calendarDays.map((date) => {
+              const dateValue =
+                toDateValue(date);
+
+              const selected =
+                selectedDate
+                  ? isSameDate(
+                      date,
+                      selectedDate,
+                    )
+                  : false;
+
+              const outsideMonth =
+                date.getMonth() !==
+                viewDate.getMonth();
+
+              const disabled =
+                isDisabled(date);
+
+              return (
+                <button
+                  key={dateValue}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => {
+                    onChange(dateValue);
+                    setIsOpen(false);
+                  }}
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold transition-colors ${
+                    selected
+                      ? "bg-[#0F2C23] text-white shadow-sm"
+                      : outsideMonth
+                        ? "text-gray-300 hover:bg-gray-50"
+                        : "text-gray-700 hover:bg-[#f8f3eb] hover:text-[#0F2C23]"
+                  } disabled:cursor-not-allowed disabled:text-gray-200 disabled:hover:bg-transparent`}
+                >
+                  {date.getDate()}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 flex items-center justify-end border-t border-gray-100 pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                const todayValue = getToday();
+                const nextValue =
+                  todayValue > max
+                    ? max
+                    : todayValue;
+
+                if (
+                  !isDisabled(
+                    parseDate(nextValue) ||
+                      new Date(),
+                  )
+                ) {
+                  onChange(nextValue);
+                }
+
+                setIsOpen(false);
+              }}
+              className="text-xs font-bold text-[#0F2C23] transition-colors hover:text-[#b89565]"
+            >
+              Today
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const initialFormData: EmployeeFormData = {
   fullName: "",
@@ -161,47 +667,97 @@ export default function AddEmployeeModal({
     setIsSaving(true);
 
     try {
-      const data = new FormData();
-
-      data.append("full_name", formData.fullName);
-      data.append("email", formData.email);
-      data.append("dob", formData.dob);
-      data.append("phone_number", formData.phone);
-      data.append("gender", formData.gender);
-      data.append("emergency_contact", formData.emergencyContact);
-      data.append("marital_status", formData.maritalStatus);
-      data.append("address", formData.address);
-      data.append("permanent_address", formData.permanentAddress);
-      data.append("department", formData.department);
-      data.append("designation", formData.designation);
-      data.append("employment_type", formData.employmentType);
-      data.append("shift", formData.shift);
-      data.append("reporting_to", formData.reportingTo);
-      data.append("joining_date", formData.joiningDate);
-      data.append("notes", formData.notes);
-      data.append("monthly_salary", formData.monthlySalary);
+      let profilePhoto = "";
 
       if (photoFile) {
-        data.append("profile_photo", photoFile);
+        const uploadData = new FormData();
+        uploadData.append("file", photoFile);
+
+        const uploadResponse = await fetch(
+          "/api/staff/upload",
+          {
+            method: "POST",
+            body: uploadData,
+          },
+        );
+
+        const uploadResponseText =
+          await uploadResponse.text();
+
+        let uploadResult:
+          EmployeePhotoUploadResponse;
+
+        try {
+          uploadResult = JSON.parse(
+            uploadResponseText,
+          ) as EmployeePhotoUploadResponse;
+        } catch {
+          throw new Error(
+            "Employee photo upload API returned HTML instead of JSON",
+          );
+        }
+
+        if (
+          !uploadResponse.ok ||
+          !uploadResult.success ||
+          !uploadResult.url
+        ) {
+          throw new Error(
+            uploadResult.error ||
+              uploadResult.message ||
+              "Failed to upload employee photo.",
+          );
+        }
+
+        profilePhoto = uploadResult.url;
       }
 
       const response = await fetch("/api/employees", {
         method: "POST",
-        body: data,
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          fullName: formData.fullName,
+          email: formData.email,
+          dob: formData.dob,
+          phoneNumber: formData.phone,
+          gender: formData.gender,
+          emergencyContact:
+            formData.emergencyContact,
+          maritalStatus:
+            formData.maritalStatus,
+          address: formData.address,
+          permanentAddress:
+            formData.permanentAddress,
+          department: formData.department,
+          designation: formData.designation,
+          employmentType:
+            formData.employmentType,
+          shift: formData.shift,
+          reportingTo: formData.reportingTo,
+          joiningDate: formData.joiningDate,
+          notes: formData.notes,
+          monthlySalary:
+            formData.monthlySalary,
+          profilePhoto,
+        }),
       });
 
       const responseText = await response.text();
       let result: AddEmployeeResponse;
 
       try {
-        result = JSON.parse(responseText) as AddEmployeeResponse;
+        result = JSON.parse(
+          responseText,
+        ) as AddEmployeeResponse;
       } catch {
         throw new Error(
           "Employee API returned HTML instead of JSON. Check app/api/employees/route.ts.",
         );
       }
 
-      if (!response.ok) {
+      if (!response.ok || !result.success) {
         throw new Error(
           result.message ||
             result.error ||
@@ -338,12 +894,16 @@ export default function AddEmployeeModal({
                     <label className="text-sm font-semibold text-gray-700 mb-2 block">
                       Date of Birth
                     </label>
-                    <input
-                      type="date"
-                      name="dob"
+                    <EmployeeDatePicker
                       value={formData.dob}
-                      onChange={handleChange}
-                      className={inputClass}
+                      max={getToday()}
+                      onChange={(value) =>
+                        setFormData((previous) => ({
+                          ...previous,
+                          dob: value,
+                        }))
+                      }
+                      ariaLabel="Select employee date of birth"
                     />
                   </div>
 
@@ -562,13 +1122,16 @@ export default function AddEmployeeModal({
                   <label className="text-sm font-semibold text-gray-700 mb-2 block">
                     Joining Date <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    required
-                    type="date"
-                    name="joiningDate"
+                  <EmployeeDatePicker
                     value={formData.joiningDate}
-                    onChange={handleChange}
-                    className={inputClass}
+                    max={getToday()}
+                    onChange={(value) =>
+                      setFormData((previous) => ({
+                        ...previous,
+                        joiningDate: value,
+                      }))
+                    }
+                    ariaLabel="Select employee joining date"
                   />
                 </div>
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import toast, { Toaster } from "react-hot-toast";
 import {
   AlertTriangle,
   Archive,
@@ -13,6 +14,7 @@ import {
 
 import AddStockModal from "../../Component/admin/inventory/AddStockModal";
 import EditItemModal from "../../Component/admin/inventory/EditItemModal";
+import InventoryDeleteModal from "../../Component/admin/inventory/InventoryDeleteModal";
 import InventoryTable from "../../Component/admin/inventory/InventoryTable";
 import ItemDetailsModal from "../../Component/admin/inventory/ItemDetailsModal";
 
@@ -29,6 +31,21 @@ const getToday = () => {
   );
 
   return `${values.year}-${values.month}-${values.day}`;
+};
+
+const emptyStats = {
+  totalItems: 0,
+  inStock: 0,
+  lowStock: 0,
+  outOfStock: 0,
+  totalValue: 0,
+};
+
+const emptyPagination = {
+  currentPage: 1,
+  pageSize: 10,
+  totalItems: 0,
+  totalPages: 0,
 };
 
 const InventoryDashboard = () => {
@@ -51,21 +68,11 @@ const InventoryDashboard = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [editItemId, setEditItemId] = useState<number | null>(null);
+  const [itemToDelete, setItemToDelete] = useState<any | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  const [stats, setStats] = useState({
-    totalItems: 0,
-    inStock: 0,
-    lowStock: 0,
-    outOfStock: 0,
-    totalValue: 0,
-  });
-
-  const [pagination, setPagination] = useState({
-    currentPage: 1,
-    pageSize: 20,
-    totalItems: 0,
-    totalPages: 0,
-  });
+  const [stats, setStats] = useState(emptyStats);
+  const [pagination, setPagination] = useState(emptyPagination);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -102,9 +109,7 @@ const InventoryDashboard = () => {
 
         const response = await fetch(
           `/api/inventory?${params.toString()}`,
-          {
-            cache: "no-store",
-          },
+          { cache: "no-store" },
         );
 
         const responseText = await response.text();
@@ -114,7 +119,7 @@ const InventoryDashboard = () => {
           result = JSON.parse(responseText);
         } catch {
           throw new Error(
-            "Inventory API returned HTML instead of JSON. Move the GET route to app/api/inventory/route.ts.",
+            "Inventory API returned HTML instead of JSON. Check app/api/inventory/route.ts.",
           );
         }
 
@@ -123,24 +128,13 @@ const InventoryDashboard = () => {
         }
 
         setEntries(Array.isArray(result.data) ? result.data : []);
-        setStats(
-          result.stats || {
-            totalItems: 0,
-            inStock: 0,
-            lowStock: 0,
-            outOfStock: 0,
-            totalValue: 0,
-          },
+        setStats(result.stats || emptyStats);
+        setPagination(result.pagination || emptyPagination);
+        setCategories(
+          Array.isArray(result.filters?.categories)
+            ? result.filters.categories
+            : [],
         );
-        setPagination(
-          result.pagination || {
-            currentPage: 1,
-            pageSize: 20,
-            totalItems: 0,
-            totalPages: 0,
-          },
-        );
-        setCategories(result.filters?.categories || []);
 
         if (
           result.pagination?.currentPage &&
@@ -148,9 +142,11 @@ const InventoryDashboard = () => {
         ) {
           setCurrentPage(result.pagination.currentPage);
         }
-      } catch (error: unknown) {
+      } catch (error) {
         console.error("Inventory fetch error:", error);
         setEntries([]);
+        setStats(emptyStats);
+        setPagination(emptyPagination);
         setErrorMessage(
           error instanceof Error ? error.message : "Failed to load inventory.",
         );
@@ -171,17 +167,25 @@ const InventoryDashboard = () => {
   ]);
 
   const handleFromDateChange = (value: string) => {
-    setFromDate(value);
+    const safeValue = value && value > today ? today : value;
 
-    if (value && toDate && value > toDate) {
-      setToDate(value);
+    setFromDate(safeValue);
+
+    if (safeValue && toDate && safeValue > toDate) {
+      setToDate(safeValue);
     }
 
     setCurrentPage(1);
   };
 
   const handleToDateChange = (value: string) => {
-    setToDate(value);
+    const safeValue = value && value > today ? today : value;
+
+    if (fromDate && safeValue && safeValue < fromDate) {
+      return;
+    }
+
+    setToDate(safeValue);
     setCurrentPage(1);
   };
 
@@ -189,6 +193,49 @@ const InventoryDashboard = () => {
     setFromDate("");
     setToDate(today);
     setCurrentPage(1);
+  };
+
+  const handleDeleteItem = async () => {
+    const itemId = Number(itemToDelete?.itemId);
+
+    if (!Number.isInteger(itemId) || itemId <= 0) {
+      toast.error("Invalid inventory item.");
+      return;
+    }
+
+    setIsDeleting(true);
+    const toastId = toast.loading("Deleting inventory item...");
+
+    try {
+      const response = await fetch(`/api/inventory/${itemId}`, {
+        method: "DELETE",
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || "Failed to delete inventory item.");
+      }
+
+      toast.success("Inventory item deleted successfully.", {
+        id: toastId,
+      });
+
+      setItemToDelete(null);
+      setSelectedItemId(null);
+      setEditItemId(null);
+      setCurrentPage(1);
+      setRefreshKey((previous) => previous + 1);
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to delete inventory item.",
+        { id: toastId },
+      );
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const statCards = [
@@ -213,7 +260,7 @@ const InventoryDashboard = () => {
       icon: XOctagon,
     },
     {
-      title: "Total Value",
+      title: "Total Stock-up Value",
       count: `₹ ${Number(stats.totalValue || 0).toLocaleString("en-IN")}`,
       icon: IndianRupee,
     },
@@ -221,6 +268,8 @@ const InventoryDashboard = () => {
 
   return (
     <div className="relative grid w-full min-w-0 max-w-full grid-cols-1 gap-6">
+      <Toaster position="top-right" reverseOrder={false} />
+
       <div className="flex w-full flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="font-serif text-3xl font-bold text-[#0F2C23]">
@@ -305,6 +354,7 @@ const InventoryDashboard = () => {
         onRefresh={() => setRefreshKey((previous) => previous + 1)}
         onView={(itemId) => setSelectedItemId(itemId)}
         onEdit={(itemId) => setEditItemId(itemId)}
+        onDelete={(item) => setItemToDelete(item)}
       />
 
       <AddStockModal
@@ -312,6 +362,7 @@ const InventoryDashboard = () => {
         onClose={() => setIsModalOpen(false)}
         onSaved={() => {
           setIsModalOpen(false);
+          setCurrentPage(1);
           setRefreshKey((previous) => previous + 1);
         }}
       />
@@ -334,6 +385,17 @@ const InventoryDashboard = () => {
           setEditItemId(null);
           setRefreshKey((previous) => previous + 1);
         }}
+      />
+
+      <InventoryDeleteModal
+        item={itemToDelete}
+        isDeleting={isDeleting}
+        onClose={() => {
+          if (!isDeleting) {
+            setItemToDelete(null);
+          }
+        }}
+        onConfirm={handleDeleteItem}
       />
     </div>
   );

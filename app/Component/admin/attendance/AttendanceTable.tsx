@@ -199,7 +199,7 @@ function AttendanceDatePicker({
       <button
         type="button"
         onClick={() => setIsOpen((previous) => !previous)}
-        className={`flex w-full min-w-0 items-center gap-3 rounded-lg border bg-white px-4 py-1.5 text-left transition-colors ${
+        className={`flex w-full min-w-0 items-center gap-3 rounded-lg border bg-white px-3 py-2.5 text-left text-sm transition-colors ${
           isOpen
             ? "border-[#b89565] ring-2 ring-[#b89565]/10"
             : "border-gray-200 hover:border-[#b89565]"
@@ -212,14 +212,8 @@ function AttendanceDatePicker({
           className="shrink-0 text-[#b89565]"
         />
 
-        <span className="min-w-0 flex-1">
-          <span className="block text-[8px] font-bold uppercase tracking-[0.12em] text-gray-400">
-            Date
-          </span>
-
-          <span className="block truncate text-xs font-semibold text-gray-700">
-            {formatPickerDate(value)}
-          </span>
+        <span className="min-w-0 flex-1 truncate font-medium text-gray-700">
+          {formatPickerDate(value)}
         </span>
 
         <ChevronDown
@@ -299,7 +293,19 @@ function AttendanceDatePicker({
             })}
           </div>
 
-          <div className="mt-4 flex items-center justify-end border-t border-gray-100 pt-3">
+          <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                const todayValue = toDateValue(new Date());
+                onChange(todayValue);
+                setIsOpen(false);
+              }}
+              className="text-xs font-semibold text-gray-400 transition-colors hover:text-red-500"
+            >
+              Reset
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -385,71 +391,113 @@ export default function AttendanceTable({
 
   return (
     <div className="relative flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-      <div
-        className="z-10 grid w-full shrink-0 grid-cols-1 items-center gap-3 border-b border-gray-100 bg-white p-5
-          sm:grid-cols-2
-          lg:grid-cols-[minmax(0,2fr)_minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)_44px]
-          xl:grid-cols-[minmax(0,2fr)_minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
-      >
-        <div className="relative w-full min-w-0">
-          <Search
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-            size={16}
-          />
+      {/* Filters */}
+      <div className="grid w-full grid-cols-1 gap-4 border-b border-gray-100 bg-white p-4 sm:p-5 xl:grid-cols-[minmax(260px,1.2fr)_minmax(0,2fr)_auto] xl:items-end">
+        <div>
+          <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+            Search
+          </span>
 
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Search Employee / ID..."
-            className="w-full min-w-0 rounded-lg border border-gray-200 bg-gray-50 py-2.5 pl-9 pr-4 text-sm outline-none transition-colors focus:border-[#b89565]"
-          />
+          <div className="relative w-full">
+            <Search
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              size={16}
+            />
+
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(event) =>
+                onSearchChange(event.target.value)
+              }
+              placeholder="Search employee, ID, department..."
+              className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2.5 pl-9 pr-4 text-sm outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+            />
+          </div>
         </div>
 
-        <AttendanceDatePicker
-          value={selectedDate}
-          max={maxDate}
-          onChange={onDateChange}
-        />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+              Date
+            </span>
 
-        <select
-          value={departmentFilter}
-          onChange={(event) => onDepartmentChange(event.target.value)}
-          className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565]"
-        >
-          <option value="All Departments">All Departments</option>
+            <AttendanceDatePicker
+              value={selectedDate}
+              max={maxDate}
+              onChange={onDateChange}
+            />
+          </div>
 
-          {departments.map((department) => (
-            <option key={department} value={department}>
-              {department}
-            </option>
-          ))}
-        </select>
+          <div>
+            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+              Department
+            </span>
 
-        <select
-          value={statusFilter}
-          onChange={(event) => onStatusChange(event.target.value)}
-          className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565]"
-        >
-          <option value="All">All Status</option>
-          <option value="Not Marked">Not Marked</option>
-          <option value="Present">Present</option>
-          <option value="Absent">Absent</option>
-          <option value="Half Day">Half Day</option>
-          <option value="Leave">Leave</option>
-        </select>
+            <select
+              value={departmentFilter}
+              onChange={(event) =>
+                onDepartmentChange(event.target.value)
+              }
+              className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+              aria-label="Filter department"
+            >
+              <option value="All Departments">
+                All Departments
+              </option>
 
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={isLoading}
-          className="flex w-full min-w-0 items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-5 py-2.5 text-sm font-medium text-white shadow-md transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-2 lg:col-span-1 lg:h-11 lg:w-11 lg:p-0 xl:h-auto xl:w-auto xl:px-5 xl:py-2.5"
-          aria-label="Refresh attendance"
-          title="Refresh"
-        >
-          <RefreshCw size={18} className={isLoading ? "animate-spin" : ""} />
-          <span className="inline lg:hidden xl:inline">Refresh</span>
-        </button>
+              {departments.map((department) => (
+                <option
+                  key={department}
+                  value={department}
+                >
+                  {department}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+              Attendance Status
+            </span>
+
+            <select
+              value={statusFilter}
+              onChange={(event) =>
+                onStatusChange(event.target.value)
+              }
+              className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+              aria-label="Filter attendance status"
+            >
+              <option value="All">All Status</option>
+              <option value="Not Marked">Not Marked</option>
+              <option value="Present">Present</option>
+              <option value="Absent">Absent</option>
+              <option value="Half Day">Half Day</option>
+              <option value="Leave">Leave</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end">
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={isLoading}
+            className="flex h-10 flex-1 mb-0.5 items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-5 text-sm font-medium text-white shadow-md transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
+            aria-label="Refresh attendance"
+            title="Refresh attendance"
+          >
+            <RefreshCw
+              size={18}
+              className={
+                isLoading ? "animate-spin" : ""
+              }
+            />
+            Refresh
+          </button>
+        </div>
       </div>
 
       <div className="flex w-full shrink-0 items-center justify-between gap-4 border-b border-gray-100 p-4 text-sm text-gray-500 sm:p-5">

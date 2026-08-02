@@ -4,7 +4,25 @@ import { pool } from "@/lib/db";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
+
+const HOTEL_INVENTORY_CATEGORIES = [
+  "Housekeeping & Cleaning",
+  "Guest Amenities",
+  "Linen & Laundry",
+  "Kitchen & Service Supplies",
+  "Machines & Appliances",
+  "Maintenance & General Supplies",
+  "Others",
+] as const;
+
+const getToday = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 
 export async function GET(request: NextRequest) {
   try {
@@ -16,47 +34,85 @@ export async function GET(request: NextRequest) {
     );
 
     const search = (searchParams.get("search") || "").trim();
-    const category = searchParams.get("category") || "All";
+    const requestedCategory = searchParams.get("category") || "All";
+    const category =
+      requestedCategory === "All" ||
+      HOTEL_INVENTORY_CATEGORIES.includes(
+        requestedCategory as (typeof HOTEL_INVENTORY_CATEGORIES)[number],
+      )
+        ? requestedCategory
+        : "All";
     const status = searchParams.get("status") || "All";
     const fromDate = searchParams.get("fromDate") || "";
     const requestedToDate = searchParams.get("toDate") || "";
-    const today = new Date().toISOString().split("T")[0];
+    const today = getToday();
     const toDate =
-      requestedToDate && requestedToDate > today ? today : requestedToDate;
+      requestedToDate && requestedToDate > today
+        ? today
+        : requestedToDate;
 
     if (fromDate && fromDate > today) {
       return NextResponse.json(
-        { success: false, error: "From date cannot be in the future." },
+        {
+          success: false,
+          error: "From date cannot be in the future.",
+        },
         { status: 400 },
       );
     }
 
     if (fromDate && toDate && fromDate > toDate) {
       return NextResponse.json(
-        { success: false, error: "From date cannot be after to date." },
+        {
+          success: false,
+          error: "From date cannot be after to date.",
+        },
         { status: 400 },
       );
     }
 
-    const conditions: string[] = ["se.entry_type = 'IN'"];
-    const filterValues: Array<string | number> = [];
+    const stockConditions = ["se.entry_type = 'IN'"];
+    const stockValues: string[] = [];
+
+    if (fromDate) {
+      stockConditions.push("se.transaction_date >= ?");
+      stockValues.push(fromDate);
+    }
+
+    if (toDate) {
+      stockConditions.push("se.transaction_date <= ?");
+      stockValues.push(toDate);
+    }
+
+    const stockSummarySql = `
+      SELECT
+        se.item_id,
+        MAX(se.transaction_date) AS last_transaction_date,
+        SUM(COALESCE(se.quantity, 0)) AS total_received_quantity,
+        SUM(COALESCE(se.discount_amount, 0)) AS total_discount_amount,
+        SUM(COALESCE(se.total_amount, 0)) AS total_stocked_value
+      FROM stock_entries se
+      WHERE ${stockConditions.join(" AND ")}
+      GROUP BY se.item_id
+    `;
+
+    const itemConditions: string[] = [];
+    const itemValues: Array<string | number> = [];
 
     if (search) {
       const searchValue = `%${search}%`;
 
-      conditions.push(`
+      itemConditions.push(`
         (
           i.name LIKE ?
           OR i.item_code LIKE ?
           OR i.category LIKE ?
           OR COALESCE(i.brand, '') LIKE ?
-          OR COALESCE(se.invoice_no, '') LIKE ?
-          OR COALESCE(s.name, '') LIKE ?
+          OR COALESCE(i.barcode, '') LIKE ?
         )
       `);
 
-      filterValues.push(
-        searchValue,
+      itemValues.push(
         searchValue,
         searchValue,
         searchValue,
@@ -66,129 +122,134 @@ export async function GET(request: NextRequest) {
     }
 
     if (category !== "All") {
-      conditions.push("i.category = ?");
-      filterValues.push(category);
+      itemConditions.push("i.category = ?");
+      itemValues.push(category);
     }
 
     if (status === "In Stock") {
-      conditions.push(
+      itemConditions.push(
         "COALESCE(i.current_stock, 0) > COALESCE(i.min_stock_level, 0)",
       );
     } else if (status === "Low Stock") {
-      conditions.push(`
+      itemConditions.push(`
         COALESCE(i.current_stock, 0) > 0
-        AND COALESCE(i.current_stock, 0) <= COALESCE(i.min_stock_level, 0)
+        AND COALESCE(i.current_stock, 0) <=
+            COALESCE(i.min_stock_level, 0)
       `);
     } else if (status === "Out of Stock") {
-      conditions.push("COALESCE(i.current_stock, 0) <= 0");
+      itemConditions.push("COALESCE(i.current_stock, 0) <= 0");
     }
 
-    if (fromDate) {
-      conditions.push("se.transaction_date >= ?");
-      filterValues.push(fromDate);
-    }
+    const whereSql =
+      itemConditions.length > 0
+        ? `WHERE ${itemConditions.join(" AND ")}`
+        : "";
 
-    if (toDate) {
-      conditions.push("se.transaction_date <= ?");
-      filterValues.push(toDate);
-    }
+    const queryValues = [...stockValues, ...itemValues];
 
-    const whereSql = `WHERE ${conditions.join(" AND ")}`;
+    const [statsRows]: any = await pool.query(
+      `
+        SELECT
+          COUNT(i.id) AS totalItems,
 
-    const [statsRows]: any = await pool.query(`
-      SELECT
-        COUNT(*) AS totalItems,
+          COALESCE(
+            SUM(
+              CASE
+                WHEN COALESCE(i.current_stock, 0) >
+                     COALESCE(i.min_stock_level, 0)
+                THEN 1
+                ELSE 0
+              END
+            ),
+            0
+          ) AS inStock,
 
-        SUM(
-          CASE
-            WHEN COALESCE(i.current_stock, 0) >
-                 COALESCE(i.min_stock_level, 0)
-            THEN 1
-            ELSE 0
-          END
-        ) AS inStock,
+          COALESCE(
+            SUM(
+              CASE
+                WHEN COALESCE(i.current_stock, 0) > 0
+                  AND COALESCE(i.current_stock, 0) <=
+                      COALESCE(i.min_stock_level, 0)
+                THEN 1
+                ELSE 0
+              END
+            ),
+            0
+          ) AS lowStock,
 
-        SUM(
-          CASE
-            WHEN COALESCE(i.current_stock, 0) > 0
-              AND COALESCE(i.current_stock, 0) <=
-                  COALESCE(i.min_stock_level, 0)
-            THEN 1
-            ELSE 0
-          END
-        ) AS lowStock,
+          COALESCE(
+            SUM(
+              CASE
+                WHEN COALESCE(i.current_stock, 0) <= 0
+                THEN 1
+                ELSE 0
+              END
+            ),
+            0
+          ) AS outOfStock,
 
-        SUM(
-          CASE
-            WHEN COALESCE(i.current_stock, 0) <= 0
-            THEN 1
-            ELSE 0
-          END
-        ) AS outOfStock,
+          COALESCE(
+            SUM(stock_summary.total_stocked_value),
+            0
+          ) AS totalValue
 
-        COALESCE(
-          SUM(
-            COALESCE(i.current_stock, 0) *
-            COALESCE(
-              (
-                SELECT se2.unit_price
-                FROM stock_entries se2
-                WHERE se2.item_id = i.id
-                  AND se2.entry_type = 'IN'
-                ORDER BY se2.transaction_date DESC, se2.id DESC
-                LIMIT 1
-              ),
-              0
-            )
-          ),
-          0
-        ) AS totalValue
-      FROM items i
-    `);
+        FROM items i
+        INNER JOIN (
+          ${stockSummarySql}
+        ) stock_summary
+          ON stock_summary.item_id = i.id
+
+        ${whereSql}
+      `,
+      queryValues,
+    );
 
     const [countRows]: any = await pool.query(
       `
-        SELECT COUNT(*) AS totalItems
-        FROM stock_entries se
-        INNER JOIN items i ON i.id = se.item_id
-        LEFT JOIN suppliers s ON s.id = se.supplier_id
+        SELECT COUNT(i.id) AS totalItems
+        FROM items i
+        INNER JOIN (
+          ${stockSummarySql}
+        ) stock_summary
+          ON stock_summary.item_id = i.id
         ${whereSql}
       `,
-      filterValues,
+      queryValues,
     );
 
     const totalItems = Number(countRows[0]?.totalItems || 0);
     const totalPages = Math.ceil(totalItems / PAGE_SIZE);
     const currentPage =
-      totalPages > 0 ? Math.min(requestedPage, totalPages) : 1;
+      totalPages > 0
+        ? Math.min(requestedPage, totalPages)
+        : 1;
     const offset = (currentPage - 1) * PAGE_SIZE;
 
     const [rows]: any = await pool.query(
       `
         SELECT
-          se.id AS entry_id,
-          se.item_id,
-          DATE_FORMAT(se.transaction_date, '%Y-%m-%d') AS transaction_date,
-          se.entry_type,
-          se.quantity,
-          se.unit_price,
-          se.discount_amount,
-          se.total_amount,
-          se.invoice_no,
-          se.created_by,
-          se.notes,
-
+          i.id AS item_id,
           i.name AS item_name,
+          i.item_code,
           i.category,
           i.unit,
-          i.item_code,
           i.brand,
           i.barcode,
           i.current_stock,
           i.min_stock_level,
 
-          s.id AS supplier_id,
-          s.name AS supplier_name,
+          DATE_FORMAT(
+            COALESCE(
+              stock_summary.last_transaction_date,
+              DATE(i.updated_at),
+              DATE(i.created_at)
+            ),
+            '%Y-%m-%d'
+          ) AS last_updated,
+
+          stock_summary.total_received_quantity,
+          stock_summary.total_discount_amount,
+          stock_summary.total_stocked_value,
 
           CASE
             WHEN COALESCE(i.current_stock, 0) <= 0
@@ -199,53 +260,52 @@ export async function GET(request: NextRequest) {
             ELSE 'In Stock'
           END AS stock_status
 
-        FROM stock_entries se
-        INNER JOIN items i ON i.id = se.item_id
-        LEFT JOIN suppliers s ON s.id = se.supplier_id
+        FROM items i
+        INNER JOIN (
+          ${stockSummarySql}
+        ) stock_summary
+          ON stock_summary.item_id = i.id
 
         ${whereSql}
 
-        ORDER BY se.transaction_date DESC, se.id DESC
+        ORDER BY
+          stock_summary.last_transaction_date DESC,
+          i.updated_at DESC,
+          i.id DESC
+
         LIMIT ? OFFSET ?
       `,
-      [...filterValues, PAGE_SIZE, offset],
+      [...queryValues, PAGE_SIZE, offset],
     );
 
-    const [categoryRows]: any = await pool.query(`
-      SELECT DISTINCT category
-      FROM items
-      WHERE category IS NOT NULL
-        AND TRIM(category) != ''
-      ORDER BY category ASC
-    `);
+    const categories = [...HOTEL_INVENTORY_CATEGORIES];
 
     const statsRow = statsRows[0] || {};
 
     return NextResponse.json(
       {
         success: true,
+
         data: rows.map((row: any) => ({
-          entryId: Number(row.entry_id),
           itemId: Number(row.item_id),
-          transactionDate: row.transaction_date,
-          entryType: row.entry_type,
           itemName: row.item_name,
-          category: row.category || "Uncategorized",
           itemCode: row.item_code || "—",
+          category: row.category || "Uncategorized",
+          unit: row.unit || "",
           brand: row.brand || "—",
           barcode: row.barcode || "—",
-          quantity: Number(row.quantity || 0),
-          unit: row.unit || "",
-          unitPrice: Number(row.unit_price || 0),
-          discountAmount: Number(row.discount_amount || 0),
-          totalAmount: Number(row.total_amount || 0),
-          invoiceNo: row.invoice_no || "—",
-          supplierId: row.supplier_id ? Number(row.supplier_id) : null,
-          supplierName: row.supplier_name || "No supplier",
-          createdBy: row.created_by || "—",
-          notes: row.notes || "",
           currentStock: Number(row.current_stock || 0),
           minStockLevel: Number(row.min_stock_level || 0),
+          lastUpdated: row.last_updated,
+          totalReceivedQuantity: Number(
+            row.total_received_quantity || 0,
+          ),
+          totalDiscountAmount: Number(
+            row.total_discount_amount || 0,
+          ),
+          totalStockedValue: Number(
+            row.total_stocked_value || 0,
+          ),
           status: row.stock_status,
         })),
 
@@ -265,7 +325,7 @@ export async function GET(request: NextRequest) {
         },
 
         filters: {
-          categories: categoryRows.map((row: any) => row.category),
+          categories,
         },
       },
       {

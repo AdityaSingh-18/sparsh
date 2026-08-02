@@ -119,10 +119,10 @@ type UpdateBookingResponse = {
   error?: string;
 };
 
-const getErrorMessage = (error: unknown, fallback: string) =>
+const getErrorMessage = (error: any, fallback: string) =>
   error instanceof Error ? error.message : fallback;
 
-const isAbortError = (error: unknown) =>
+const isAbortError = (error: any) =>
   error instanceof DOMException && error.name === "AbortError";
 
 export default function EditBookingModal({
@@ -306,7 +306,7 @@ export default function EditBookingModal({
         }
 
         setRoomOptions(Array.isArray(result.rooms) ? result.rooms : []);
-      } catch (error: unknown) {
+      } catch (error: any) {
         if (!isAbortError(error)) {
           console.error("Error fetching rooms:", error);
           setRoomOptions([]);
@@ -572,7 +572,7 @@ export default function EditBookingModal({
       } else {
         onClose();
       }
-    } catch (error: unknown) {
+    } catch (error: any) {
       toast.error(getErrorMessage(error, "Failed to update booking."));
     }
   };

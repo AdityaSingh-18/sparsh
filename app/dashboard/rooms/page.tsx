@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
 import {
@@ -59,7 +59,7 @@ export default function RoomsDashboard() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pagination, setPagination] = useState({
     currentPage: 1,
-    pageSize: 20,
+    pageSize: 10,
     totalItems: 0,
     totalPages: 0,
   });
@@ -73,6 +73,7 @@ export default function RoomsDashboard() {
   const [selectedRoom, setSelectedRoom] = useState<any>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [roomToDelete, setRoomToDelete] = useState<any>(null);
+  const [isDeletingRoom, setIsDeletingRoom] = useState(false);
 
   const [formData, setFormData] = useState({
     id: "",
@@ -92,42 +93,115 @@ export default function RoomsDashboard() {
     gallery: [] as string[],
   });
 
-  const fetchRooms = async () => {
+  const fetchRooms = useCallback(async () => {
     setIsLoading(true);
 
     try {
-      const res = await fetch("/api/rooms", { cache: "no-store" });
+      const params = new URLSearchParams({
+        page: String(currentPage),
+      });
+
+      if (debouncedSearch) {
+        params.set("search", debouncedSearch);
+      }
+
+      if (filterType !== "All") {
+        params.set("roomType", filterType);
+      }
+
+      if (filterStatus !== "All") {
+        params.set("status", filterStatus);
+      }
+
+      const res = await fetch(
+        `/api/rooms?${params.toString()}`,
+        { cache: "no-store" },
+      );
+
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        throw new Error(data.error || "Failed to load rooms");
+        throw new Error(
+          data.error || "Failed to load rooms",
+        );
       }
 
-      setRooms(Array.isArray(data.rooms) ? data.rooms : []);
+      setRooms(
+        Array.isArray(data.rooms)
+          ? data.rooms
+          : [],
+      );
+
       setStats({
         total: Number(data.stats?.total || 0),
-        available: Number(data.stats?.available || 0),
-        maintenance: Number(data.stats?.maintenance || 0),
-        maxPrice: Number(data.stats?.maxPrice || 0),
+        available: Number(
+          data.stats?.available || 0,
+        ),
+        maintenance: Number(
+          data.stats?.maintenance || 0,
+        ),
+        maxPrice: Number(
+          data.stats?.maxPrice || 0,
+        ),
       });
+
+      const nextPagination = {
+        currentPage: Number(
+          data.pagination?.currentPage || 1,
+        ),
+        pageSize: Number(
+          data.pagination?.pageSize || 10,
+        ),
+        totalItems: Number(
+          data.pagination?.totalItems || 0,
+        ),
+        totalPages: Number(
+          data.pagination?.totalPages || 0,
+        ),
+      };
+
+      setPagination(nextPagination);
+
+      if (
+        nextPagination.currentPage !==
+        currentPage
+      ) {
+        setCurrentPage(
+          nextPagination.currentPage,
+        );
+      }
     } catch (error) {
       toast.error("Failed to load rooms!");
       console.error(error);
+
       setRooms([]);
+
       setStats({
         total: 0,
         available: 0,
         maintenance: 0,
         maxPrice: 0,
       });
+
+      setPagination({
+        currentPage,
+        pageSize: 10,
+        totalItems: 0,
+        totalPages: 0,
+      });
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [
+    currentPage,
+    debouncedSearch,
+    filterStatus,
+    filterType,
+  ]);
 
   useEffect(() => {
-    fetchRooms();
-  }, []);
+    void fetchRooms();
+  }, [fetchRooms]);
 
   const handleRefresh = () => {
     void fetchRooms();
@@ -135,74 +209,15 @@ export default function RoomsDashboard() {
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
-      setDebouncedSearch(searchTerm.trim().toLowerCase());
+      setDebouncedSearch(
+        searchTerm.trim().toLowerCase(),
+      );
       setCurrentPage(1);
     }, 400);
 
-    return () => window.clearTimeout(timeoutId);
+    return () =>
+      window.clearTimeout(timeoutId);
   }, [searchTerm]);
-
-  const filteredRooms = useMemo(() => {
-    return rooms.filter((room) => {
-      const matchesType =
-        filterType === "All" ||
-        String(room.room_type || "").toLowerCase() === filterType.toLowerCase();
-
-      const matchesStatus =
-        filterStatus === "All" ||
-        String(room.status || "").toLowerCase() === filterStatus.toLowerCase();
-
-      const searchableText = [
-        room.room_name,
-        room.room_no,
-        room.room_type,
-        room.floor,
-      ]
-        .map((value) => String(value || "").toLowerCase())
-        .join(" ");
-
-      const matchesSearch =
-        !debouncedSearch || searchableText.includes(debouncedSearch);
-
-      return matchesType && matchesStatus && matchesSearch;
-    });
-  }, [rooms, filterType, filterStatus, debouncedSearch]);
-
-  useEffect(() => {
-    const totalItems = filteredRooms.length;
-    const totalPages = Math.ceil(totalItems / pagination.pageSize);
-    const resolvedCurrentPage =
-      totalPages === 0 ? 1 : Math.min(currentPage, totalPages);
-
-    setPagination((previous) => {
-      const nextPagination = {
-        currentPage: resolvedCurrentPage,
-        pageSize: previous.pageSize,
-        totalItems,
-        totalPages,
-      };
-
-      if (
-        previous.currentPage === nextPagination.currentPage &&
-        previous.totalItems === nextPagination.totalItems &&
-        previous.totalPages === nextPagination.totalPages
-      ) {
-        return previous;
-      }
-
-      return nextPagination;
-    });
-
-    if (resolvedCurrentPage !== currentPage) {
-      setCurrentPage(resolvedCurrentPage);
-    }
-  }, [filteredRooms.length, currentPage, pagination.pageSize]);
-
-  const paginatedRooms = useMemo(() => {
-    const startIndex = (pagination.currentPage - 1) * pagination.pageSize;
-
-    return filteredRooms.slice(startIndex, startIndex + pagination.pageSize);
-  }, [filteredRooms, pagination.currentPage, pagination.pageSize]);
 
   const totalPages = pagination.totalPages;
 
@@ -236,24 +251,28 @@ export default function RoomsDashboard() {
     setCurrentPage(1);
   };
 
-  const handleFileUpload = async (file: File) => {
+  const handleFileUpload = async (
+    file: File,
+    imageType: "cover" | "gallery",
+  ) => {
     const uploadData = new FormData();
     uploadData.append("file", file);
-    uploadData.append("title", "Room Image");
-    uploadData.append("category", "Rooms");
+    uploadData.append("type", imageType);
 
-    const res = await fetch("/api/upload", {
+    const res = await fetch("/api/rooms/upload", {
       method: "POST",
       body: uploadData,
     });
 
     const data = await res.json();
 
-    if (!data.success) {
-      throw new Error(data.error);
+    if (!res.ok || !data.success) {
+      throw new Error(
+        data.error || "Failed to upload room image.",
+      );
     }
 
-    return data.url;
+    return String(data.url || "");
   };
 
   const handleCoverUpload = async (
@@ -267,7 +286,7 @@ export default function RoomsDashboard() {
     const toastId = toast.loading("Uploading Cover Image...");
 
     try {
-      const s3Url = await handleFileUpload(file);
+      const s3Url = await handleFileUpload(file, "cover");
       setFormData((previous) => ({
         ...previous,
         cover_image: s3Url,
@@ -292,7 +311,7 @@ export default function RoomsDashboard() {
     const toastId = toast.loading("Uploading Gallery Image...");
 
     try {
-      const s3Url = await handleFileUpload(file);
+      const s3Url = await handleFileUpload(file, "gallery");
       setFormData((previous) => ({
         ...previous,
         gallery: [...previous.gallery, s3Url],
@@ -438,6 +457,7 @@ export default function RoomsDashboard() {
   const handleDeleteRoom = async () => {
     if (!roomToDelete) return;
 
+    setIsDeletingRoom(true);
     const toastId = toast.loading("Deleting room...");
 
     try {
@@ -458,6 +478,9 @@ export default function RoomsDashboard() {
     } catch (error: any) {
       toast.error(error.message || "Network Error!", { id: toastId });
       console.error(error);
+    }
+    finally{
+      setIsDeletingRoom(false);
     }
   };
 
@@ -482,7 +505,7 @@ export default function RoomsDashboard() {
       <div className="w-full flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-serif font-bold text-[#0F2C23]">
-            Rooms &amp; Suits Management
+            Rooms Management
           </h1>
 
           <div className="flex items-center gap-2 text-sm text-gray-500 mt-1">
@@ -568,7 +591,7 @@ export default function RoomsDashboard() {
         totalPages={totalPages}
         handlePrevPage={handlePrevPage}
         handleNextPage={handleNextPage}
-        paginatedRooms={paginatedRooms}
+        paginatedRooms={rooms}
         handleRefresh={handleRefresh}
         openViewModal={openViewModal}
         openEditModal={openEditModal}
@@ -606,6 +629,7 @@ export default function RoomsDashboard() {
           roomToDelete={roomToDelete}
           setIsDeleteModalOpen={setIsDeleteModalOpen}
           handleDeleteRoom={handleDeleteRoom}
+          isDeleting={isDeletingRoom}
         />
       )}
     </div>

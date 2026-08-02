@@ -6,6 +6,17 @@ export const revalidate = 0;
 
 const PAGE_SIZE = 20;
 
+const SORT_COLUMNS = {
+  latestBooking: "b.created_at",
+  latestCheckIn: "b.check_in_date",
+  latestCheckOut: "b.check_out_date",
+} as const;
+
+type SortBy = keyof typeof SORT_COLUMNS;
+
+const isValidDateValue = (value: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(value);
+
 type BookingType = "Room Booking" | "Wedding & Event Booking";
 
 // Disabled booking types preserved for future use.
@@ -15,17 +26,17 @@ type BookingType = "Room Booking" | "Wedding & Event Booking";
 const isSupportedBookingType = (value: string): value is BookingType =>
   value === "Room Booking" || value === "Wedding & Event Booking";
 
-const toNumber = (value: unknown, fallback = 0) => {
+const toNumber = (value: string | null, fallback = 0) => {
   const number = Number(value);
   return Number.isFinite(number) ? number : fallback;
 };
 
-const toNullableString = (value: unknown) => {
+const toNullableString = (value: string | null) => {
   const result = String(value ?? "").trim();
   return result || null;
 };
 
-const normalizeRoomIds = (value: unknown): number[] => {
+const normalizeRoomIds = (value: any): number[] => {
   if (!Array.isArray(value)) return [];
 
   return Array.from(
@@ -83,8 +94,8 @@ const loadSelectedRooms = async (connection: any, roomIds: number[]) => {
 
 const validateRoomCapacity = (
   rooms: any[],
-  adultsCount: unknown,
-  childrenCount: unknown,
+  adultsCount: string | null,
+  childrenCount: string | null,
 ) => {
   if (rooms.length === 0) return;
 
@@ -127,7 +138,8 @@ const calculateServerFinancials = (
 
   const roomAmount = usesRooms
     ? selectedRooms.reduce(
-        (total, room) => total + Math.max(toNumber(room.price), 0),
+        (total, room) =>
+          total + Math.max(toNumber(room.price || room.base_price), 0),
         0,
       ) * getStayNights(data.checkInDate, checkOutDate)
     : 0;
@@ -139,6 +151,7 @@ const calculateServerFinancials = (
   const totalTaxAmount = (taxableAmount * taxPercentage) / 100;
 
   return {
+    baseAmount,
     discount,
     taxPercentage,
     cgstAmount: totalTaxAmount / 2,
@@ -533,6 +546,42 @@ export async function GET(req: Request) {
 
     const search = (searchParams.get("search") || "").trim();
 
+    const requestedSortBy =
+      (searchParams.get("sortBy") || "latestBooking").trim();
+
+    const sortBy: SortBy =
+      requestedSortBy in SORT_COLUMNS
+        ? (requestedSortBy as SortBy)
+        : "latestBooking";
+
+    const fromDate = (searchParams.get("fromDate") || "").trim();
+    const toDate = (searchParams.get("toDate") || "").trim();
+
+    if (
+      (fromDate && !isValidDateValue(fromDate)) ||
+      (toDate && !isValidDateValue(toDate))
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Invalid date range.",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (fromDate && toDate && toDate < fromDate) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "End date cannot be before start date.",
+        },
+        { status: 400 },
+      );
+    }
+
+    const sortColumn = SORT_COLUMNS[sortBy];
+
     const conditions: string[] = [];
     const filterValues: Array<string | number> = [];
 
@@ -552,6 +601,16 @@ export async function GET(req: Request) {
       `);
 
       filterValues.push(paymentStatus);
+    }
+
+    if (fromDate) {
+      conditions.push(`DATE(${sortColumn}) >= ?`);
+      filterValues.push(fromDate);
+    }
+
+    if (toDate) {
+      conditions.push(`DATE(${sortColumn}) <= ?`);
+      filterValues.push(toDate);
     }
 
     if (search) {
@@ -640,8 +699,12 @@ export async function GET(req: Request) {
       FROM bookings b
       LEFT JOIN payments p
         ON b.id = p.booking_id
-    `);
-
+      
+        ${whereSql}
+      `,
+      filterValues,
+    );
+    
     const [countRows]: any = await pool.query(
       `
         SELECT COUNT(DISTINCT b.id) AS totalItems
@@ -669,7 +732,7 @@ export async function GET(req: Request) {
         LEFT JOIN payments p
           ON p.booking_id = b.id
         ${whereSql}
-        ORDER BY b.created_at DESC, b.id DESC
+        ORDER BY ${sortColumn} DESC, b.id DESC
         LIMIT ? OFFSET ?
       `,
       [...filterValues, PAGE_SIZE, offset],
@@ -694,7 +757,7 @@ export async function GET(req: Request) {
             b.address,
             b.id_proof_type,
             b.id_proof_number,
-            b.id_file_name,
+            b.id_proof_file,
             b.need_room,
             b.total_amount,
             b.discount,
@@ -774,7 +837,7 @@ export async function GET(req: Request) {
 
           WHERE b.id IN (${placeholders})
 
-          ORDER BY b.created_at DESC, b.id DESC, rb.id ASC
+          ORDER BY ${sortColumn} DESC, b.id DESC, rb.id ASC
         `,
         bookingIds,
       );
@@ -935,7 +998,7 @@ export async function POST(req: Request) {
           address,
           id_proof_type,
           id_proof_number,
-          id_file_name,
+          id_proof_file,
           booking_type,
           check_in_date,
           check_out_date,
@@ -964,7 +1027,7 @@ export async function POST(req: Request) {
         toNullableString(data.address),
         toNullableString(data.idProofType),
         toNullableString(data.idProofNumber),
-        toNullableString(data.idFileName),
+        toNullableString(data.idProofFile),
         bookingType,
         data.checkInDate,
         checkOutDate,
@@ -975,7 +1038,7 @@ export async function POST(req: Request) {
         financials.cgstAmount,
         financials.sgstAmount,
         financials.totalTaxAmount,
-        financials.grandTotal,
+        financials.baseAmount,
         financials.grandTotal,
       ],
     );
@@ -1193,7 +1256,11 @@ export async function PUT(req: Request) {
       }
     }
 
-    const totalAmount = Math.max(toNumber(data.totalAmount), 0);
+    const financials = calculateServerFinancials(
+      normalizedData,
+      selectedRoomRows,
+      checkOutDate,
+    );
 
     await connection.query(
       `
@@ -1206,7 +1273,7 @@ export async function PUT(req: Request) {
           address = ?,
           id_proof_type = ?,
           id_proof_number = ?,
-          id_file_name = COALESCE(?, id_file_name),
+          id_proof_file = COALESCE(?, id_proof_file),
           booking_type = ?,
           check_in_date = ?,
           check_out_date = ?,
@@ -1229,19 +1296,19 @@ export async function PUT(req: Request) {
         toNullableString(data.address),
         toNullableString(data.idProofType),
         toNullableString(data.idProofNumber),
-        toNullableString(data.idFileName),
+        toNullableString(data.idProofFile),
         bookingType,
         data.checkInDate,
         checkOutDate,
         needRoom ? 1 : 0,
         toNullableString(data.specialRequests),
-        Math.max(toNumber(data.discount), 0),
-        Math.max(toNumber(data.taxPercentage), 0),
-        Math.max(toNumber(data.cgstAmount), 0),
-        Math.max(toNumber(data.sgstAmount), 0),
-        Math.max(toNumber(data.totalTaxAmount), 0),
-        totalAmount,
-        totalAmount,
+        financials.discount,
+        financials.taxPercentage,
+        financials.cgstAmount,
+        financials.sgstAmount,
+        financials.totalTaxAmount,
+        financials.baseAmount,
+        financials.grandTotal,
         bookingId,
       ],
     );
@@ -1368,6 +1435,157 @@ export async function PUT(req: Request) {
       {
         status: String(error.message || "").includes("already") ? 409 : 500,
       },
+    );
+  } finally {
+    if (connection) {
+      connection.release();
+    }
+  }
+}
+
+export async function DELETE(req: Request) {
+  let connection: any;
+
+  try {
+    const data = await req.json();
+    const bookingId = Number(data.id);
+
+    if (!Number.isInteger(bookingId) || bookingId <= 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "A valid booking ID is required.",
+        },
+        { status: 400 },
+      );
+    }
+
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    const [bookingRows]: any = await connection.query(
+      `
+        SELECT id, booking_id
+        FROM bookings
+        WHERE id = ?
+        LIMIT 1
+        FOR UPDATE
+      `,
+      [bookingId],
+    );
+
+    if (bookingRows.length === 0) {
+      await connection.rollback();
+
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Booking not found.",
+        },
+        { status: 404 },
+      );
+    }
+
+    await connection.query(
+      `
+        DELETE FROM room_bookings
+        WHERE booking_id = ?
+      `,
+      [bookingId],
+    );
+
+    await connection.query(
+      `
+        DELETE FROM event_bookings
+        WHERE booking_id = ?
+      `,
+      [bookingId],
+    );
+
+    await connection.query(
+      `
+        DELETE FROM dining_bookings
+        WHERE booking_id = ?
+      `,
+      [bookingId],
+    );
+
+    await connection.query(
+      `
+        DELETE FROM pool_bookings
+        WHERE booking_id = ?
+      `,
+      [bookingId],
+    );
+
+    await connection.query(
+      `
+        DELETE FROM payments
+        WHERE booking_id = ?
+      `,
+      [bookingId],
+    );
+
+    const [deleteResult]: any = await connection.query(
+      `
+        DELETE FROM bookings
+        WHERE id = ?
+      `,
+      [bookingId],
+    );
+
+    if (Number(deleteResult.affectedRows || 0) === 0) {
+      throw new Error("Booking could not be deleted.");
+    }
+
+    await connection.commit();
+
+    return NextResponse.json({
+      success: true,
+      message: "Booking deleted successfully.",
+      bookingId: bookingRows[0].booking_id,
+    });
+  } catch (error: any) {
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        console.error(
+          "DELETE Booking Rollback Error:",
+          rollbackError,
+        );
+      }
+    }
+
+    console.error("DELETE Booking Error:", error);
+
+    const databaseError = error as {
+      code?: string;
+    };
+
+    if (
+      databaseError.code === "ER_ROW_IS_REFERENCED_2" ||
+      databaseError.code === "ER_ROW_IS_REFERENCED"
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "This booking is referenced by another record and cannot be deleted.",
+        },
+        { status: 409 },
+      );
+    }
+
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Failed to delete booking.",
+      },
+      { status: 500 },
     );
   } finally {
     if (connection) {

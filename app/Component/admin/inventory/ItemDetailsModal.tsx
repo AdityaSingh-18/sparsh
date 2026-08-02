@@ -26,7 +26,7 @@ type ItemDetailsModalProps = {
   onEdit: (itemId: number) => void;
 };
 
-const formatDate = (value: string | null | undefined) => {
+const formatDate = (value: string | null) => {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
@@ -462,7 +462,11 @@ export default function ItemDetailsModal({
                               {transaction.invoiceNo || "—"}
                             </td>
                             <td className="px-4 py-3.5 font-semibold text-gray-800 whitespace-nowrap">
-                              ₹ {Number(transaction.totalAmount).toLocaleString("en-IN")}
+                              {transaction.entryType === "IN"
+                                ? `₹ ${Number(
+                                    transaction.totalAmount || 0,
+                                  ).toLocaleString("en-IN")}`
+                                : "—"}
                             </td>
                             <td className="px-4 py-3.5 text-gray-600 whitespace-nowrap">
                               {transaction.createdBy && transaction.createdBy !== "—" ? (

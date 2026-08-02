@@ -1,6 +1,5 @@
 "use client";
 
-import type { ChangeEvent } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -115,9 +114,14 @@ export default function StaffTable({
 }: StaffTableProps) {
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 flex flex-col w-full min-w-0 overflow-hidden relative">
-      <div className="p-4 sm:p-5 border-b border-gray-100 bg-white">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(280px,2fr)_minmax(160px,1fr)_minmax(160px,1fr)_minmax(160px,1fr)] gap-3">
-          <div className="relative w-full min-w-0 sm:col-span-2 lg:col-span-1">
+      {/* Filters */}
+      <div className="grid w-full grid-cols-1 gap-4 border-b border-gray-100 bg-white p-4 sm:p-5 xl:grid-cols-[minmax(260px,1.2fr)_minmax(0,2fr)_auto] xl:items-end">
+        <div>
+          <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+            Search
+          </span>
+
+          <div className="relative w-full">
             <Search
               className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
               size={16}
@@ -126,70 +130,100 @@ export default function StaffTable({
             <input
               type="text"
               value={searchTerm}
-              onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                onSearchChange(event.target.value)
-              }
+              onChange={(event) => onSearchChange(event.target.value)}
               placeholder="Search employee, code, email or phone..."
-              className="w-full min-w-0 pl-9 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-[#b89565]"
+              className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2.5 pl-9 pr-4 text-sm outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
             />
           </div>
-
-          <select
-            value={departmentFilter}
-            onChange={(event: ChangeEvent<HTMLSelectElement>) =>
-              onDepartmentFilterChange(event.target.value)
-            }
-            className="w-full min-w-0 px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm text-gray-700 outline-none cursor-pointer hover:border-[#b89565]"
-          >
-            <option value="All">All Departments</option>
-            {departments.map((department) => (
-              <option key={department} value={department}>
-                {department}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={employmentTypeFilter}
-            onChange={(event: ChangeEvent<HTMLSelectElement>) =>
-              onEmploymentTypeFilterChange(
-                event.target.value as EmploymentTypeFilter,
-              )
-            }
-            className="w-full min-w-0 px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm text-gray-700 outline-none cursor-pointer hover:border-[#b89565]"
-          >
-            <option value="All">All Employment Types</option>
-            {EMPLOYMENT_TYPES.map((employmentType) => (
-              <option key={employmentType} value={employmentType}>
-                {employmentType}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={shiftFilter}
-            onChange={(event: ChangeEvent<HTMLSelectElement>) =>
-              onShiftFilterChange(event.target.value)
-            }
-            className="w-full min-w-0 px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm text-gray-700 outline-none cursor-pointer hover:border-[#b89565]"
-          >
-            <option value="All">All Shifts</option>
-            {shifts.map((shift) => (
-              <option key={shift} value={shift}>
-                {shift}
-              </option>
-            ))}
-          </select>
         </div>
 
-        <div className="flex justify-end mt-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+              Department
+            </span>
+
+            <select
+              value={departmentFilter}
+              onChange={(event) =>
+                onDepartmentFilterChange(event.target.value)
+              }
+              className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+              aria-label="Filter employee department"
+            >
+              <option value="All">All Departments</option>
+
+              {departments.map((department) => (
+                <option key={department} value={department}>
+                  {department}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+              Employment Type
+            </span>
+
+            <select
+              value={employmentTypeFilter}
+              onChange={(event) =>
+                onEmploymentTypeFilterChange(
+                  event.target.value as EmploymentTypeFilter,
+                )
+              }
+              className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+              aria-label="Filter employee employment type"
+            >
+              <option value="All">All Employment</option>
+
+              {EMPLOYMENT_TYPES.map((employmentType) => (
+                <option key={employmentType} value={employmentType}>
+                  {employmentType}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+              Shift
+            </span>
+
+            <select
+              value={shiftFilter}
+              onChange={(event) =>
+                onShiftFilterChange(event.target.value)
+              }
+              className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+              aria-label="Filter employee shift"
+            >
+              <option value="All">All Shifts</option>
+
+              {shifts.map((shift) => (
+                <option key={shift} value={shift}>
+                  {shift}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end">
           <button
             type="button"
             onClick={onRefresh}
             disabled={isLoading}
-            className="w-full sm:w-auto px-5 py-2.5 bg-[#0F2C23] text-white rounded-lg flex items-center justify-center gap-2 hover:bg-[#1a4034] shadow-md text-sm font-medium disabled:opacity-60"
+            className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-5 text-sm font-medium text-white shadow-md transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
+            title="Refresh employees"
+            aria-label="Refresh employees"
           >
-            <RefreshCw size={18} className={isLoading ? "animate-spin" : ""} />
+            <RefreshCw
+              size={18}
+              className={isLoading ? "animate-spin" : ""}
+            />
+
             Refresh
           </button>
         </div>

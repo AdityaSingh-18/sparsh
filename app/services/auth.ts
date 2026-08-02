@@ -47,7 +47,7 @@ export const loginAdminAPI = async (
     );
 
     return (await response.json()) as LoginResponse;
-  } catch (error: unknown) {
+  } catch (error: any) {
     console.error(
       "Login request failed:",
       error,

@@ -232,7 +232,7 @@ export default function InspectionReport({
       toast.success("Inspection report updated successfully.");
       setIsEditing(false);
       onSaved();
-    } catch (error: unknown) {
+    } catch (error: any) {
       console.error("Inspection update error:", error);
 
       toast.error(

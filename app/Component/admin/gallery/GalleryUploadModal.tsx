@@ -24,16 +24,6 @@ type GalleryUploadModalProps = {
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
-const categories = [
-  { label: "Select Category...", value: "" },
-  { label: "Boutique Rooms", value: "rooms" },
-  { label: "The Pool", value: "pool" },
-  { label: "Celebrations & Events", value: "events" },
-  { label: "Gaming Zone", value: "gaming" },
-  { label: "Weddings", value: "weddings" },
-  { label: "Parties", value: "parties" },
-  { label: "Corporate Events", value: "corporate" },
-];
 
 export default function GalleryUploadModal({
   isOpen,
@@ -183,7 +173,7 @@ export default function GalleryUploadModal({
       submitData.append("subtitle", formData.subtitle.trim());
       submitData.append("category", formData.category);
 
-      const response = await fetch("/api/upload", {
+      const response = await fetch("/api/gallery/upload", {
         method: "POST",
         body: submitData,
       });
@@ -209,7 +199,7 @@ export default function GalleryUploadModal({
 
       resetForm();
       onClose();
-    } catch (error: unknown) {
+    } catch (error: any) {
       console.error("Gallery upload error:", error);
 
       toast.error(
@@ -332,15 +322,21 @@ export default function GalleryUploadModal({
                   required
                   className="w-full cursor-pointer rounded-lg border border-gray-200 bg-white p-3 text-sm text-gray-700 outline-none transition-all focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
                 >
-                  {categories.map((category) => (
-                    <option
-                      key={category.value || "placeholder"}
-                      value={category.value}
-                      disabled={!category.value}
-                    >
-                      {category.label}
-                    </option>
-                  ))}
+                  <option value="" disabled>
+                    Select Category...
+                  </option>
+                  <option value="pool">
+                    The Pool
+                  </option>
+                  <option value="rooms">
+                    Boutique Stays
+                  </option>
+                  <option value="events">
+                    Celebrations
+                  </option>
+                  <option value="gaming">
+                    Gaming Zone
+                  </option>
                 </select>
               </div>
             </div>
@@ -382,7 +378,7 @@ export default function GalleryUploadModal({
                     ref={fileInputRef}
                     id="gallery-file"
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp"
                     className="hidden"
                     onChange={handleFileChange}
                   />

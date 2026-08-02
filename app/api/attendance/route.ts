@@ -4,8 +4,7 @@ import { pool } from "@/lib/db";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const DEFAULT_PAGE_SIZE = 20;
-const MAX_PAGE_SIZE = 100;
+const PAGE_SIZE = 10;
 
 const allowedStatuses = new Set(["Present", "Absent", "Half Day", "Leave"]);
 
@@ -19,7 +18,7 @@ const isValidDateValue = (value: string) => {
   return !Number.isNaN(date.getTime());
 };
 
-const normalizeNullableTime = (value: unknown) => {
+const normalizeNullableTime = (value: string) => {
   const result = String(value ?? "").trim();
 
   if (!result || result === "—") {
@@ -80,15 +79,6 @@ export async function GET(req: Request) {
       1,
     );
 
-    const requestedPageSize = Math.max(
-      Number.parseInt(
-        searchParams.get("pageSize") || String(DEFAULT_PAGE_SIZE),
-        10,
-      ) || DEFAULT_PAGE_SIZE,
-      1,
-    );
-
-    const pageSize = Math.min(requestedPageSize, MAX_PAGE_SIZE);
 
     const search = (searchParams.get("search") || "").trim();
 
@@ -202,8 +192,10 @@ export async function GET(req: Request) {
           LEFT JOIN attendance a
             ON a.employee_id = e.id
             AND a.attendance_date = ?
+
+          ${whereSql}
         `,
-      [date],
+      [date, ...filterValues],
     );
 
     const [departmentRows]: any = await pool.query(`
@@ -236,12 +228,12 @@ export async function GET(req: Request) {
 
     const totalItems = Number(countRows[0]?.totalItems || 0);
 
-    const totalPages = Math.ceil(totalItems / pageSize);
+    const totalPages = Math.ceil(totalItems / PAGE_SIZE);
 
     const currentPage =
       totalPages === 0 ? 1 : Math.min(requestedPage, totalPages);
 
-    const offset = (currentPage - 1) * pageSize;
+    const offset = (currentPage - 1) * PAGE_SIZE;
 
     const [rows]: any = await pool.query(
       `
@@ -276,7 +268,7 @@ export async function GET(req: Request) {
 
         LIMIT ? OFFSET ?
       `,
-      [date, ...filterValues, pageSize, offset],
+      [date, ...filterValues, PAGE_SIZE, offset],
     );
 
     const stats = statsRows[0] || {};
@@ -301,7 +293,7 @@ export async function GET(req: Request) {
 
         pagination: {
           currentPage,
-          pageSize,
+          pageSize: PAGE_SIZE,
           totalItems,
           totalPages,
         },

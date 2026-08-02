@@ -470,7 +470,7 @@ export default function BookingViewModal({
               />
 
               <SummaryCard
-                label="Created"
+                label="Booked On"
                 value={formatDate(data.created_at)}
                 helper={formatDateTime(data.created_at)}
                 icon={CalendarDays}

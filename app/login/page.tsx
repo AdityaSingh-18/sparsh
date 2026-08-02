@@ -1,28 +1,79 @@
 "use client";
 
-import {
-  Eye,
-  EyeOff,
-  Lock,
-  ShieldCheck,
-  TreePine,
-  User,
-} from "lucide-react";
+import { Eye, EyeOff, Lock, ShieldCheck, TreePine, User } from "lucide-react";
 import { useRouter } from "next/navigation";
-import {
-  type FormEvent,
-  useState,
-} from "react";
-import toast, {
-  Toaster,
-} from "react-hot-toast";
+import { type FormEvent, useState } from "react";
+import toast, { Toaster } from "react-hot-toast";
 
 import { loginAdminAPI } from "../../app/services/auth";
 
-type UserRole =
-  | "superadmin"
-  | "manager"
-  | "worker";
+type UserRole = "superadmin" | "admin" | "manager" | "housekeeper" | "chef";
+type DashboardTarget = "dashboard" | "kitchen" | "housekeeping";
+
+const dashboardOptions: {
+  value: DashboardTarget;
+  label: string;
+  path: string;
+}[] = [
+  {
+    value: "dashboard",
+    label: "Main Dashboard",
+    path: "/dashboard",
+  },
+  {
+    value: "kitchen",
+    label: "Kitchen Dashboard",
+    path: "/kitchen",
+  },
+  {
+    value: "housekeeping",
+    label: "Housekeeping Dashboard",
+    path: "/housekeeping",
+  },
+];
+
+const normalizeRole = (value: unknown): UserRole | null => {
+  const role = String(value || "")
+    .trim()
+    .toLowerCase();
+
+  if (
+    role === "superadmin" ||
+    role === "admin" ||
+    role === "manager" ||
+    role === "housekeeper" ||
+    role === "chef"
+  ) {
+    return role;
+  }
+  return null;
+};
+
+const canAccessDashboard = (role: UserRole, dashboard: DashboardTarget) => {
+  if (role === "superadmin") {
+    return true;
+  }
+  if (role === "admin" || role === "manager") {
+    return dashboard === "dashboard";
+  }
+  if (role === "chef") {
+    return dashboard === "kitchen";
+  }
+  return dashboard === "housekeeping";
+};
+
+const getRoleDashboardMessage = (role: UserRole) => {
+  if (role === "admin" || role === "manager") {
+    return "Your account can only access the Main Dashboard.";
+  }
+  if (role === "chef") {
+    return "Your account can only access the Kitchen Dashboard.";
+  }
+  if (role === "housekeeper") {
+    return "Your account can only access the Housekeeping Dashboard.";
+  }
+  return "Please select a valid dashboard.";
+};
 
 export default function Login() {
   const router = useRouter();
@@ -31,11 +82,10 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
+  const [selectedDashboard, setSelectedDashboard] =
+    useState<DashboardTarget>("dashboard");
 
-  const handleLogin = async (
-    event: FormEvent<HTMLFormElement>,
-  ) => {
+  const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (loading) return;
@@ -43,34 +93,31 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const data = await loginAdminAPI(
-        phone,
-        password,
-      );
+      const data = await loginAdminAPI(phone, password);
 
-      if (
-        data.status !== "Success" ||
-        !data.user
-      ) {
-        toast.error(
-          data.message ||
-            "Invalid phone number or password.",
-        );
+      if (data.status !== "Success" || !data.user) {
+        toast.error(data.message || "Invalid phone number or password.");
         return;
       }
 
-      const role = String(
-        data.user.role || "",
-      )
-        .trim()
-        .toLowerCase() as UserRole;
+      const role = normalizeRole(data.user.role);
 
-      if (
-        role !== "worker" &&
-        role !== "manager" &&
-        role !== "superadmin"
-      ) {
+      if (!role) {
         toast.error("Invalid user role.");
+        return;
+      }
+
+      if (!canAccessDashboard(role, selectedDashboard)) {
+        toast.error(getRoleDashboardMessage(role));
+        return;
+      }
+
+      const selectedOption = dashboardOptions.find(
+        (option) => option.value === selectedDashboard,
+      );
+
+      if (!selectedOption) {
+        toast.error("Invalid dashboard selection.");
         return;
       }
 
@@ -81,10 +128,7 @@ export default function Login() {
         role,
       };
 
-      localStorage.setItem(
-        "user",
-        JSON.stringify(loggedInUser),
-      );
+      localStorage.setItem("user", JSON.stringify(loggedInUser));
 
       localStorage.setItem("role", role);
 
@@ -92,21 +136,12 @@ export default function Login() {
         `role=${encodeURIComponent(role)}`,
         "path=/",
         "SameSite=Lax",
-        rememberMe
-          ? "Max-Age=2592000"
-          : "Max-Age=28800",
+        "Max-Age=28800",
       ].join("; ");
 
       toast.success("Login Successful!");
 
-      if (role === "worker") {
-        router.replace("/worker");
-      } else if (role === "manager") {
-        router.replace("/manager");
-      } else {
-        router.replace("/dashboard");
-      }
-
+      router.replace(selectedOption.path);
       router.refresh();
     } catch (error: unknown) {
       console.error("Login failed:", error);
@@ -128,8 +163,7 @@ export default function Login() {
             border: "1px solid #e5e7eb",
             borderRadius: "12px",
             padding: "16px",
-            boxShadow:
-              "0 10px 15px -3px rgba(0, 0, 0, 0.1)",
+            boxShadow: "0 10px 15px -3px rgba(0, 0, 0, 0.1)",
           },
           success: {
             iconTheme: {
@@ -150,13 +184,10 @@ export default function Login() {
         <div className="absolute inset-0 bg-white/40 backdrop-blur-xl" />
       </div>
 
-      <div className="relative z-10 mx-4 w-full max-w-[450px] animate-in rounded-3xl border border-white/50 bg-white p-8 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.2)] fade-in slide-in-from-bottom-8 duration-700 backdrop-blur-xl md:p-12">
+      <div className="relative z-10 mx-4 w-full max-w-[450px] animate-in rounded-3xl border border-white/50 bg-white p-6 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.2)] fade-in slide-in-from-bottom-8 duration-700 backdrop-blur-xl md:p-8">
         <div className="mb-6 flex justify-center">
           <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#0f2c23] bg-[#f8f5f0] transition-colors hover:border-[#b89565]">
-            <TreePine
-              className="h-8 w-8 text-[#b89565]"
-              strokeWidth={1.8}
-            />
+            <TreePine className="h-8 w-8 text-[#b89565]" strokeWidth={1.8} />
           </div>
         </div>
 
@@ -166,16 +197,13 @@ export default function Login() {
           </p>
 
           <h1 className="font-serif text-3xl font-bold leading-tight text-[#0f2c23]">
-            ADMIN LOGIN
+            LOGIN PORTAL
           </h1>
 
           <div className="mx-auto mt-4 h-1 w-12 rounded-full bg-[#b89565]" />
         </div>
 
-        <form
-          onSubmit={handleLogin}
-          className="space-y-6"
-        >
+        <form onSubmit={handleLogin} className="space-y-6">
           <div className="group flex w-full items-center gap-4 border-b border-gray-200 pb-2 transition-colors focus-within:border-[#0f2c23]">
             <div className="shrink-0 text-gray-400 transition-colors group-focus-within:text-[#0f2c23]">
               <User size={22} strokeWidth={1.5} />
@@ -192,12 +220,11 @@ export default function Login() {
               <input
                 id="phone"
                 type="tel"
+                maxLength={10}
                 inputMode="numeric"
                 placeholder="Enter your phone number"
                 value={phone}
-                onChange={(event) =>
-                  setPhone(event.target.value)
-                }
+                onChange={(event) => setPhone(event.target.value)}
                 required
                 className="w-full border-none bg-transparent p-0 text-sm font-semibold text-gray-900 outline-none placeholder:text-gray-400 sm:text-base"
               />
@@ -222,9 +249,7 @@ export default function Login() {
                 type={showPassword ? "text" : "password"}
                 placeholder="••••••••"
                 value={password}
-                onChange={(event) =>
-                  setPassword(event.target.value)
-                }
+                onChange={(event) => setPassword(event.target.value)}
                 required
                 className="w-full border-none bg-transparent p-0 pr-8 text-sm font-semibold text-gray-900 outline-none placeholder:text-gray-300 sm:text-base"
               />
@@ -232,17 +257,9 @@ export default function Login() {
 
             <button
               type="button"
-              onClick={() =>
-                setShowPassword(
-                  (previous) => !previous,
-                )
-              }
+              onClick={() => setShowPassword((previous) => !previous)}
               className="absolute bottom-2 right-0 text-gray-400 transition-colors hover:text-[#0f2c23]"
-              aria-label={
-                showPassword
-                  ? "Hide password"
-                  : "Show password"
-              }
+              aria-label={showPassword ? "Hide password" : "Show password"}
             >
               {showPassword ? (
                 <EyeOff size={18} strokeWidth={1.5} />
@@ -252,33 +269,34 @@ export default function Login() {
             </button>
           </div>
 
-          <div className="flex items-center justify-between pt-2">
-            <label className="group flex cursor-pointer items-center">
-              <span className="relative mr-2 flex h-4 w-4 items-center justify-center rounded border border-gray-300 bg-white transition-colors group-hover:border-[#0f2c23]">
-                <input
-                  type="checkbox"
-                  className="absolute h-full w-full cursor-pointer appearance-none"
-                  checked={rememberMe}
-                  onChange={(event) =>
-                    setRememberMe(
-                      event.target.checked,
-                    )
-                  }
-                />
+          <div className="flex items-end justify-between gap-4 pt-2">
+            <div className="min-w-0 flex-1">
+              <label
+                htmlFor="dashboard"
+                className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-500"
+              >
+                Select Dashboard
+              </label>
 
-                {rememberMe && (
-                  <span className="pointer-events-none h-2 w-2 rounded-sm bg-[#0f2c23]" />
-                )}
-              </span>
-
-              <span className="text-sm font-medium text-gray-600 transition-colors group-hover:text-[#0f2c23]">
-                Remember me
-              </span>
-            </label>
+              <select
+                id="dashboard"
+                value={selectedDashboard}
+                onChange={(event) =>
+                  setSelectedDashboard(event.target.value as DashboardTarget)
+                }
+                className="w-full cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 outline-none transition-colors focus:border-[#0f2c23]"
+              >
+                {dashboardOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             <button
               type="button"
-              className="text-sm font-semibold text-[#b89565] transition-colors hover:text-[#0f2c23]"
+              className="shrink-0 pb-2 text-sm font-semibold text-[#b89565] transition-colors hover:text-[#0f2c23]"
             >
               Forgot Password?
             </button>
@@ -289,9 +307,7 @@ export default function Login() {
             disabled={loading}
             className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0f2c23] px-8 py-4 text-sm font-semibold text-white shadow-lg transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#1a4034] hover:shadow-xl active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {loading
-              ? "Authenticating..."
-              : "Sign In to Dashboard"}
+            {loading ? "Authenticating..." : "Sign In to Dashboard"}
           </button>
         </form>
 

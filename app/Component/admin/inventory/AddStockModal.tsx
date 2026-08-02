@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Building2,
   CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   FileText,
   IndianRupee,
   Loader2,
@@ -25,7 +28,309 @@ type SupplierOption = {
   supplierCode: string;
 };
 
-const getToday = () => new Date().toISOString().split("T")[0];
+const getToday = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+const formatDate = (value: string | null) => {
+  if (!value) return "—";
+
+  const [year, month, day] = String(value)
+    .slice(0, 10)
+    .split("-")
+    .map(Number);
+
+  if (!year || !month || !day) return "—";
+
+  return new Date(year, month - 1, day).toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+type InventoryDatePickerProps = {
+  value: string;
+  max: string;
+  onChange: (value: string) => void;
+  ariaLabel?: string;
+};
+
+const formatPickerDate = (date: string) => {
+  if (!date) return "Select date";
+
+  const [year, month, day] = date.split("-").map(Number);
+
+  if (!year || !month || !day) return "Select date";
+
+  return new Date(year, month - 1, day).toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const parseDate = (value: string) => {
+  if (!value) return null;
+
+  const [year, month, day] = value.split("-").map(Number);
+
+  if (!year || !month || !day) return null;
+
+  return new Date(year, month - 1, day);
+};
+
+const toDateValue = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+const monthLabel = (date: Date) =>
+  date.toLocaleDateString("en-GB", {
+    month: "long",
+    year: "numeric",
+  });
+
+const isSameDate = (first: Date, second: Date) =>
+  first.getFullYear() === second.getFullYear() &&
+  first.getMonth() === second.getMonth() &&
+  first.getDate() === second.getDate();
+
+function InventoryDatePicker({
+  value,
+  max,
+  onChange,
+  ariaLabel = "Select transaction date",
+}: InventoryDatePickerProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const selectedDate = parseDate(value);
+  const fallbackDate = parseDate(max) || new Date();
+
+  const [isOpen, setIsOpen] = useState(false);
+  const [viewDate, setViewDate] = useState(
+    selectedDate
+      ? new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1)
+      : new Date(fallbackDate.getFullYear(), fallbackDate.getMonth(), 1),
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!selectedDate) return;
+
+    setViewDate(
+      new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1),
+    );
+  }, [value]);
+
+  const calendarDays = useMemo(() => {
+    const firstDayOfMonth = new Date(
+      viewDate.getFullYear(),
+      viewDate.getMonth(),
+      1,
+    );
+
+    const gridStart = new Date(firstDayOfMonth);
+    const mondayBasedOffset = (firstDayOfMonth.getDay() + 6) % 7;
+
+    gridStart.setDate(gridStart.getDate() - mondayBasedOffset);
+
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(gridStart);
+      date.setDate(gridStart.getDate() + index);
+      return date;
+    });
+  }, [viewDate]);
+
+  const maxDate = parseDate(max);
+
+  const isDisabled = (date: Date) => {
+    if (!maxDate) return false;
+
+    const normalized = new Date(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+    );
+
+    return normalized > maxDate;
+  };
+
+  const changeMonth = (offset: number) => {
+    setViewDate(
+      (previous) =>
+        new Date(
+          previous.getFullYear(),
+          previous.getMonth() + offset,
+          1,
+        ),
+    );
+  };
+
+  return (
+    <div ref={containerRef} className="relative min-w-0 z-30">
+      <button
+        type="button"
+        onClick={() => setIsOpen((previous) => !previous)}
+        className={`flex w-full min-w-0 items-center gap-3 rounded-xl border bg-white px-4 py-3 text-left text-sm transition-colors ${
+          isOpen
+            ? "border-[#b89565] ring-2 ring-[#b89565]/15"
+            : "border-gray-200 hover:border-[#b89565]"
+        }`}
+        aria-expanded={isOpen}
+        aria-label={ariaLabel}
+      >
+        <CalendarDays
+          size={17}
+          className="shrink-0 text-[#b89565]"
+        />
+
+        <span className="min-w-0 flex-1 truncate font-medium text-gray-700">
+          {formatPickerDate(value)}
+        </span>
+
+        <ChevronDown
+          size={15}
+          className={`shrink-0 text-gray-400 transition-transform ${
+            isOpen ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {isOpen && (
+        <div className="absolute left-0 top-full z-[120] mt-2 w-[290px] max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-100 bg-white p-4 shadow-2xl">
+          <div className="mb-4 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => changeMonth(-1)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-[#0F2C23]"
+              aria-label="Previous month"
+            >
+              <ChevronLeft size={16} />
+            </button>
+
+            <p className="text-sm font-bold text-[#0F2C23]">
+              {monthLabel(viewDate)}
+            </p>
+
+            <button
+              type="button"
+              onClick={() => changeMonth(1)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-[#0F2C23]"
+              aria-label="Next month"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+
+          <div className="mb-2 grid grid-cols-7 text-center">
+            {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((day) => (
+              <span
+                key={day}
+                className="py-1 text-[10px] font-bold uppercase text-gray-400"
+              >
+                {day}
+              </span>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-1">
+            {calendarDays.map((date) => {
+              const dateValue = toDateValue(date);
+              const selected = selectedDate
+                ? isSameDate(date, selectedDate)
+                : false;
+              const outsideMonth = date.getMonth() !== viewDate.getMonth();
+              const disabled = isDisabled(date);
+
+              return (
+                <button
+                  key={dateValue}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => {
+                    onChange(dateValue);
+                    setIsOpen(false);
+                  }}
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold transition-colors ${
+                    selected
+                      ? "bg-[#0F2C23] text-white shadow-sm"
+                      : outsideMonth
+                        ? "text-gray-300 hover:bg-gray-50"
+                        : "text-gray-700 hover:bg-[#f8f3eb] hover:text-[#0F2C23]"
+                  } disabled:cursor-not-allowed disabled:text-gray-200 disabled:hover:bg-transparent`}
+                >
+                  {date.getDate()}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 flex items-center justify-end border-t border-gray-100 pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                const nextValue = max || toDateValue(new Date());
+
+                if (!isDisabled(parseDate(nextValue) || new Date())) {
+                  onChange(nextValue);
+                }
+
+                setIsOpen(false);
+              }}
+              className="text-xs font-bold text-[#0F2C23] transition-colors hover:text-[#b89565]"
+            >
+              Today
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const INVENTORY_CATEGORIES = [
+  "Housekeeping & Cleaning",
+  "Guest Amenities",
+  "Linen & Laundry",
+  "Kitchen & Service Supplies",
+  "Machines & Appliances",
+  "Maintenance & General Supplies",
+  "Others",
+] as const;
+
+const INVENTORY_UNITS = [
+  "kg",
+  "gram",
+  "ltr",
+  "pack",
+  "piece",
+  "box",
+] as const;
 
 const initialFormData = {
   itemName: "",
@@ -53,6 +358,7 @@ export default function AddStockModal({
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingSuppliers, setIsLoadingSuppliers] = useState(false);
   const [suppliers, setSuppliers] = useState<SupplierOption[]>([]);
+  const [supplierSearch, setSupplierSearch] = useState("");
   const [formData, setFormData] = useState(initialFormData);
 
   const quantity = Number(formData.quantity || 0);
@@ -102,6 +408,7 @@ export default function AddStockModal({
   useEffect(() => {
     if (!isOpen) {
       setFormData(initialFormData);
+      setSupplierSearch("");
     }
   }, [isOpen]);
 
@@ -118,9 +425,28 @@ export default function AddStockModal({
     }));
   };
 
+  const handleSupplierInputChange = (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const value = event.target.value;
+    setSupplierSearch(value);
+
+    const selectedSupplier = suppliers.find(
+      (supplier) =>
+        value === supplier.name ||
+        value === `${supplier.name} (${supplier.supplierCode})`,
+    );
+
+    setFormData((previous) => ({
+      ...previous,
+      supplierId: selectedSupplier ? String(selectedSupplier.id) : "",
+    }));
+  };
+
   const handleClose = () => {
     if (isLoading) return;
     setFormData(initialFormData);
+    setSupplierSearch("");
     onClose();
   };
 
@@ -155,6 +481,7 @@ export default function AddStockModal({
 
       showToast("Stock added successfully.", "success");
       setFormData(initialFormData);
+      setSupplierSearch("");
       onSaved();
     } catch (error) {
       console.error("Add stock error:", error);
@@ -170,8 +497,7 @@ export default function AddStockModal({
 
   if (!isOpen) return null;
 
-  const inputClass =
-    "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/15";
+  const inputClass = "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/15";
 
   return (
     <div
@@ -257,28 +583,40 @@ export default function AddStockModal({
                   <label className="text-sm font-semibold text-gray-700 mb-2 block">
                     Category <span className="text-red-500">*</span>
                   </label>
-                  <input
+                  <select
                     required
                     name="category"
                     value={formData.category}
                     onChange={handleChange}
-                    placeholder="e.g. Groceries"
                     className={inputClass}
-                  />
+                  >
+                    <option value="">Select category</option>
+                    {INVENTORY_CATEGORIES.map((category) => (
+                      <option key={category} value={category}>
+                        {category}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
                   <label className="text-sm font-semibold text-gray-700 mb-2 block">
                     Unit <span className="text-red-500">*</span>
                   </label>
-                  <input
+                  <select
                     required
                     name="unit"
                     value={formData.unit}
                     onChange={handleChange}
-                    placeholder="e.g. KG, Ltr, Pkt"
                     className={inputClass}
-                  />
+                  >
+                    <option value="">Select unit</option>
+                    {INVENTORY_UNITS.map((unit) => (
+                      <option key={unit} value={unit}>
+                        {unit}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
@@ -345,25 +683,28 @@ export default function AddStockModal({
                   <label className="text-sm font-semibold text-gray-700 mb-2 block">
                     Supplier
                   </label>
-                  <select
-                    name="supplierId"
-                    value={formData.supplierId}
-                    onChange={handleChange}
+                  <input
+                    type="text"
+                    list="inventory-supplier-options"
+                    value={supplierSearch}
+                    onChange={handleSupplierInputChange}
                     disabled={isLoadingSuppliers}
-                    className={inputClass}
-                  >
-                    <option value="">
-                      {isLoadingSuppliers
+                    placeholder={
+                      isLoadingSuppliers
                         ? "Loading suppliers..."
-                        : "No supplier"}
-                    </option>
+                        : "Enter supplier name"
+                    }
+                    className={inputClass}
+                  />
 
+                  <datalist id="inventory-supplier-options">
                     {suppliers.map((supplier) => (
-                      <option key={supplier.id} value={supplier.id}>
-                        {supplier.name} ({supplier.supplierCode})
-                      </option>
+                      <option
+                        key={supplier.id}
+                        value={`${supplier.name} (${supplier.supplierCode})`}
+                      />
                     ))}
-                  </select>
+                  </datalist>
                 </div>
 
                 <div>
@@ -383,21 +724,17 @@ export default function AddStockModal({
                   <label className="text-sm font-semibold text-gray-700 mb-2 block">
                     Transaction Date <span className="text-red-500">*</span>
                   </label>
-                  <div className="relative">
-                    <CalendarDays
-                      size={16}
-                      className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
-                    />
-                    <input
-                      required
-                      type="date"
-                      max={getToday()}
-                      name="transactionDate"
-                      value={formData.transactionDate}
-                      onChange={handleChange}
-                      className={`${inputClass} pl-11`}
-                    />
-                  </div>
+                  <InventoryDatePicker
+                    value={formData.transactionDate}
+                    max={getToday()}
+                    onChange={(value: any) =>
+                      setFormData((previous) => ({
+                        ...previous,
+                        transactionDate: value,
+                      }))
+                    }
+                    ariaLabel="Select stock transaction date"
+                  />
                 </div>
 
                 <div>

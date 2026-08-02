@@ -46,7 +46,7 @@ type AvailabilityResponse = {
 
 type IdentityUploadResponse = {
   success: boolean;
-  filePath?: string;
+  url?: string;
   error?: string;
 };
 
@@ -217,7 +217,7 @@ export default function NewBookingPage() {
             return room && !room.isBooked && room.isOperational !== false;
           }),
         );
-      } catch (error: unknown) {
+      } catch (error: any) {
         const isAbortError =
           error instanceof DOMException &&
           error.name === "AbortError";
@@ -286,6 +286,7 @@ export default function NewBookingPage() {
     const totalTax = (taxableAmount * percent) / 100;
 
     return {
+      baseAmount,
       taxableAmount,
       taxDetails: {
         percent,
@@ -298,6 +299,7 @@ export default function NewBookingPage() {
   };
 
   const {
+    baseAmount,
     taxableAmount,
     taxDetails,
     grandTotal: grandTotalAmount,
@@ -436,7 +438,7 @@ export default function NewBookingPage() {
       );
     }
 
-    return String(result.filePath || "");
+    return String(result.url || "");
   };
 
   const handleCreateBooking = async () => {
@@ -450,7 +452,7 @@ export default function NewBookingPage() {
     setIsSubmitting(true);
 
     try {
-      const uploadedFilePath = await uploadIdentityDocument();
+      const uploadedIdentifyUrl = await uploadIdentityDocument();
 
       const payload = {
         guestName: guestName.trim(),
@@ -460,7 +462,7 @@ export default function NewBookingPage() {
         address: address.trim(),
         idProofType,
         idProofNumber: idProofNumber.trim(),
-        idFileName: uploadedFilePath || idFileName || null,
+        idProofFile: uploadedIdentifyUrl || null,
 
         bookingType,
         checkInDate,
@@ -503,7 +505,8 @@ export default function NewBookingPage() {
         cgstAmount: taxDetails.cgst,
         sgstAmount: taxDetails.sgst,
         totalTaxAmount: taxDetails.totalTax,
-        totalAmount: grandTotalAmount,
+        totalAmount: baseAmount,
+        grandTotal: grandTotalAmount,
       };
 
       const response = await fetch("/api/bookings", {
@@ -535,7 +538,7 @@ export default function NewBookingPage() {
 
       router.push("/dashboard/bookings");
       router.refresh();
-    } catch (error: unknown) {
+    } catch (error: any) {
       console.error(error);
       toast.error(
         error instanceof Error
@@ -580,7 +583,7 @@ export default function NewBookingPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_390px]">
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0">
           <GuestInformation
             guestName={guestName}
             setGuestName={setGuestName}

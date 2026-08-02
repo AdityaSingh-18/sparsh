@@ -5,8 +5,10 @@ import {
 
 type UserRole =
   | "superadmin"
+  | "admin"
   | "manager"
-  | "worker";
+  | "housekeeper"
+  | "chef";
 
 const normalizeRole = (
   value: string | undefined,
@@ -15,53 +17,73 @@ const normalizeRole = (
     .trim()
     .toLowerCase();
 
-  if (
-    role === "superadmin" ||
-    role === "manager" ||
-    role === "worker"
-  ) {
-    return role;
-  }
+  const validRoles: UserRole[] = [
+    "superadmin",
+    "admin",
+    "manager",
+    "housekeeper",
+    "chef",
+  ];
 
-  return null;
+  return validRoles.includes(
+    role as UserRole,
+  )
+    ? (role as UserRole)
+    : null;
 };
 
 const getRoleHome = (
   role: UserRole,
-) => {
-  if (role === "worker") {
-    return "/worker";
-  }
+): string => {
+  switch (role) {
+    case "chef":
+      return "/kitchen";
 
-  if (role === "manager") {
-    return "/manager";
-  }
+    case "housekeeper":
+      return "/housekeeping";
 
-  return "/dashboard";
+    case "superadmin":
+    case "admin":
+    case "manager":
+    default:
+      return "/dashboard";
+  }
 };
 
-const getRequiredRole = (
+const getAllowedRoles = (
   pathname: string,
-): UserRole | null => {
-  if (
-    pathname === "/worker" ||
-    pathname.startsWith("/worker/")
-  ) {
-    return "worker";
-  }
-
-  if (
-    pathname === "/manager" ||
-    pathname.startsWith("/manager/")
-  ) {
-    return "manager";
-  }
-
+): UserRole[] | null => {
   if (
     pathname === "/dashboard" ||
     pathname.startsWith("/dashboard/")
   ) {
-    return "superadmin";
+    return [
+      "superadmin",
+      "admin",
+      "manager",
+    ];
+  }
+
+  if (
+    pathname === "/kitchen" ||
+    pathname.startsWith("/kitchen/")
+  ) {
+    return [
+      "superadmin",
+      "chef",
+    ];
+  }
+
+  if (
+    pathname === "/housekeeping" ||
+    pathname.startsWith(
+      "/housekeeping/",
+    )
+  ) {
+    return [
+      "superadmin",
+      "housekeeper",
+    ];
   }
 
   return null;
@@ -77,22 +99,18 @@ export function proxy(
     request.cookies.get("role")?.value,
   );
 
-  const requiredRole =
-    getRequiredRole(pathname);
+  const allowedRoles =
+    getAllowedRoles(pathname);
 
-  /*
-   * No valid role cookie:
-   * redirect protected routes to login.
-   */
   if (!role) {
-    if (requiredRole) {
+    if (allowedRoles) {
+      const loginUrl = new URL(
+        "/login",
+        request.url,
+      );
+
       const response =
-        NextResponse.redirect(
-          new URL(
-            "/login",
-            request.url,
-          ),
-        );
+        NextResponse.redirect(loginUrl);
 
       response.cookies.delete("role");
 
@@ -102,10 +120,6 @@ export function proxy(
     return NextResponse.next();
   }
 
-  /*
-   * Logged-in users should not
-   * open the login page again.
-   */
   if (pathname === "/login") {
     return NextResponse.redirect(
       new URL(
@@ -115,13 +129,9 @@ export function proxy(
     );
   }
 
-  /*
-   * Redirect users trying to open
-   * another role's dashboard.
-   */
   if (
-    requiredRole &&
-    requiredRole !== role
+    allowedRoles &&
+    !allowedRoles.includes(role)
   ) {
     return NextResponse.redirect(
       new URL(
@@ -138,7 +148,7 @@ export const config = {
   matcher: [
     "/login",
     "/dashboard/:path*",
-    "/worker/:path*",
-    "/manager/:path*",
+    "/kitchen/:path*",
+    "/housekeeping/:path*",
   ],
 };

@@ -5,6 +5,13 @@ import { pool } from "@/lib/db";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+const GALLERY_CATEGORIES = [
+  "pool",
+  "rooms",
+  "events",
+  "gaming",
+] as const;
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -29,21 +36,27 @@ export async function GET(request: NextRequest) {
         image_url,
         created_at
       FROM gallery_images
+      WHERE category IN (?, ?, ?, ?)
       ORDER BY created_at DESC, id DESC
     `;
 
-    const queryValues: number[] = [];
+    const queryValues: Array<string | number> = [
+      ...GALLERY_CATEGORIES,
+    ];
 
     if (limit !== null) {
       query += " LIMIT ?";
       queryValues.push(limit);
     }
 
-    const [rows]: any = await pool.execute(query, queryValues);
+    const [rows]: any = await pool.execute(
+      query,
+      queryValues,
+    );
 
     const formattedData = rows.map((row: any) => ({
       id: Number(row.id),
-      category: row.category || "uncategorized",
+      category: String(row.category),
       title: row.title || "Untitled image",
       subtitle: row.subtitle || "",
       src: row.image_url,
@@ -53,7 +66,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(formattedData, {
       status: 200,
       headers: {
-        "Cache-Control": "no-store, no-cache, must-revalidate",
+        "Cache-Control":
+          "no-store, no-cache, must-revalidate",
       },
     });
   } catch (error: unknown) {

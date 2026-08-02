@@ -1,123 +1,452 @@
-import { NextRequest, NextResponse } from "next/server";
-import mysql from "mysql2/promise";
-import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import type {
+  ResultSetHeader,
+  RowDataPacket,
+} from "mysql2";
+import {
+  NextRequest,
+  NextResponse,
+} from "next/server";
 
-// 1. AWS S3 Client Setup
-const s3Client = new S3Client({
-  region: process.env.AWS_REGION!,
-  credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-  },
-});
+import { pool } from "@/lib/db";
 
-// 2. MySQL Connection Setup
-const pool = mysql.createPool({
-  host: process.env.DB_HOST,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
-  waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0,
-});
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+type EmployeeCodeRow = RowDataPacket & {
+  employee_code: string | null;
+};
+
+type DuplicateEmployeeRow =
+  RowDataPacket & {
+    id: number;
+  };
+
+type CreateEmployeeBody = {
+  fullName?: unknown;
+  email?: unknown;
+  dob?: unknown;
+  phoneNumber?: unknown;
+  gender?: unknown;
+  emergencyContact?: unknown;
+  maritalStatus?: unknown;
+  address?: unknown;
+  permanentAddress?: unknown;
+  department?: unknown;
+  designation?: unknown;
+  employmentType?: unknown;
+  shift?: unknown;
+  reportingTo?: unknown;
+  joiningDate?: unknown;
+  notes?: unknown;
+  monthlySalary?: unknown;
+  profilePhoto?: unknown;
+};
+
+const cleanText = (value: unknown) =>
+  String(value ?? "").trim();
+
+const cleanOptionalText = (
+  value: unknown,
+) => {
+  const text = cleanText(value);
+  return text || null;
+};
+
+const getToday = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+const getCurrentYear = () =>
+  new Intl.DateTimeFormat("en", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+  }).format(new Date());
+
+const isValidProfilePhotoUrl = (
+  value: string | null,
+) => {
+  if (!value) return true;
+
+  try {
+    const url = new URL(value);
+
+    return (
+      url.protocol === "https:" ||
+      url.protocol === "http:"
+    );
+  } catch {
+    return false;
+  }
+};
 
 export async function GET() {
   try {
-    const [rows] = await pool.query("SELECT id, employee_code, full_name, designation FROM employees");
+    /*
+     * Attendance uses this endpoint and expects
+     * a plain employee array rather than the
+     * paginated staff-management response.
+     */
+    const [rows] = await pool.query(`
+      SELECT
+        id,
+        employee_code,
+        full_name,
+        designation
+      FROM employees
+      ORDER BY full_name ASC
+    `);
+
     return NextResponse.json(rows);
-  } catch (error) {
-    return NextResponse.json({ message: "Error fetching employees" }, { status: 500 });
+  } catch (error: unknown) {
+    console.error(
+      "GET Employees Error:",
+      error,
+    );
+
+    return NextResponse.json(
+      {
+        success: false,
+        message:
+          "Error fetching employees.",
+      },
+      { status: 500 },
+    );
   }
 }
 
-export async function POST(req: NextRequest) {
+export async function POST(
+  request: NextRequest,
+) {
+  let connection;
+
   try {
-    const formData = await req.formData();
-    
-    // Form se saara data nikalna
-    const fullName = formData.get("full_name") as string;
-    const email = formData.get("email") as string;
-    const dob = formData.get("dob") as string;
-    const phone = formData.get("phone_number") as string;
-    const gender = formData.get("gender") as string;
-    const emergencyContact = formData.get("emergency_contact") as string;
-    const maritalStatus = formData.get("marital_status") as string;
-    const address = formData.get("address") as string;
-    const permanentAddress = formData.get("permanent_address") as string;
-    
-    const department = formData.get("department") as string;
-    const designation = formData.get("designation") as string;
-    const employmentType = formData.get("employment_type") as string;
-    const shift = formData.get("shift") as string;
-    const reportingTo = formData.get("reporting_to") as string;
-    const joiningDate = formData.get("joining_date") as string;
-    const notes = formData.get("notes") as string;
-    const monthlySalary = formData.get("monthly_salary") as string;
-    
-    const photoFile = formData.get("profile_photo") as File | null;
+    const body =
+      (await request.json()) as
+        CreateEmployeeBody;
 
-    let profilePhotoUrl = null;
-
-    // 3. AWS S3 Image Upload Logic
-    if (photoFile && photoFile.size > 0) {
-      const buffer = Buffer.from(await photoFile.arrayBuffer());
-      const fileName = `employees/${Date.now()}-${photoFile.name.replace(/\s+/g, '-')}`;
-
-      const uploadParams = {
-        Bucket: process.env.AWS_BUCKET_NAME!,
-        Key: fileName,
-        Body: buffer,
-        ContentType: photoFile.type,
-      };
-
-      await s3Client.send(new PutObjectCommand(uploadParams));
-      profilePhotoUrl = `https://${process.env.AWS_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/${fileName}`;
-    }
-
-    // 4. Auto-Generate Employee Code (e.g. EMP-2026-001)
-    const currentYear = new Date().getFullYear();
-    const prefix = `EMP-${currentYear}-`;
-
-    const [rows]: any = await pool.query(
-      `SELECT employee_code FROM employees WHERE employee_code LIKE ? ORDER BY id DESC LIMIT 1`, 
-      [`${prefix}%`]
+    const fullName = cleanText(
+      body.fullName,
+    );
+    const email = cleanText(
+      body.email,
+    );
+    const dob = cleanOptionalText(
+      body.dob,
+    );
+    const phoneNumber = cleanText(
+      body.phoneNumber,
+    );
+    const gender = cleanOptionalText(
+      body.gender,
+    );
+    const emergencyContact =
+      cleanOptionalText(
+        body.emergencyContact,
+      );
+    const maritalStatus =
+      cleanOptionalText(
+        body.maritalStatus,
+      );
+    const address = cleanOptionalText(
+      body.address,
+    );
+    const permanentAddress =
+      cleanOptionalText(
+        body.permanentAddress,
+      );
+    const department = cleanText(
+      body.department,
+    );
+    const designation = cleanText(
+      body.designation,
+    );
+    const employmentType = cleanText(
+      body.employmentType,
+    );
+    const shift = cleanText(
+      body.shift,
+    );
+    const reportingTo =
+      cleanOptionalText(
+        body.reportingTo,
+      );
+    const joiningDate = cleanText(
+      body.joiningDate,
+    );
+    const notes = cleanOptionalText(
+      body.notes,
+    );
+    const profilePhoto =
+      cleanOptionalText(
+        body.profilePhoto,
+      );
+    const monthlySalary = Number(
+      body.monthlySalary || 0,
     );
 
-    let newEmployeeCode = `${prefix}001`; // Default agar pehla employee hai
-    
-    if (rows.length > 0) {
-      const lastCode = rows[0].employee_code; // ex: EMP-2026-005
-      const lastNumber = parseInt(lastCode.split('-')[2]); // 005 -> 5
-      const nextNumber = (lastNumber + 1).toString().padStart(3, '0'); // 6 -> 006
-      newEmployeeCode = `${prefix}${nextNumber}`;
+    if (
+      !fullName ||
+      !email ||
+      !phoneNumber ||
+      !department ||
+      !designation ||
+      !employmentType ||
+      !shift ||
+      !joiningDate
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "Name, email, phone, department, designation, employment type, shift and joining date are required.",
+        },
+        { status: 400 },
+      );
     }
 
-    // 5. Insert into Database
-    const insertQuery = `
-      INSERT INTO employees (
-        employee_code, full_name, email, dob, phone_number, profile_photo, 
-        gender, emergency_contact, marital_status, address, permanent_address, 
-        department, designation, employment_type, shift, reporting_to, joining_date, notes, monthly_salary
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `;
+    if (
+      !Number.isFinite(monthlySalary) ||
+      monthlySalary < 0
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "Monthly salary cannot be negative.",
+        },
+        { status: 400 },
+      );
+    }
 
-    const values = [
-      newEmployeeCode, fullName, email, dob, phone, profilePhotoUrl,
-      gender, emergencyContact, maritalStatus, address, permanentAddress,
-      department, designation, employmentType, shift, reportingTo, joiningDate, notes, monthlySalary // YE NAYA ADD KIYA
-    ];
+    const today = getToday();
 
-    const [result] = await pool.query(insertQuery, values);
+    if (dob && dob > today) {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "Date of birth cannot be in the future.",
+        },
+        { status: 400 },
+      );
+    }
 
-    return NextResponse.json({ 
-      success: true, 
-      message: "Employee added successfully", 
-      employeeCode: newEmployeeCode 
-    }, { status: 201 });
+    if (joiningDate > today) {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "Joining date cannot be in the future.",
+        },
+        { status: 400 },
+      );
+    }
 
-  } catch (error) {
-    console.error("Error adding employee:", error);
-    return NextResponse.json({ success: false, message: "Server Error" }, { status: 500 });
+    if (
+      !isValidProfilePhotoUrl(
+        profilePhoto,
+      )
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "Profile photo URL is invalid.",
+        },
+        { status: 400 },
+      );
+    }
+
+    connection =
+      await pool.getConnection();
+
+    await connection.beginTransaction();
+
+    const [duplicateRows] =
+      await connection.execute<
+        DuplicateEmployeeRow[]
+      >(
+        `
+          SELECT id
+          FROM employees
+          WHERE
+            LOWER(email) = LOWER(?)
+            OR phone_number = ?
+          LIMIT 1
+        `,
+        [email, phoneNumber],
+      );
+
+    if (duplicateRows.length > 0) {
+      await connection.rollback();
+
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "An employee already uses this email or phone number.",
+        },
+        { status: 409 },
+      );
+    }
+
+    const currentYear =
+      getCurrentYear();
+    const codePrefix =
+      `EMP-${currentYear}-`;
+
+    const [codeRows] =
+      await connection.execute<
+        EmployeeCodeRow[]
+      >(
+        `
+          SELECT employee_code
+          FROM employees
+          WHERE employee_code LIKE ?
+          ORDER BY id DESC
+          LIMIT 1
+          FOR UPDATE
+        `,
+        [`${codePrefix}%`],
+      );
+
+    let nextSequence = 1;
+
+    if (codeRows.length > 0) {
+      const lastCode = String(
+        codeRows[0].employee_code || "",
+      );
+
+      const lastSequence =
+        Number.parseInt(
+          lastCode
+            .split("-")
+            .at(-1) || "0",
+          10,
+        ) || 0;
+
+      nextSequence =
+        lastSequence + 1;
+    }
+
+    const employeeCode =
+      `${codePrefix}` +
+      String(nextSequence).padStart(
+        3,
+        "0",
+      );
+
+    const [insertResult] =
+      await connection.execute<
+        ResultSetHeader
+      >(
+        `
+          INSERT INTO employees
+          (
+            employee_code,
+            full_name,
+            email,
+            dob,
+            phone_number,
+            profile_photo,
+            gender,
+            emergency_contact,
+            marital_status,
+            address,
+            permanent_address,
+            department,
+            designation,
+            employment_type,
+            shift,
+            reporting_to,
+            joining_date,
+            notes,
+            monthly_salary
+          )
+          VALUES (
+            ?, ?, ?, ?, ?, ?, ?, ?, ?,
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          )
+        `,
+        [
+          employeeCode,
+          fullName,
+          email,
+          dob,
+          phoneNumber,
+          profilePhoto,
+          gender,
+          emergencyContact,
+          maritalStatus,
+          address,
+          permanentAddress,
+          department,
+          designation,
+          employmentType,
+          shift,
+          reportingTo,
+          joiningDate,
+          notes,
+          monthlySalary,
+        ],
+      );
+
+    await connection.commit();
+
+    return NextResponse.json(
+      {
+        success: true,
+        message:
+          "Employee added successfully.",
+        employeeId: Number(
+          insertResult.insertId,
+        ),
+        employeeCode,
+        profilePhoto:
+          profilePhoto || "",
+      },
+      { status: 201 },
+    );
+  } catch (error: any) {
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch(err: any) {
+        console.log(err);
+      }
+    }
+
+    console.error(
+      "POST Employee Error:",
+      error,
+    );
+
+    const duplicateEntry =
+      error?.code === "ER_DUP_ENTRY";
+
+    return NextResponse.json(
+      {
+        success: false,
+        message: duplicateEntry
+          ? "Employee code, email or phone number already exists."
+          : error instanceof Error
+            ? error.message
+            : "Failed to add employee.",
+      },
+      {
+        status: duplicateEntry
+          ? 409
+          : 500,
+      },
+    );
+  } finally {
+    if (connection) {
+      connection.release();
+    }
   }
 }

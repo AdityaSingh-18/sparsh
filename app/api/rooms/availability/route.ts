@@ -208,7 +208,7 @@ export async function GET(request: Request) {
         },
       },
     );
-  } catch (error: unknown) {
+  } catch (error: any) {
     console.error(
       "GET Room Availability Error:",
       error,

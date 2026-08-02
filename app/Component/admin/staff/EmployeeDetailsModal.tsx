@@ -22,7 +22,7 @@ type EmployeeDetailsModalProps = {
   onEdit: (employeeId: number) => void;
 };
 
-const formatDate = (value: string | null | undefined) => {
+const formatDate = (value: string | null) => {
   if (!value) return "—";
 
   const date = new Date(`${value}T00:00:00`);

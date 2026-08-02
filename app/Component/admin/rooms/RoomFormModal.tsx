@@ -249,7 +249,8 @@ export default function RoomFormModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-gray-600 mb-1.5">
-                    *Room Name
+                    Room Name{" "}
+                    <span className="text-red-500">*</span> 
                   </label>
                   <input
                     type="text"
@@ -265,7 +266,8 @@ export default function RoomFormModal({
 
                 <div>
                   <label className="block text-xs font-bold text-gray-600 mb-1.5">
-                    Room Number
+                    Room Number{" "}
+                    <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -281,7 +283,8 @@ export default function RoomFormModal({
 
                 <div>
                   <label className="block text-xs font-bold text-gray-600 mb-1.5">
-                    Room Type
+                    Room Type{" "}
+                    <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={formData.room_type}
@@ -315,24 +318,38 @@ export default function RoomFormModal({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-gray-600 mb-1.5">
+                  <label className="mb-1.5 block text-xs font-bold text-gray-600">
                     Floor
                   </label>
+
                   <select
-                    value={formData.floor}
-                    onChange={(event) =>
-                      setFormData({ ...formData, floor: event.target.value })
+                    value={
+                      formData.floor === null ||
+                      formData.floor === undefined || 
+                      formData.floor === ""
+                        ? ""
+                        : String(formData.floor)
                     }
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#b89565] focus:bg-white transition-colors"
+                    onChange={(event) =>
+                      setFormData({
+                        ...formData,
+                        floor:
+                          event.target.value === ""
+                            ? null
+                            : Number(event.target.value),
+                      })
+                    }
+                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-[#b89565] focus:bg-white"
                   >
                     <option value="">Select Floor</option>
-                    <option value="Ground Floor">Ground Floor</option>
-                    <option value="1st Floor">1st Floor</option>
-                    <option value="2nd Floor">2nd Floor</option>
-                    <option value="3rd Floor">3rd Floor</option>
+                    <option value="0">Ground Floor</option>
+                    <option value="1">1st Floor</option>
+                    <option value="2">2nd Floor</option>
+                    <option value="3">3rd Floor</option>
                   </select>
                 </div>
-                {formData.name ? <div>
+
+                {modalMode === "add" ? "" : <div>
                   <label className="block text-xs font-bold text-gray-600 mb-1.5">
                     Room Status
                   </label>
@@ -366,11 +383,12 @@ export default function RoomFormModal({
                     Only Active rooms are available for
                     booking.
                   </p>
-                </div> : ""}
+                </div>}
 
                 <div>
                   <label className="block text-xs font-bold text-gray-600 mb-1.5">
-                    Price / Night (₹)
+                    Price / Night (₹){" "}
+                    <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="number"

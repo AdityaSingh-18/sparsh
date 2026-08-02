@@ -131,7 +131,7 @@ export default function GallerySection() {
                 className="group flex flex-col space-y-4 cursor-pointer animate-in fade-in zoom-in-95 duration-500"
               >
                 {/* Image Container with simple, modern aspect ratio */}
-                <div className="relative w-full aspect-[4/5] overflow-hidden rounded-[1.5rem] bg-[#f3efe6]">
+                <div className="relative w-full aspect-square overflow-hidden rounded-[1.5rem] bg-[#f3efe6]">
                   <Image
                     src={item.src}
                     alt={item.title}

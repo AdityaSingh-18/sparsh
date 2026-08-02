@@ -28,7 +28,7 @@ export default function RoomsPage() {
     "Room Service"
   ];
 
-useEffect(() => {
+  useEffect(() => {
     const fetchRooms = async () => {
       setIsLoading(true);
       try {
@@ -76,17 +76,24 @@ useEffect(() => {
     }
   };
 
-const filteredRooms = rooms.filter((room) => {
-  // Comma hata kar number mein convert karega
-  const safePrice = Number(String(room.price).replace(/,/g, ''));
-  const matchesPrice = safePrice <= priceRange;
-  
-  const matchesType = selectedTypes.includes("All") || selectedTypes.includes(room.room_type);
-  const roomAmenities = room.amenities || []; 
-  const matchesAmenities = selectedAmenities.length === 0 || selectedAmenities.every((a) => roomAmenities.includes(a));
-  
-  return matchesPrice && matchesType && matchesAmenities;
-});
+  const filteredRooms = rooms.filter((room) => {
+    // Comma hata kar number mein convert karega
+    const safePrice = Number(String(room.price).replace(/,/g, ''));
+    const matchesPrice = safePrice <= priceRange;
+    
+    const matchesType = selectedTypes.includes("All") || selectedTypes.includes(room.room_type);
+    const roomAmenities = room.amenities || []; 
+    const matchesAmenities = selectedAmenities.length === 0 || selectedAmenities.every((a) => roomAmenities.includes(a));
+    
+    return matchesPrice && matchesType && matchesAmenities;
+  });
+
+  const getPlainText = (html?: string) =>
+    String(html || "")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&nbsp;/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
 
   // --- REUSABLE FILTER PANEL ---
   const FilterContent = () => (
@@ -156,7 +163,6 @@ const filteredRooms = rooms.filter((room) => {
 
   return (
     <div className="min-h-screen bg-[#FCFAF5] pb-20">
-      
       {/* ================= HERO BANNER SECTION ================= */}
       <div className="relative h-[55vh] md:h-[65vh] w-full flex items-center justify-center bg-black">
         <Image
@@ -186,7 +192,6 @@ const filteredRooms = rooms.filter((room) => {
 
       {/* ================= MAIN CONTENT SECTION ================= */}
       <div className="max-w-7xl mx-auto px-4 md:px-8 pt-12">
-        
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-12 border-b border-[#E8E2D2] pb-6 gap-4">
           <div>
             <h2 className="text-2xl md:text-3xl font-serif text-[#0f2c23]">Explore Our Spaces</h2>
@@ -205,7 +210,6 @@ const filteredRooms = rooms.filter((room) => {
         </div>
 
         <div className="flex flex-col lg:flex-row gap-8 lg:gap-12">
-          
           {/* --- DESKTOP SIDEBAR --- */}
           <aside className="hidden lg:block w-64 shrink-0 sticky top-28 h-fit bg-white p-6 rounded-xl border border-[#E8E2D2]/60 shadow-sm">
             <h2 className="text-xl font-serif text-[#0f2c23] mb-6 border-b border-[#E8E2D2] pb-4 font-bold">
@@ -286,7 +290,7 @@ const filteredRooms = rooms.filter((room) => {
                   </div>
 
                   {/* Content Container */}
-                  <div className="flex-1 p-6 md:p-8 flex flex-col justify-between">
+                  <div className="flex-1 min-w-0 p-6 md:p-8 flex flex-col justify-between">
                     <div>
                       <div className="flex justify-between items-start mb-2">
                         <h2 className="text-2xl font-serif text-[#0f2c23] group-hover:text-[#BE9447] transition-colors">
@@ -310,8 +314,8 @@ const filteredRooms = rooms.filter((room) => {
                       </div>
 
                       {/* Clean Text Preview (Strips HTML tags from Quill Editor output) */}
-                      <p className="text-gray-600 text-sm mb-6 leading-relaxed line-clamp-3">
-                        {room.description ? room.description.replace(/<[^>]+>/g, '') : "No description available."}
+                      <p className="mb-6 w-full text-sm leading-relaxed text-gray-600 line-clamp-3">
+                        {getPlainText(room.description) || "No description available."}
                       </p>
                     </div>
 
@@ -350,7 +354,6 @@ const filteredRooms = rooms.filter((room) => {
                 Request Group Quote
               </Link>
             </div>
-
           </main>
         </div>
       </div>

@@ -28,7 +28,7 @@ type RoomRow = RowDataPacket & {
   room_no: string | number | null;
   room_name: string | null;
   room_type: string | null;
-  floor: string | null;
+  floor: number | string | null;
   price: number | string | null;
   status: string | null;
   cleaning_status: string | null;
@@ -58,6 +58,26 @@ const normalizeRoomStatus = (
   }
 
   return "Active";
+};
+
+const normalizeStoredFloor = (
+  value: unknown,
+): number | null => {
+  if (
+    value === null ||
+    value === undefined ||
+    String(value).trim() === ""
+  ) {
+    return null;
+  }
+
+  const floor = Number(value);
+
+  return Number.isInteger(floor) &&
+    floor >= 0 &&
+    floor <= 3
+    ? floor
+    : null;
 };
 
 const generateSlug = (text: string) => {
@@ -200,6 +220,9 @@ export async function GET(
       room: {
         ...room,
         id: Number(room.id),
+        floor: normalizeStoredFloor(
+          room.floor,
+        ),
         status: normalizeRoomStatus(
           room.status,
         ),
@@ -218,7 +241,7 @@ export async function GET(
         ),
       },
     });
-  } catch (error: unknown) {
+  } catch (error: any) {
     console.error("GET Room Error:", error);
 
     return NextResponse.json(
@@ -321,12 +344,46 @@ export async function PUT(
           "",
       ).trim() || "Deluxe Room";
 
+    /*
+     * Important:
+     * - If "floor" is missing from the request, keep the existing value.
+     * - If "floor" is explicitly null/empty, save NULL in the database.
+     * - Otherwise only allow 0, 1, 2 or 3.
+     */
+    const hasFloorField =
+      Object.prototype.hasOwnProperty.call(
+        body,
+        "floor",
+      );
+
+    const rawFloor = hasFloorField
+      ? body.floor
+      : existing.floor;
+
     const floor =
-      String(
-        body.floor ??
-          existing.floor ??
-          "",
-      ).trim() || "Ground Floor";
+      rawFloor === null ||
+      rawFloor === undefined ||
+      String(rawFloor).trim() === ""
+        ? null
+        : Number(rawFloor);
+
+    if (
+      floor !== null &&
+      (
+        !Number.isInteger(floor) ||
+        floor < 0 ||
+        floor > 3
+      )
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Floor must be Ground, 1st, 2nd, 3rd, or left unselected.",
+        },
+        { status: 400 },
+      );
+    }
 
     /*
      * Use the request value whenever status is present.
@@ -486,8 +543,9 @@ export async function PUT(
       message:
         "Room updated successfully.",
       status,
+      floor,
     });
-  } catch (error: unknown) {
+  } catch (error: any) {
     console.error("PUT Room Error:", error);
 
     const databaseError =
@@ -566,7 +624,7 @@ export async function DELETE(
       message:
         "Room deleted successfully.",
     });
-  } catch (error: unknown) {
+  } catch (error: any) {
     console.error(
       "DELETE Room Error:",
       error,

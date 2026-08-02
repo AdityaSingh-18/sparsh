@@ -1,13 +1,62 @@
 import { NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2";
 
 import { pool } from "@/lib/db";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const padNumber = (value: number) => String(value).padStart(2, "0");
+type SchemaColumnRow = RowDataPacket & {
+  tableName: string;
+  columnName: string;
+};
 
-const getIndiaDateValue = () => {
+type StatsRow = RowDataPacket & {
+  totalBookings?: number | string;
+  eventBookings?: number | string;
+  totalRevenue?: number | string;
+};
+
+type OccupiedRow = RowDataPacket & {
+  occupiedRooms?: number | string;
+};
+
+type DailyStatsRow = RowDataPacket & {
+  trendDate: string | null;
+  totalBookings: number | string;
+};
+
+type TypeRow = RowDataPacket & {
+  bookingType: string | null;
+  bookings: number | string;
+};
+
+type RecentRow = RowDataPacket & {
+  id: number | string;
+  booking_id: string | null;
+  guest_name: string | null;
+  booking_type: string | null;
+  total_amount: number | string | null;
+  grand_total: number | string | null;
+  created_at: string | Date | null;
+  payment_status: string | null;
+  room_details: string | null;
+  room_type: string | null;
+  event_name: string | null;
+  venue_hall: string | null;
+  dining_occasion: string | null;
+  pool_slot: string | null;
+};
+
+type DashboardStats = {
+  totalBookings: number;
+  occupiedRooms: number;
+  eventBookings: number;
+  totalRevenue: number;
+};
+
+const getDateValue = () => {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
     year: "numeric",
@@ -29,256 +78,282 @@ const addDays = (dateValue: string, days: number) => {
   return date.toISOString().slice(0, 10);
 };
 
-const getNextMonthStart = (year: number, month: number) => {
-  const date = new Date(Date.UTC(year, month, 1));
+const getMonthStart = (year: number, month: number, offset = 0) =>
+  new Date(Date.UTC(year, month - 1 + offset, 1)).toISOString().slice(0, 10);
 
-  return date.toISOString().slice(0, 10);
-};
+const getMonthLabel = (dateValue: string) => {
+  const [year, month] = dateValue.split("-").map(Number);
 
-const getMonthLabel = (year: number, month: number) =>
-  new Date(year, month - 1, 1).toLocaleDateString("en-GB", {
+  return new Date(year, month - 1, 1).toLocaleDateString("en-GB", {
     month: "long",
     year: "numeric",
   });
+};
 
 const normalizeDate = (value: unknown) => {
   if (!value) return "";
 
-  if (typeof value === "string") {
-    return value.slice(0, 10);
+  if (value instanceof Date) {
+    return value.toISOString().slice(0, 10);
   }
 
-  const date = new Date(value as Date);
+  const stringValue = String(value);
+  const directMatch = stringValue.match(/^\d{4}-\d{2}-\d{2}/);
 
-  if (Number.isNaN(date.getTime())) return "";
+  if (directMatch) {
+    return directMatch[0];
+  }
 
-  return date.toISOString().slice(0, 10);
+  const date = new Date(stringValue);
+
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
 };
 
-const getBookingDetails = (row: any) => {
+const getBookingDetails = (row: RecentRow) => {
   switch (row.booking_type) {
     case "Room Booking":
       return row.room_details || row.room_type || "Room booking";
-    case "Dining Reservation":
-      return row.dining_occasion || "Dining reservation";
-    case "Pool Booking":
-      return row.pool_slot || "Pool booking";
+
     case "Wedding & Event Booking":
       return row.venue_hall || row.event_name || "Event booking";
+
+    case "Dining Reservation":
+      return row.dining_occasion || "Dining reservation";
+
+    case "Pool Booking":
+      return row.pool_slot || "Pool booking";
+
     default:
       return row.booking_type || "Booking";
   }
 };
 
-const latestPaymentJoin = `
-  LEFT JOIN payments p
-    ON p.id = (
-      SELECT p2.id
-      FROM payments p2
-      WHERE p2.booking_id = b.id
-      ORDER BY p2.id DESC
-      LIMIT 1
-    )
-`;
+const loadSchema = async () => {
+  const [rows] = await pool.query<SchemaColumnRow[]>(`
+    SELECT
+      TABLE_NAME AS tableName,
+      COLUMN_NAME AS columnName
+    FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME IN (
+        'bookings',
+        'payments',
+        'room_bookings',
+        'event_bookings',
+        'dining_bookings',
+        'pool_bookings'
+      )
+  `);
+
+  const schema = new Map<string, Set<string>>();
+
+  rows.forEach((row) => {
+    const tableName = String(row.tableName);
+    const columnName = String(row.columnName);
+
+    if (!schema.has(tableName)) {
+      schema.set(tableName, new Set());
+    }
+
+    schema.get(tableName)?.add(columnName);
+  });
+
+  return {
+    hasTable: (tableName: string) => schema.has(tableName),
+    hasColumn: (tableName: string, columnName: string) =>
+      schema.get(tableName)?.has(columnName) ?? false,
+  };
+};
 
 export async function GET() {
   try {
-    const today = getIndiaDateValue();
+    const today = getDateValue();
     const [year, month] = today.split("-").map(Number);
 
-    const monthStart = `${year}-${padNumber(month)}-01`;
-    const nextMonthStart = getNextMonthStart(year, month);
-    const monthLabel = getMonthLabel(year, month);
+    const monthStart = getMonthStart(year, month);
+    const nextMonthStart = getMonthStart(year, month, 1);
+    const monthLabel = getMonthLabel(monthStart);
 
-    // The dashboard reports bookings created during the current month.
-    // Payment information comes from the separate payments table.
-    const [statsRows]: any = await pool.query(
-      `
-        SELECT
-          COUNT(DISTINCT b.id) AS totalBookings,
+    // Both dashboard charts use a rolling 30-day window, including today.
+    const chartStart = addDays(today, -29);
+    const chartEnd = addDays(today, 1);
 
-          COUNT(
-            DISTINCT CASE
-              WHEN b.booking_type = 'Dining Reservation'
-              THEN b.id
-            END
-          ) AS diningReservations,
+    const schema = await loadSchema();
 
-          COUNT(
-            DISTINCT CASE
-              WHEN b.booking_type = 'Wedding & Event Booking'
-              THEN b.id
-            END
-          ) AS eventBookings,
+    if (!schema.hasTable("bookings")) {
+      throw new Error("The bookings table does not exist.");
+    }
 
-          COALESCE(
-            SUM(
-              CASE
-                WHEN LOWER(COALESCE(p.payment_status, 'pending')) = 'paid'
-                THEN
-                  CASE
-                    WHEN COALESCE(b.grand_total, 0) > 0
-                    THEN b.grand_total
-                    ELSE COALESCE(b.total_amount, 0)
-                  END
-                ELSE 0
+    const hasBookingPaymentStatus = schema.hasColumn(
+      "bookings",
+      "payment_status",
+    );
+
+    const hasPaymentsTable =
+      schema.hasTable("payments") &&
+      schema.hasColumn("payments", "id") &&
+      schema.hasColumn("payments", "booking_id") &&
+      schema.hasColumn("payments", "payment_status");
+
+    const paymentJoin = hasBookingPaymentStatus
+      ? ""
+      : hasPaymentsTable
+        ? `
+          LEFT JOIN payments p
+            ON p.id = (
+              SELECT p2.id
+              FROM payments p2
+              WHERE p2.booking_id = b.id
+              ORDER BY p2.id DESC
+              LIMIT 1
+            )
+        `
+        : "";
+
+    const paymentStatusExpression = hasBookingPaymentStatus
+      ? "COALESCE(b.payment_status, 'Pending')"
+      : hasPaymentsTable
+        ? "COALESCE(p.payment_status, 'Pending')"
+        : "'Pending'";
+
+    const hasGrandTotal = schema.hasColumn("bookings", "grand_total");
+    const hasTotalAmount = schema.hasColumn("bookings", "total_amount");
+
+    const amountExpression =
+      hasGrandTotal && hasTotalAmount
+        ? `
+          CASE
+            WHEN COALESCE(b.grand_total, 0) > 0
+            THEN b.grand_total
+            ELSE COALESCE(b.total_amount, 0)
+          END
+        `
+        : hasGrandTotal
+          ? "COALESCE(b.grand_total, 0)"
+          : hasTotalAmount
+            ? "COALESCE(b.total_amount, 0)"
+            : "0";
+
+    const activePaymentCondition = `
+      LOWER(${paymentStatusExpression}) NOT IN ('cancelled', 'refunded')
+    `;
+
+    const fetchOverallStats = async (): Promise<
+      Omit<DashboardStats, "occupiedRooms">
+    > => {
+      const [rows] = await pool.query<StatsRow[]>(
+        `
+          SELECT
+            COUNT(DISTINCT b.id) AS totalBookings,
+
+            COUNT(
+              DISTINCT CASE
+                WHEN b.booking_type = 'Wedding & Event Booking'
+                THEN b.id
               END
-            ),
-            0
-          ) AS totalRevenue
+            ) AS eventBookings,
 
-        FROM bookings b
-        ${latestPaymentJoin}
+            COALESCE(
+              SUM(
+                CASE
+                  WHEN LOWER(${paymentStatusExpression}) = 'paid'
+                  THEN ${amountExpression}
+                  ELSE 0
+                END
+              ),
+              0
+            ) AS totalRevenue
 
-        WHERE DATE(b.created_at) >= ?
-          AND DATE(b.created_at) < ?
-          AND LOWER(COALESCE(p.payment_status, 'pending'))
-            NOT IN ('cancelled', 'refunded')
-      `,
-      [monthStart, nextMonthStart],
-    );
+          FROM bookings b
+          ${paymentJoin}
+        `,
+      );
 
-    // Each room_bookings row represents a selected physical room, so counting
-    // distinct room IDs gives the number currently occupied.
-    const [occupiedRows]: any = await pool.query(
-      `
-        SELECT
-          COUNT(
-            DISTINCT COALESCE(rb.room_id, rb.id)
-          ) AS occupiedRooms
+      const row = rows[0] || {};
 
-        FROM room_bookings rb
-        INNER JOIN bookings b
-          ON b.id = rb.booking_id
-        ${latestPaymentJoin}
+      return {
+        totalBookings: Number(row.totalBookings || 0),
+        eventBookings: Number(row.eventBookings || 0),
+        totalRevenue: Number(row.totalRevenue || 0),
+      };
+    };
 
-        WHERE DATE(rb.check_in_date) <= ?
-          AND DATE(rb.check_out_date) > ?
-          AND COALESCE(rb.is_checked_out, 0) = 0
-          AND LOWER(COALESCE(p.payment_status, 'pending'))
-            NOT IN ('cancelled', 'refunded')
-      `,
-      [today, today],
-    );
+    const canCalculateOccupiedRooms =
+      schema.hasTable("room_bookings") &&
+      schema.hasColumn("room_bookings", "id") &&
+      schema.hasColumn("room_bookings", "booking_id") &&
+      schema.hasColumn("room_bookings", "check_in_date") &&
+      schema.hasColumn("room_bookings", "check_out_date");
 
-    const [trendRows]: any = await pool.query(
-      `
-        SELECT
-          DATE(b.created_at) AS bookingDate,
-          COUNT(DISTINCT b.id) AS bookings
+    const roomIdentityExpression = schema.hasColumn(
+      "room_bookings",
+      "room_id",
+    )
+      ? "COALESCE(rb.room_id, rb.id)"
+      : "rb.id";
 
-        FROM bookings b
-        ${latestPaymentJoin}
+    const fetchOccupiedRooms = async (dateValue: string) => {
+      if (!canCalculateOccupiedRooms) return 0;
 
-        WHERE DATE(b.created_at) >= ?
-          AND DATE(b.created_at) < ?
-          AND LOWER(COALESCE(p.payment_status, 'pending'))
-            NOT IN ('cancelled', 'refunded')
+      const checkoutCondition = schema.hasColumn(
+        "room_bookings",
+        "is_checked_out",
+      )
+        ? "AND COALESCE(rb.is_checked_out, 0) = 0"
+        : "";
 
-        GROUP BY DATE(b.created_at)
-        ORDER BY bookingDate ASC
-      `,
-      [monthStart, nextMonthStart],
-    );
+      const [rows] = await pool.query<OccupiedRow[]>(
+        `
+          SELECT
+            COUNT(DISTINCT ${roomIdentityExpression}) AS occupiedRooms
 
-    const [typeRows]: any = await pool.query(
-      `
-        SELECT
-          COALESCE(
-            NULLIF(TRIM(b.booking_type), ''),
-            'Other'
-          ) AS bookingType,
-          COUNT(DISTINCT b.id) AS bookings
-
-        FROM bookings b
-        ${latestPaymentJoin}
-
-        WHERE DATE(b.created_at) >= ?
-          AND DATE(b.created_at) < ?
-          AND LOWER(COALESCE(p.payment_status, 'pending'))
-            NOT IN ('cancelled', 'refunded')
-
-        GROUP BY b.booking_type
-        ORDER BY bookings DESC, bookingType ASC
-      `,
-      [monthStart, nextMonthStart],
-    );
-
-    // Scalar subqueries keep one row per booking and avoid duplicates caused by
-    // bookings that contain more than one room.
-    const [recentRows]: any = await pool.query(`
-      SELECT
-        b.id,
-        b.booking_id,
-        b.guest_name,
-        b.booking_type,
-        b.total_amount,
-        b.grand_total,
-        b.created_at,
-
-        COALESCE(p.payment_status, 'Pending') AS payment_status,
-
-        (
-          SELECT GROUP_CONCAT(
-            DISTINCT COALESCE(rb.room_name, rb.room_no)
-            ORDER BY rb.id
-            SEPARATOR ', '
-          )
           FROM room_bookings rb
-          WHERE rb.booking_id = b.id
-        ) AS room_details,
+          INNER JOIN bookings b
+            ON b.id = rb.booking_id
+          ${paymentJoin}
 
-        (
-          SELECT rb.room_type
-          FROM room_bookings rb
-          WHERE rb.booking_id = b.id
-          ORDER BY rb.id ASC
-          LIMIT 1
-        ) AS room_type,
+          WHERE DATE(rb.check_in_date) <= ?
+            AND DATE(rb.check_out_date) > ?
+            ${checkoutCondition}
+            AND ${activePaymentCondition}
+        `,
+        [dateValue, dateValue],
+      );
 
-        (
-          SELECT eb.event_name
-          FROM event_bookings eb
-          WHERE eb.booking_id = b.id
-          ORDER BY eb.id DESC
-          LIMIT 1
-        ) AS event_name,
+      return Number(rows[0]?.occupiedRooms || 0);
+    };
 
-        (
-          SELECT eb.venue_hall
-          FROM event_bookings eb
-          WHERE eb.booking_id = b.id
-          ORDER BY eb.id DESC
-          LIMIT 1
-        ) AS venue_hall,
+    const [overallStats, occupiedRooms] = await Promise.all([
+      fetchOverallStats(),
+      fetchOccupiedRooms(today),
+    ]);
 
-        (
-          SELECT db.occasion
-          FROM dining_bookings db
-          WHERE db.booking_id = b.id
-          ORDER BY db.id DESC
-          LIMIT 1
-        ) AS dining_occasion,
+    const currentStats: DashboardStats = {
+      ...overallStats,
+      occupiedRooms,
+    };
 
-        (
-          SELECT pb.pool_slot
-          FROM pool_bookings pb
-          WHERE pb.booking_id = b.id
-          ORDER BY pb.id DESC
-          LIMIT 1
-        ) AS pool_slot
+    const [dailyRows] = await pool.query<DailyStatsRow[]>(
+      `
+        SELECT
+          DATE_FORMAT(b.created_at, '%Y-%m-%d') AS trendDate,
+          COUNT(DISTINCT b.id) AS totalBookings
 
-      FROM bookings b
-      ${latestPaymentJoin}
+        FROM bookings b
 
-      ORDER BY b.created_at DESC, b.id DESC
-      LIMIT 6
-    `);
+        WHERE b.created_at >= ?
+          AND b.created_at < ?
 
-    const bookingsByDate = new Map<string, number>(
-      trendRows.map((row: any) => [
-        normalizeDate(row.bookingDate),
-        Number(row.bookings || 0),
+        GROUP BY DATE_FORMAT(b.created_at, '%Y-%m-%d')
+        ORDER BY trendDate ASC
+      `,
+      [chartStart, chartEnd],
+    );
+
+    const dailyBookingsMap = new Map<string, number>(
+      dailyRows.map((row) => [
+        String(row.trendDate || ""),
+        Number(row.totalBookings || 0),
       ]),
     );
 
@@ -288,9 +363,9 @@ export async function GET() {
       bookings: number;
     }> = [];
 
-    let cursor = monthStart;
+    let cursor = chartStart;
 
-    while (cursor < nextMonthStart) {
+    while (cursor < chartEnd) {
       const day = Number(cursor.slice(8, 10));
       const cursorYear = Number(cursor.slice(0, 4));
       const cursorMonth = Number(cursor.slice(5, 7));
@@ -304,14 +379,168 @@ export async function GET() {
         ).toLocaleDateString("en-GB", {
           month: "short",
         })}`,
-        bookings: bookingsByDate.get(cursor) || 0,
+        bookings: dailyBookingsMap.get(cursor) || 0,
       });
 
       cursor = addDays(cursor, 1);
     }
 
-    const statsRow = statsRows[0] || {};
-    const occupiedRow = occupiedRows[0] || {};
+    const [typeRows] = await pool.query<TypeRow[]>(
+      `
+        SELECT
+          COALESCE(
+            NULLIF(TRIM(b.booking_type), ''),
+            'Other'
+          ) AS bookingType,
+          COUNT(DISTINCT b.id) AS bookings
+
+        FROM bookings b
+        ${paymentJoin}
+
+        WHERE b.created_at >= ?
+          AND b.created_at < ?
+          AND ${activePaymentCondition}
+
+        GROUP BY b.booking_type
+        ORDER BY bookings DESC, bookingType ASC
+      `,
+      [chartStart, chartEnd],
+    );
+
+    const roomNumberExpression = schema.hasColumn(
+      "room_bookings",
+      "room_name",
+    )
+      ? schema.hasColumn("room_bookings", "room_no")
+        ? "COALESCE(rb.room_name, rb.room_no)"
+        : "rb.room_name"
+      : schema.hasColumn("room_bookings", "room_no")
+        ? "rb.room_no"
+        : null;
+
+    const roomDetailsSubquery =
+      canCalculateOccupiedRooms && roomNumberExpression
+        ? `
+          (
+            SELECT GROUP_CONCAT(
+              DISTINCT ${roomNumberExpression}
+              ORDER BY rb.id
+              SEPARATOR ', '
+            )
+            FROM room_bookings rb
+            WHERE rb.booking_id = b.id
+          )
+        `
+        : "NULL";
+
+    const roomTypeSubquery =
+      schema.hasTable("room_bookings") &&
+      schema.hasColumn("room_bookings", "booking_id") &&
+      schema.hasColumn("room_bookings", "room_type")
+        ? `
+          (
+            SELECT rb.room_type
+            FROM room_bookings rb
+            WHERE rb.booking_id = b.id
+            ORDER BY rb.id ASC
+            LIMIT 1
+          )
+        `
+        : "NULL";
+
+    const eventNameSubquery =
+      schema.hasTable("event_bookings") &&
+      schema.hasColumn("event_bookings", "booking_id") &&
+      schema.hasColumn("event_bookings", "event_name")
+        ? `
+          (
+            SELECT eb.event_name
+            FROM event_bookings eb
+            WHERE eb.booking_id = b.id
+            ORDER BY eb.id DESC
+            LIMIT 1
+          )
+        `
+        : "NULL";
+
+    const venueSubquery =
+      schema.hasTable("event_bookings") &&
+      schema.hasColumn("event_bookings", "booking_id") &&
+      schema.hasColumn("event_bookings", "venue_hall")
+        ? `
+          (
+            SELECT eb.venue_hall
+            FROM event_bookings eb
+            WHERE eb.booking_id = b.id
+            ORDER BY eb.id DESC
+            LIMIT 1
+          )
+        `
+        : "NULL";
+
+    const diningSubquery =
+      schema.hasTable("dining_bookings") &&
+      schema.hasColumn("dining_bookings", "booking_id") &&
+      schema.hasColumn("dining_bookings", "occasion")
+        ? `
+          (
+            SELECT db.occasion
+            FROM dining_bookings db
+            WHERE db.booking_id = b.id
+            ORDER BY db.id DESC
+            LIMIT 1
+          )
+        `
+        : "NULL";
+
+    const poolSubquery =
+      schema.hasTable("pool_bookings") &&
+      schema.hasColumn("pool_bookings", "booking_id") &&
+      schema.hasColumn("pool_bookings", "pool_slot")
+        ? `
+          (
+            SELECT pb.pool_slot
+            FROM pool_bookings pb
+            WHERE pb.booking_id = b.id
+            ORDER BY pb.id DESC
+            LIMIT 1
+          )
+        `
+        : "NULL";
+
+    const grandTotalSelect = hasGrandTotal
+      ? "b.grand_total"
+      : "NULL AS grand_total";
+
+    const totalAmountSelect = hasTotalAmount
+      ? "b.total_amount"
+      : "NULL AS total_amount";
+
+    const [recentRows] = await pool.query<RecentRow[]>(`
+      SELECT
+        b.id,
+        b.booking_id,
+        b.guest_name,
+        b.booking_type,
+        ${totalAmountSelect},
+        ${grandTotalSelect},
+        b.created_at,
+
+        ${paymentStatusExpression} AS payment_status,
+
+        ${roomDetailsSubquery} AS room_details,
+        ${roomTypeSubquery} AS room_type,
+        ${eventNameSubquery} AS event_name,
+        ${venueSubquery} AS venue_hall,
+        ${diningSubquery} AS dining_occasion,
+        ${poolSubquery} AS pool_slot
+
+      FROM bookings b
+      ${paymentJoin}
+
+      ORDER BY b.created_at DESC, b.id DESC
+      LIMIT 6
+    `);
 
     return NextResponse.json(
       {
@@ -324,21 +553,15 @@ export async function GET() {
           today,
         },
 
-        stats: {
-          totalBookings: Number(statsRow.totalBookings || 0),
-          occupiedRooms: Number(occupiedRow.occupiedRooms || 0),
-          eventBookings: Number(statsRow.eventBookings || 0),
-          totalRevenue: Number(statsRow.totalRevenue || 0),
-        },
-
+        stats: currentStats,
         bookingTrend,
 
-        bookingsByType: typeRows.map((row: any) => ({
-          name: row.bookingType,
+        bookingsByType: typeRows.map((row) => ({
+          name: String(row.bookingType || "Other"),
           value: Number(row.bookings || 0),
         })),
 
-        recentBookings: recentRows.map((row: any) => ({
+        recentBookings: recentRows.map((row) => ({
           id: Number(row.id),
           bookingId: row.booking_id || `Booking #${row.id}`,
           guestName: row.guest_name || "Unnamed Guest",

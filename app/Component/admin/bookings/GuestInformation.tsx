@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   ChevronDown,
   Eye,
   FileText,
+  Mail,
+  MapPin,
+  Phone,
   UploadCloud,
+  User,
   X,
 } from "lucide-react";
 
@@ -37,6 +40,8 @@ type GuestInformationProps = {
 const inputClass =
   "w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-800 outline-none transition focus:border-[#b89565] focus:bg-white focus:ring-2 focus:ring-[#b89565]/10";
 
+const emailRegex = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+
 export default function GuestInformation({
   guestName,
   setGuestName,
@@ -60,94 +65,174 @@ export default function GuestInformation({
 }: GuestInformationProps) {
   const [isPreviewOpen, setIsPreviewOpen] =
     useState(false);
-  const [isMounted, setIsMounted] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
+  const [isEmailTouched, setIsEmailTouched] =
+    useState(false);
 
   useEffect(() => {
     if (!isPreviewOpen) return;
 
-    const previousOverflow = document.body.style.overflow;
+    const previousOverflow =
+      document.body.style.overflow;
+
     document.body.style.overflow = "hidden";
 
-    const handleEscape = (event: KeyboardEvent) => {
+    const handleEscape = (
+      event: KeyboardEvent,
+    ) => {
       if (event.key === "Escape") {
         setIsPreviewOpen(false);
       }
     };
 
-    window.addEventListener("keydown", handleEscape);
+    window.addEventListener(
+      "keydown",
+      handleEscape,
+    );
 
     return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", handleEscape);
+      document.body.style.overflow =
+        previousOverflow;
+
+      window.removeEventListener(
+        "keydown",
+        handleEscape,
+      );
     };
   }, [isPreviewOpen]);
 
+  const normalizedEmail = email.trim();
+
+  const isEmailInvalid =
+    normalizedEmail.length > 0 &&
+    !emailRegex.test(normalizedEmail);
+
+  const showEmailError =
+    isEmailTouched && isEmailInvalid;
+
   const canPreview = Boolean(previewUrl);
+
   const isPdf =
     previewMimeType === "application/pdf";
 
   return (
     <>
-      <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm mb-6">
+      <section className="mb-6 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
         <div className="border-b border-gray-100 bg-gradient-to-r from-[#f5f8f6] to-white px-6 py-5 sm:px-8">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#b89565]">
             Step 1
           </p>
+
           <h2 className="mt-1 text-xl font-bold text-[#0F2C23]">
             Guest and identity details
           </h2>
+
           <p className="mt-1 text-sm text-gray-500">
-            Add the primary guest's contact information
-            and an optional identity document.
+            Add the primary guest&apos;s contact information and an optional identity document.
           </p>
         </div>
 
         <div className="space-y-6 p-6 sm:p-8">
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-sm font-semibold text-gray-700">
+              <label
+                htmlFor="booking-guest-name"
+                className="mb-1.5 block text-sm font-semibold text-gray-700"
+              >
                 Primary guest name{" "}
-                <span className="text-red-500">*</span>
+                <span className="text-red-500">
+                  *
+                </span>
               </label>
-              <input
-                required
-                type="text"
-                value={guestName}
-                onChange={(event) =>
-                  setGuestName(
-                    event.target.value,
-                  )
-                }
-                placeholder="Enter the guest's full name"
-                className={inputClass}
-              />
+
+              <div className="relative">
+                <User
+                  size={17}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                />
+
+                <input
+                  id="booking-guest-name"
+                  required
+                  type="text"
+                  value={guestName}
+                  onChange={(event) =>
+                    setGuestName(
+                      event.target.value,
+                    )
+                  }
+                  placeholder="Enter the guest's full name"
+                  className={`${inputClass} pl-10`}
+                />
+              </div>
             </div>
 
             <div>
-              <label className="mb-1.5 block text-sm font-semibold text-gray-700">
+              <label
+                htmlFor="booking-guest-email"
+                className="mb-1.5 block text-sm font-semibold text-gray-700"
+              >
                 Email address{" "}
-                <span className="text-red-500">*</span>
+                <span className="text-red-500">
+                  *
+                </span>
               </label>
-              <input
-                required
-                type="email"
-                value={email}
-                onChange={(event) =>
-                  setEmail(event.target.value)
-                }
-                placeholder="guest@example.com"
-                className={inputClass}
-              />
+
+              <div className="relative">
+                <Mail
+                  size={17}
+                  className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 ${
+                    showEmailError
+                      ? "text-red-400"
+                      : "text-gray-400"
+                  }`}
+                />
+
+                <input
+                  id="booking-guest-email"
+                  required
+                  type="email"
+                  value={email}
+                  onChange={(event) =>
+                    setEmail(event.target.value)
+                  }
+                  onBlur={() =>
+                    setIsEmailTouched(true)
+                  }
+                  pattern="[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+"
+                  placeholder="guest@example.com"
+                  aria-invalid={showEmailError}
+                  aria-describedby={
+                    showEmailError
+                      ? "booking-email-error"
+                      : undefined
+                  }
+                  className={`${inputClass} pl-10 ${
+                    showEmailError
+                      ? "border-red-300 bg-red-50/40 focus:border-red-400 focus:ring-red-100"
+                      : ""
+                  }`}
+                />
+              </div>
+
+              {showEmailError && (
+                <p
+                  id="booking-email-error"
+                  className="mt-1.5 text-xs font-medium text-red-500"
+                >
+                  Enter a valid email address, for example guest@example.com.
+                </p>
+              )}
             </div>
 
             <div>
-              <label className="mb-1.5 block text-sm font-semibold text-gray-700">
-                Contact number{" "}
-                <span className="text-red-500">*</span>
+              <label
+                htmlFor="booking-phone-number"
+                className="mb-1.5 block text-sm font-semibold text-gray-700"
+              >
+                Contact{" "}
+                <span className="text-red-500">
+                  *
+                </span>
               </label>
 
               <div className="flex">
@@ -158,48 +243,79 @@ export default function GuestInformation({
                       event.target.value,
                     )
                   }
-                  className="rounded-l-xl border border-r-0 border-gray-200 bg-gray-50 px-3 py-3 text-sm text-gray-700 outline-none focus:border-[#b89565]"
+                  className="rounded-l-xl border border-r-0 border-gray-200 bg-gray-50 px-3 py-3 text-sm text-gray-700 outline-none transition focus:border-[#b89565] focus:bg-white focus:ring-2 focus:ring-[#b89565]/10"
                   aria-label="Phone country code"
                 >
-                  <option value="+91">+91</option>
-                  <option value="+1">+1</option>
-                  <option value="+44">+44</option>
+                  <option value="+91">
+                    +91
+                  </option>
+
+                  <option value="+1">
+                    +1
+                  </option>
+
+                  <option value="+44">
+                    +44
+                  </option>
                 </select>
 
-                <input
-                  required
-                  type="tel"
-                  inputMode="numeric"
-                  pattern="[0-9]{10}"
-                  maxLength={10}
-                  value={phoneNumber}
-                  onChange={(event) =>
-                    setPhoneNumber(
-                      event.target.value
-                        .replace(/\D/g, "")
-                        .slice(0, 10),
-                    )
-                  }
-                  placeholder="Enter phone number"
-                  className="w-full rounded-r-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm outline-none transition focus:border-[#b89565] focus:bg-white focus:ring-2 focus:ring-[#b89565]/10"
-                />
+                <div className="relative min-w-0 flex-1">
+                  <Phone
+                    size={17}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                  />
+
+                  <input
+                    id="booking-phone-number"
+                    required
+                    type="tel"
+                    inputMode="numeric"
+                    pattern="[0-9]{10}"
+                    minLength={10}
+                    maxLength={10}
+                    value={phoneNumber}
+                    onChange={(event) =>
+                      setPhoneNumber(
+                        event.target.value
+                          .replace(/\D/g, "")
+                          .slice(0, 10),
+                      )
+                    }
+                    placeholder="Enter phone number"
+                    className={`${inputClass} rounded-l-none pl-10`}
+                  />
+                </div>
               </div>
             </div>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-sm font-semibold text-gray-700">
+            <label
+              htmlFor="booking-guest-address"
+              className="mb-1.5 block text-sm font-semibold text-gray-700"
+            >
               Guest address
             </label>
-            <textarea
-              value={address}
-              onChange={(event) =>
-                setAddress(event.target.value)
-              }
-              rows={2}
-              placeholder="Enter the complete residential address"
-              className={`${inputClass} resize-none`}
-            />
+
+            <div className="relative">
+              <MapPin
+                size={17}
+                className="pointer-events-none absolute left-3 top-3.5 text-gray-400"
+              />
+
+              <textarea
+                id="booking-guest-address"
+                value={address}
+                onChange={(event) =>
+                  setAddress(
+                    event.target.value,
+                  )
+                }
+                rows={2}
+                placeholder="Enter the complete residential address"
+                className={`${inputClass} resize-none pl-10`}
+              />
+            </div>
           </div>
 
           <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50/70 p-5">
@@ -207,6 +323,7 @@ export default function GuestInformation({
               <h3 className="font-semibold text-[#0F2C23]">
                 Identity verification
               </h3>
+
               <p className="mt-1 text-xs text-gray-500">
                 JPG, PNG, WEBP or PDF up to 5 MB.
               </p>
@@ -231,15 +348,19 @@ export default function GuestInformation({
                     <option value="">
                       Select document type
                     </option>
+
                     <option value="Aadhaar Card">
                       Aadhaar Card
                     </option>
+
                     <option value="Passport">
                       Passport
                     </option>
+
                     <option value="Driving License">
                       Driving License
                     </option>
+
                     <option value="Voter ID">
                       Voter ID
                     </option>
@@ -256,6 +377,7 @@ export default function GuestInformation({
                 <label className="mb-1.5 block text-sm font-semibold text-gray-700">
                   Document number
                 </label>
+
                 <input
                   type="text"
                   value={idProofNumber}
@@ -336,20 +458,30 @@ export default function GuestInformation({
 
       {isPreviewOpen && previewUrl && (
         <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 backdrop-blur-sm"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (
+              event.target ===
+              event.currentTarget
+            ) {
+              setIsPreviewOpen(false);
+            }
+          }}
           role="dialog"
           aria-modal="true"
           aria-label="Identity document preview"
         >
-          <div className="flex max-h-[95vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+          <div className="flex h-[90vh] max-h-[900px] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
               <div className="min-w-0">
-                <h3 className="font-bold text-[#0F2C23]">
-                  Identity document preview
-                </h3>
-                <p className="truncate text-sm text-gray-500">
-                  {idFileName}
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#b89565]">
+                  Document Preview
                 </p>
+
+                <h2 className="mt-0.5 truncate font-serif text-xl font-bold text-[#0F2C23]">
+                  {idFileName ||
+                    "Identity document"}
+                </h2>
               </div>
 
               <button
@@ -357,27 +489,32 @@ export default function GuestInformation({
                 onClick={() =>
                   setIsPreviewOpen(false)
                 }
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0F2C23] text-white"
-                aria-label="Close preview"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034]"
+                aria-label="Close identity document preview"
               >
-                <X size={18} />
+                <X size={17} />
               </button>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-auto bg-gray-100 p-4">
-              {isPdf ? (
-                <iframe
-                  src={previewUrl}
-                  title="Identity document"
-                  className="h-[72vh] w-full rounded-xl bg-white"
-                />
-              ) : (
-                <img
-                  src={previewUrl}
-                  alt="Identity document preview"
-                  className="mx-auto max-h-[72vh] max-w-full rounded-xl object-contain shadow-sm"
-                />
-              )}
+            <div className="min-h-0 flex-1 overflow-hidden bg-[#f4f6f5] pb-6">
+              <div className="relative h-full w-full overflow-hidden rounded-xl">
+                {isPdf ? (
+                  <iframe
+                    src={previewUrl}
+                    title="Identity document PDF preview"
+                    className="h-full w-full border-0 bg-white"
+                  />
+                ) : (
+                  <img
+                    src={previewUrl}
+                    alt={
+                      idFileName ||
+                      "Identity document preview"
+                    }
+                    className="h-full w-full object-contain"
+                  />
+                )}
+              </div>
             </div>
           </div>
         </div>

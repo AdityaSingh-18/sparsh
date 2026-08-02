@@ -97,7 +97,7 @@ export async function POST(request: Request) {
       success: true,
       message: "Gallery image deleted successfully.",
     });
-  } catch (error: unknown) {
+  } catch (error: any) {
     console.error("DELETE Gallery Error:", error);
 
     return NextResponse.json(

@@ -1,43 +1,83 @@
 import { NextResponse } from "next/server";
-import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import type {
+  ResultSetHeader,
+  RowDataPacket,
+} from "mysql2";
 
 import { pool } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-type InspectionStatus = "Good" | "Issue" | "Damaged";
-type InspectionSelections = Record<string, InspectionStatus>;
+const PAGE_SIZE = 10;
+
+type InspectionStatus =
+  | "Good"
+  | "Issue"
+  | "Damaged";
+
+type InspectionSelections = Record<
+  string,
+  InspectionStatus
+>;
 
 type InspectionRow = RowDataPacket & {
   id: number;
 };
 
-const isInspectionStatus = (value: unknown): value is InspectionStatus =>
-  value === "Good" || value === "Issue" || value === "Damaged";
+type InspectionStatsRow = RowDataPacket & {
+  totalRooms: number | string;
+  pendingCleaning: number | string;
+  cleanedToday: number | string;
+  readyForCheckIn: number | string;
+  needsAttention: number | string;
+};
 
-const normalizeSelections = (value: unknown): InspectionSelections => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
+const isInspectionStatus = (
+  value: unknown,
+): value is InspectionStatus =>
+  value === "Good" ||
+  value === "Issue" ||
+  value === "Damaged";
+
+const normalizeSelections = (
+  value: unknown,
+): InspectionSelections => {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value)
+  ) {
     return {};
   }
 
-  return Object.entries(value).reduce<InspectionSelections>(
-    (result, [item, status]) => {
-      if (isInspectionStatus(status)) {
-        result[item] = status;
-      }
+  return Object.entries(value).reduce<
+    InspectionSelections
+  >((result, [item, status]) => {
+    if (isInspectionStatus(status)) {
+      result[item] = status;
+    }
 
-      return result;
-    },
-    {},
-  );
+    return result;
+  }, {});
 };
 
-const calculateCondition = (selections: InspectionSelections) => {
+const calculateCondition = (
+  selections: InspectionSelections,
+) => {
   const values = Object.values(selections);
-  const goodCount = values.filter((value) => value === "Good").length;
-  const issueCount = values.filter((value) => value === "Issue").length;
-  const damagedCount = values.filter((value) => value === "Damaged").length;
+
+  const goodCount = values.filter(
+    (value) => value === "Good",
+  ).length;
+
+  const issueCount = values.filter(
+    (value) => value === "Issue",
+  ).length;
+
+  const damagedCount = values.filter(
+    (value) => value === "Damaged",
+  ).length;
 
   if (values.length === 0) return "Pending";
   if (damagedCount > 0) return "Needs Attention";
@@ -51,16 +91,31 @@ export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
 
-    const page = Math.max(
-      Number.parseInt(searchParams.get("page") || "1", 10) || 1,
+    const requestedPage = Math.max(
+      Number.parseInt(
+        searchParams.get("page") || "1",
+        10,
+      ) || 1,
       1,
     );
 
-    const pageSize = 20;
-    const offset = (page - 1) * pageSize;
+    const search = String(
+      searchParams.get("search") || "",
+    ).trim();
 
-    const search = (searchParams.get("search") || "").trim();
-    const status = (searchParams.get("status") || "All")
+    const roomType = String(
+      searchParams.get("roomType") || "All",
+    ).trim();
+
+    const bookingStatus = String(
+      searchParams.get("bookingStatus") || "All",
+    )
+      .trim()
+      .toLowerCase();
+
+    const cleaningStatus = String(
+      searchParams.get("cleaningStatus") || "All",
+    )
       .trim()
       .toLowerCase();
 
@@ -79,31 +134,71 @@ export async function GET(req: Request) {
         )
       `);
 
-      filterValues.push(searchValue, searchValue, searchValue, searchValue);
+      filterValues.push(
+        searchValue,
+        searchValue,
+        searchValue,
+        searchValue,
+      );
     }
 
-    if (status === "cleaned" || status === "completed") {
-      conditions.push("rb.is_checked_out = 1 AND ri.id IS NOT NULL");
-    } else if (status === "pending") {
-      conditions.push("rb.is_checked_out = 1 AND ri.id IS NULL");
+    if (roomType !== "All") {
+      conditions.push(
+        "LOWER(TRIM(r.room_type)) = LOWER(?)",
+      );
+      filterValues.push(roomType);
+    }
+
+    if (bookingStatus === "booked") {
+      conditions.push(
+        "COALESCE(rb.is_checked_out, 0) = 0",
+      );
     } else if (
-      status === "not required" ||
-      status === "not-required" ||
-      status === "not_required" ||
-      status === "-"
+      bookingStatus === "checked out" ||
+      bookingStatus === "checked-out" ||
+      bookingStatus === "checked_out"
     ) {
-      conditions.push("rb.is_checked_out = 0");
+      conditions.push(
+        "COALESCE(rb.is_checked_out, 0) = 1",
+      );
+    }
+
+    if (
+      cleaningStatus === "cleaned" ||
+      cleaningStatus === "completed"
+    ) {
+      conditions.push(
+        "COALESCE(rb.is_checked_out, 0) = 1 AND ri.id IS NOT NULL",
+      );
+    } else if (cleaningStatus === "pending") {
+      conditions.push(
+        "COALESCE(rb.is_checked_out, 0) = 1 AND ri.id IS NULL",
+      );
+    } else if (
+      cleaningStatus === "not required" ||
+      cleaningStatus === "not-required" ||
+      cleaningStatus === "not_required" ||
+      cleaningStatus === "-"
+    ) {
+      conditions.push(
+        "COALESCE(rb.is_checked_out, 0) = 0",
+      );
     }
 
     const whereSql =
-      conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+      conditions.length > 0
+        ? `WHERE ${conditions.join(" AND ")}`
+        : "";
 
     const latestInspectionJoin = `
       LEFT JOIN (
         SELECT ri1.*
         FROM room_inspections ri1
         INNER JOIN (
-          SELECT booking_id, room_id, MAX(id) AS latest_id
+          SELECT
+            booking_id,
+            room_id,
+            MAX(id) AS latest_id
           FROM room_inspections
           GROUP BY booking_id, room_id
         ) latest
@@ -113,85 +208,106 @@ export async function GET(req: Request) {
         AND ri.room_id = rb.room_id
     `;
 
-    const [statsRows] = await pool.query<RowDataPacket[]>(`
-      SELECT
-        COUNT(*) AS totalRooms,
+    /*
+     * The stats query uses the same complete filter set as the
+     * table query. LIMIT and OFFSET are intentionally not applied.
+     */
+    const [statsRows] =
+      await pool.query<InspectionStatsRow[]>(
+        `
+          SELECT
+            COUNT(*) AS totalRooms,
 
-        COALESCE(
-          SUM(
-            CASE
-              WHEN rb.is_checked_out = 1 AND ri.id IS NULL
-              THEN 1
-              ELSE 0
-            END
-          ),
-          0
-        ) AS pendingCleaning,
+            COALESCE(
+              SUM(
+                CASE
+                  WHEN COALESCE(rb.is_checked_out, 0) = 1
+                    AND ri.id IS NULL
+                  THEN 1
+                  ELSE 0
+                END
+              ),
+              0
+            ) AS pendingCleaning,
 
-        COALESCE(
-          SUM(
-            CASE
-              WHEN ri.id IS NOT NULL
-                AND DATE(ri.inspected_at) = CURDATE()
-              THEN 1
-              ELSE 0
-            END
-          ),
-          0
-        ) AS cleanedToday,
+            COALESCE(
+              SUM(
+                CASE
+                  WHEN ri.id IS NOT NULL
+                    AND DATE(ri.inspected_at) = CURDATE()
+                  THEN 1
+                  ELSE 0
+                END
+              ),
+              0
+            ) AS cleanedToday,
 
-        COALESCE(
-          SUM(
-            CASE
-              WHEN ri.id IS NOT NULL
-                AND rb.is_checked_out = 1
-                AND LOWER(COALESCE(ri.overall_condition, ''))
-                  <> 'needs attention'
-              THEN 1
-              ELSE 0
-            END
-          ),
-          0
-        ) AS readyForCheckIn,
+            COALESCE(
+              SUM(
+                CASE
+                  WHEN ri.id IS NOT NULL
+                    AND COALESCE(rb.is_checked_out, 0) = 1
+                    AND LOWER(
+                      COALESCE(
+                        ri.overall_condition,
+                        ''
+                      )
+                    ) <> 'needs attention'
+                  THEN 1
+                  ELSE 0
+                END
+              ),
+              0
+            ) AS readyForCheckIn,
 
-        COALESCE(
-          SUM(
-            CASE
-              WHEN LOWER(COALESCE(ri.overall_condition, ''))
-                = 'needs attention'
-              THEN 1
-              ELSE 0
-            END
-          ),
-          0
-        ) AS needsAttention
+            COALESCE(
+              SUM(
+                CASE
+                  WHEN LOWER(
+                    COALESCE(
+                      ri.overall_condition,
+                      ''
+                    )
+                  ) = 'needs attention'
+                  THEN 1
+                  ELSE 0
+                END
+              ),
+              0
+            ) AS needsAttention
 
-      FROM room_bookings rb
-      JOIN rooms r
-        ON rb.room_id = r.id
-      JOIN bookings b
-        ON b.id = rb.booking_id
-      ${latestInspectionJoin}
-    `);
+          FROM room_bookings rb
 
-    const [countRows] = await pool.query<RowDataPacket[]>(
-      `
-        SELECT COUNT(*) AS totalItems
+          JOIN rooms r
+            ON rb.room_id = r.id
 
-        FROM room_bookings rb
-        JOIN rooms r
-          ON rb.room_id = r.id
-        JOIN bookings b
-          ON b.id = rb.booking_id
-        ${latestInspectionJoin}
+          JOIN bookings b
+            ON b.id = rb.booking_id
 
-        ${whereSql}
-      `,
-      filterValues,
+          ${latestInspectionJoin}
+
+          ${whereSql}
+        `,
+        filterValues,
+      );
+
+    const statsRow = statsRows[0] || {};
+
+    const totalItems = Number(
+      statsRow.totalRooms || 0,
     );
 
-    const totalItems = Number(countRows[0]?.totalItems || 0);
-    const totalPages = Math.ceil(totalItems / pageSize);
+    const totalPages = Math.ceil(
+      totalItems / PAGE_SIZE,
+    );
+
+    const currentPage =
+      totalPages > 0
+        ? Math.min(requestedPage, totalPages)
+        : 1;
+
+    const offset =
+      (currentPage - 1) * PAGE_SIZE;
 
     const [rows] = await pool.query<RowDataPacket[]>(
       `
@@ -218,36 +334,54 @@ export async function GET(req: Request) {
           ri.id AS inspection_id
 
         FROM room_bookings rb
+
         JOIN rooms r
           ON rb.room_id = r.id
+
         JOIN bookings b
           ON b.id = rb.booking_id
+
         ${latestInspectionJoin}
 
         ${whereSql}
 
-        ORDER BY rb.check_out_date DESC, rb.id DESC
+        ORDER BY
+          rb.check_out_date DESC,
+          rb.id DESC
+
         LIMIT ? OFFSET ?
       `,
-      [...filterValues, pageSize, offset],
+      [
+        ...filterValues,
+        PAGE_SIZE,
+        offset,
+      ],
     );
 
     const formattedRooms = rows.map((row) => {
       const isCheckedOut =
-        row.is_checked_out === 1 || row.is_checked_out === true;
+        row.is_checked_out === 1 ||
+        row.is_checked_out === true;
 
       return {
         id: Number(row.room_id),
-        roomBookingId: Number(row.room_booking_id),
-        roomNo: String(row.room_no),
+        roomBookingId: Number(
+          row.room_booking_id,
+        ),
+        roomNo: String(row.room_no ?? "") || "-",
         type: row.room_type || "Deluxe Room",
 
         guest: row.guest_name || "-",
-        guestId: row.display_booking_id || "-",
-        rawBookingId: Number(row.raw_booking_id),
+        guestId:
+          row.display_booking_id || "-",
+        rawBookingId: Number(
+          row.raw_booking_id,
+        ),
 
         checkin: row.check_in_date
-          ? new Date(row.check_in_date).toLocaleDateString("en-GB", {
+          ? new Date(
+              row.check_in_date,
+            ).toLocaleDateString("en-GB", {
               day: "2-digit",
               month: "short",
               year: "numeric",
@@ -255,30 +389,40 @@ export async function GET(req: Request) {
           : "-",
 
         checkout: row.check_out_date
-          ? new Date(row.check_out_date).toLocaleDateString("en-GB", {
+          ? new Date(
+              row.check_out_date,
+            ).toLocaleDateString("en-GB", {
               day: "2-digit",
               month: "short",
               year: "numeric",
             })
           : "-",
 
-        bookingStatus: isCheckedOut ? "Checked Out" : "Booked",
+        bookingStatus: isCheckedOut
+          ? "Checked Out"
+          : "Booked",
 
         cleaningStatus: !isCheckedOut
-          ? "-"
+          ? "Not Required"
           : row.inspection_id
             ? "Cleaned"
             : "Pending",
 
-        condition: row.overall_condition || "Pending",
+        condition:
+          row.overall_condition || "Pending",
 
-        inspectionId: row.inspection_id ? Number(row.inspection_id) : null,
+        inspectionId: row.inspection_id
+          ? Number(row.inspection_id)
+          : null,
+
         issuesData: row.issues_data || null,
         remarks: row.remarks || "",
         imagePaths: row.image_paths || null,
 
         inspectDate: row.inspected_at
-          ? new Date(row.inspected_at).toLocaleString("en-GB", {
+          ? new Date(
+              row.inspected_at,
+            ).toLocaleString("en-GB", {
               day: "2-digit",
               month: "short",
               year: "numeric",
@@ -294,36 +438,46 @@ export async function GET(req: Request) {
       };
     });
 
-    const statsRow = statsRows[0] || {};
-
     return NextResponse.json(
       {
         success: true,
         data: formattedRooms,
 
         stats: {
-          totalRooms: Number(statsRow.totalRooms || 0),
-          pendingCleaning: Number(statsRow.pendingCleaning || 0),
-          cleanedToday: Number(statsRow.cleanedToday || 0),
-          readyForCheckIn: Number(statsRow.readyForCheckIn || 0),
-          needsAttention: Number(statsRow.needsAttention || 0),
+          totalRooms: totalItems,
+          pendingCleaning: Number(
+            statsRow.pendingCleaning || 0,
+          ),
+          cleanedToday: Number(
+            statsRow.cleanedToday || 0,
+          ),
+          readyForCheckIn: Number(
+            statsRow.readyForCheckIn || 0,
+          ),
+          needsAttention: Number(
+            statsRow.needsAttention || 0,
+          ),
         },
 
         pagination: {
-          currentPage: page,
-          pageSize,
+          currentPage,
+          pageSize: PAGE_SIZE,
           totalItems,
           totalPages,
         },
       },
       {
         headers: {
-          "Cache-Control": "no-store, no-cache, must-revalidate",
+          "Cache-Control":
+            "no-store, no-cache, must-revalidate",
         },
       },
     );
   } catch (error: unknown) {
-    console.error("GET Inspections Error:", error);
+    console.error(
+      "GET Inspections Error:",
+      error,
+    );
 
     return NextResponse.json(
       {
@@ -346,72 +500,92 @@ export async function PUT(req: Request) {
       remarks?: unknown;
     };
 
-    const inspectionId = Number(body.inspectionId);
-    const selections = normalizeSelections(body.issuesData);
-    const remarks = String(body.remarks ?? "").trim();
-
-    if (!Number.isInteger(inspectionId) || inspectionId <= 0) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "A valid inspection ID is required.",
-        },
-        { status: 400 },
-      );
-    }
-
-    if (Object.keys(selections).length === 0) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "At least one checklist item is required.",
-        },
-        { status: 400 },
-      );
-    }
-
-    const [existingRows] = await pool.execute<InspectionRow[]>(
-      `
-        SELECT id
-        FROM room_inspections
-        WHERE id = ?
-        LIMIT 1
-      `,
-      [inspectionId],
+    const inspectionId = Number(
+      body.inspectionId,
     );
+
+    const selections = normalizeSelections(
+      body.issuesData,
+    );
+
+    const remarks = String(
+      body.remarks ?? "",
+    ).trim();
+
+    if (
+      !Number.isInteger(inspectionId) ||
+      inspectionId <= 0
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "A valid inspection ID is required.",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (
+      Object.keys(selections).length === 0
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "At least one checklist item is required.",
+        },
+        { status: 400 },
+      );
+    }
+
+    const [existingRows] =
+      await pool.execute<InspectionRow[]>(
+        `
+          SELECT id
+          FROM room_inspections
+          WHERE id = ?
+          LIMIT 1
+        `,
+        [inspectionId],
+      );
 
     if (!existingRows[0]) {
       return NextResponse.json(
         {
           success: false,
-          error: "Inspection report not found.",
+          error:
+            "Inspection report not found.",
         },
         { status: 404 },
       );
     }
 
-    const overallCondition = calculateCondition(selections);
+    const overallCondition =
+      calculateCondition(selections);
 
-    const [result] = await pool.execute<ResultSetHeader>(
-      `
-        UPDATE room_inspections
-        SET
-          overall_condition = ?,
-          issues_data = ?,
-          remarks = ?
-        WHERE id = ?
-      `,
-      [
-        overallCondition,
-        JSON.stringify(selections),
-        remarks,
-        inspectionId,
-      ],
-    );
+    const [result] =
+      await pool.execute<ResultSetHeader>(
+        `
+          UPDATE room_inspections
+          SET
+            overall_condition = ?,
+            issues_data = ?,
+            remarks = ?
+          WHERE id = ?
+        `,
+        [
+          overallCondition,
+          JSON.stringify(selections),
+          remarks,
+          inspectionId,
+        ],
+      );
 
     return NextResponse.json({
       success: true,
-      message: "Inspection report updated successfully.",
+      message:
+        "Inspection report updated successfully.",
       data: {
         inspectionId,
         overallCondition,
@@ -421,7 +595,10 @@ export async function PUT(req: Request) {
       },
     });
   } catch (error: unknown) {
-    console.error("PUT Inspections Error:", error);
+    console.error(
+      "PUT Inspections Error:",
+      error,
+    );
 
     return NextResponse.json(
       {

@@ -26,6 +26,36 @@ type RoomViewModalProps = {
   getStatusBadge: (status?: string) => string;
 };
 
+const formatFloor = (value: unknown) => {
+  if (
+    value === null ||
+    value === undefined ||
+    String(value).trim() === ""
+  ) {
+    return "—";
+  }
+
+  const floor = String(value).trim().toLowerCase();
+
+  if (floor === "0") {
+    return "Ground Floor";
+  }
+
+  if (floor === "1") {
+    return "1st Floor";
+  }
+
+  if (floor === "2") {
+    return "2nd Floor";
+  }
+
+  if (floor === "3") {
+    return "3rd Floor";
+  }
+
+  return String(value);
+};
+
 export default function RoomViewModal({
   selectedRoom,
   closeViewModal,
@@ -38,7 +68,7 @@ export default function RoomViewModal({
         if (event.target === event.currentTarget) closeViewModal();
       }}
     >
-      <div className="bg-white rounded-2xl sm:rounded-3xl w-full max-w-5xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="bg-white rounded-2xl sm:rounded-3xl w-full max-w-5xl min-w-0 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         <div className="px-5 sm:px-7 py-4 border-b border-gray-100 flex items-center justify-between gap-4 shrink-0 bg-white">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#b89565]">
@@ -59,8 +89,8 @@ export default function RoomViewModal({
           </button>
         </div>
 
-        <div className="overflow-y-auto custom-scrollbar bg-[#f8faf9]">
-          <div className="p-4 sm:p-6 lg:p-7 space-y-6">
+        <div className="min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar bg-[#f8faf9]">
+          <div className="min-w-0 overflow-x-hidden p-4 sm:p-6 lg:p-7 space-y-6">
             <div className="relative h-56 sm:h-72 lg:h-80 rounded-2xl overflow-hidden bg-gray-100 shadow-sm">
               <img
                 src={
@@ -84,7 +114,7 @@ export default function RoomViewModal({
                   <p className="text-sm text-white/80 mt-1.5">
                     Room {selectedRoom.room_no || "—"}
                     <span className="mx-2 text-white/40">•</span>
-                    {selectedRoom.floor || "Floor not specified"}
+                    {formatFloor(selectedRoom.floor) === "—" ? "Floor Not Specified" : formatFloor(selectedRoom.floor)}
                   </p>
                 </div>
 
@@ -131,9 +161,9 @@ export default function RoomViewModal({
               ))}
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_0.85fr] gap-5">
-              <div className="space-y-5">
-                <section className="rounded-2xl border border-gray-100 bg-white p-5 sm:p-6 shadow-sm">
+            <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,0.85fr)] gap-5">
+              <div className="min-w-0 space-y-5">
+                <section className="min-w-0 overflow-hidden rounded-2xl border border-gray-100 bg-white p-5 sm:p-6 shadow-sm">
                   <div className="flex items-center justify-between gap-4 mb-4">
                     <h3 className="text-base font-bold text-[#0F2C23]">
                       Room Overview
@@ -145,7 +175,17 @@ export default function RoomViewModal({
 
                   {selectedRoom.description ? (
                     <div
-                      className="text-sm leading-7 text-gray-600 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:mb-1 [&_p]:mb-3 [&_p:last-child]:mb-0"
+                      className="
+                        max-h-64 min-w-0 overflow-y-auto overflow-x-hidden
+                        break-words pr-2 text-sm leading-7 text-gray-600
+                        [overflow-wrap:anywhere]
+                        [&_p]:mb-3
+                        [&_p:last-child]:mb-0
+                        [&_ul]:list-disc
+                        [&_ul]:pl-5
+                        [&_ol]:list-decimal
+                        [&_ol]:pl-5
+                      "
                       dangerouslySetInnerHTML={{
                         __html: selectedRoom.description,
                       }}
@@ -155,7 +195,7 @@ export default function RoomViewModal({
                   )}
                 </section>
 
-                <section className="rounded-2xl border border-gray-100 bg-white p-5 sm:p-6 shadow-sm">
+                <section className="min-w-0 overflow-hidden rounded-2xl border border-gray-100 bg-white p-5 sm:p-6 shadow-sm">
                   <div className="flex items-center justify-between gap-4 mb-4">
                     <h3 className="text-base font-bold text-[#0F2C23]">
                       Amenities
@@ -170,14 +210,14 @@ export default function RoomViewModal({
 
                   {Array.isArray(selectedRoom.amenities) &&
                   selectedRoom.amenities.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="custom-scrollbar grid max-h-72 min-w-0 grid-cols-1 gap-2.5 overflow-y-auto overflow-x-hidden pr-2 sm:grid-cols-2">
                       {selectedRoom.amenities.map((amenity) => (
                         <div
                           key={amenity}
-                          className="flex items-center gap-3 rounded-xl bg-[#f8faf9] border border-gray-100 px-3.5 py-3"
+                          className="flex min-w-0 items-start gap-3 overflow-hidden rounded-xl border border-gray-100 bg-[#f8faf9] px-3.5 py-3"
                         >
                           <span className="w-2 h-2 rounded-full bg-[#b89565] shrink-0" />
-                          <span className="text-sm font-medium text-[#475569]">
+                          <span className="min-w-0 flex-1 break-words text-sm font-medium text-[#475569] [overflow-wrap:anywhere]">
                             {amenity}
                           </span>
                         </div>
@@ -189,7 +229,7 @@ export default function RoomViewModal({
                 </section>
               </div>
 
-              <div className="space-y-5">
+              <div className="min-w-0 space-y-5">
                 <section className="rounded-2xl border border-gray-100 bg-white p-5 sm:p-6 shadow-sm">
                   <h3 className="text-base font-bold text-[#0F2C23] mb-4">
                     Room Information
@@ -199,7 +239,7 @@ export default function RoomViewModal({
                     {[
                       ["Room Number", selectedRoom.room_no || "—"],
                       ["Room Type", selectedRoom.room_type || "—"],
-                      ["Floor", selectedRoom.floor || "—"],
+                      ["Floor", formatFloor(selectedRoom.floor)],
                       ["Status", selectedRoom.status || "Active"],
                       [
                         "Capacity",

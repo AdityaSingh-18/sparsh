@@ -21,17 +21,70 @@ import {
 import EditBookingModal from "../../Component/admin/bookings/EditBookingModal";
 import BookingViewModal from "../../Component/admin/bookings/BookingViewModal";
 import BookingsTable from "../../Component/admin/bookings/BookingsTable";
+import BookingDeleteModal from "../../Component/admin/bookings/BookingDeleteModal";
+
+const normalizeFloor = (value: unknown) => {
+  if (
+    value === null ||
+    value === undefined ||
+    String(value).trim() === ""
+  ) {
+    return "—";
+  }
+
+  const floor = String(value).trim().toLowerCase();
+
+  if (floor === "0") {
+    return "Ground";
+  }
+
+  if (floor === "1") {
+    return "1st Floor";
+  }
+
+  if (floor === "2") {
+    return "2nd Floor";
+  }
+
+  if (floor === "3") {
+    return "3rd Floor";
+  }
+
+  return String(value).trim();
+};
+
+const getToday = () => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  const values = Object.fromEntries(
+    parts.map((part) => [part.type, part.value]),
+  );
+
+  return `${values.year}-${values.month}-${values.day}`;
+};
 
 export default function BookingsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [selectedBooking, setSelectedBooking] = useState<any>(null);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [bookingToDelete, setBookingToDelete] = useState<any>(null);
+  const [isDeletingBooking, setIsDeletingBooking] = useState(false);
 
   const [dbBookings, setDbBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [bookingFilter, setBookingFilter] = useState("All");
   const [paymentFilter, setPaymentFilter] = useState("All");
+  const [sortBy, setSortBy] = useState("latestBooking");
+  const [fromDate, setFromDate] = useState("");
+  const today = getToday();
+  const [toDate, setToDate] = useState(today);
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -54,28 +107,78 @@ export default function BookingsPage() {
 
   const handleDownloadExcel = async () => {
     try {
-      const res = await fetch("/api/bookings/export");
+      const params = new URLSearchParams({
+        bookingType: bookingFilter,
+        paymentStatus: paymentFilter,
+      });
+
+      if (debouncedSearch) {
+        params.set("search", debouncedSearch);
+      }
+
+      params.set("sortBy", sortBy);
+
+      if (fromDate) {
+        params.set("fromDate", fromDate);
+      }
+
+      if (toDate) {
+        params.set("toDate", toDate);
+      }
+
+      const res = await fetch(
+        `/api/bookings/export?${params.toString()}`,
+        {
+          cache: "no-store",
+        },
+      );
+
       const result = await res.json();
 
       if (!res.ok || !result.success) {
         throw new Error(result.error || "Failed to fetch export data");
       }
 
+      if (!Array.isArray(result.data) || result.data.length === 0) {
+        toast.error("No bookings found for the selected filters.");
+        return;
+      }
+
       const bookingsMap = new Map<string, any>();
 
-      result.data.forEach((row: any) => {
-        const existing = bookingsMap.get(row.booking_id);
+      result.data.forEach((row: any, rowIndex: number) => {
+        let booking = bookingsMap.get(row.booking_id);
 
-        if (!existing) {
-          bookingsMap.set(row.booking_id, {
+        if (!booking) {
+          booking = {
             ...row,
-            roomNumbers: row.room_no ? [String(row.room_no)] : [],
-          });
-        } else if (
-          row.room_no &&
-          !existing.roomNumbers.includes(String(row.room_no))
-        ) {
-          existing.roomNumbers.push(String(row.room_no));
+            rooms: [] as Array<{
+              roomNo: string;
+              floor: string;
+            }>,
+            seenRoomBookingIds: new Set<string>(),
+          };
+
+          bookingsMap.set(row.booking_id, booking);
+        }
+
+        const roomNo = String(row.room_no ?? "").trim();
+
+        if (roomNo) {
+          const roomBookingKey =
+            row.room_booking_id !== null &&
+            row.room_booking_id !== undefined
+              ? `room-booking-${row.room_booking_id}`
+              : `export-row-${rowIndex}`;
+
+          if (!booking.seenRoomBookingIds.has(roomBookingKey)) {
+            booking.seenRoomBookingIds.add(roomBookingKey);
+
+            booking.rooms.push({
+              roomNo,
+              floor: normalizeFloor(row.room_floor),
+            });
+          }
         }
       });
 
@@ -98,31 +201,124 @@ export default function BookingsPage() {
 
         const checkOutDate = b.check_out_date || b.end_date;
 
+        const baseAmount = Number(b.total_amount || 0);
+        const discount = Number(b.discount || 0);
+        const cgst = Number(b.cgst_amount || 0);
+        const sgst = Number(b.sgst_amount || 0);
+        const igst = Number(b.total_tax_amount || 0);
+        const grandTotal =
+          Number(b.grand_total) > 0
+            ? Number(b.grand_total)
+            : baseAmount;
+
         return {
           "Guest Name": b.guest_name || "-",
-          "Mobile Number": b.phone_number || "-",
+          "Contact": b.phone_number || "-",
           "Booking ID": b.booking_id || "-",
           "Bill No": b.bill_number || "-",
           "Booking Date": formatDate(b.created_at),
           "Check-in": formatDate(checkInDate),
           "Check-out": formatDate(checkOutDate),
-          Status: b.checkout_status || "N/A",
-          "Room No": b.roomNumbers.join(", ") || "N/A",
-          "CGST (₹)": b.cgst_amount || 0,
-          "SGST (₹)": b.sgst_amount || 0,
-          "IGST (Total Tax) (₹)": b.total_tax_amount || 0,
-          "Total Amount (₹)": b.total_amount || 0,
+          "Payment Status": b.payment_status || "Pending",
+          Category: b.booking_type || "N/A",
+          "Checkout Status": b.checkout_status || "N/A",
+          "Room No":
+            b.rooms.map((room: any) => room.roomNo).join(", ") ||
+            "N/A",
+          Floor:
+            b.rooms.map((room: any) => room.floor).join(", ") ||
+            "-",
+          "Base Amount (₹)": baseAmount,
+          "Discount (₹)": discount,
+          "CGST (₹)": cgst,
+          "SGST (₹)": sgst,
+          "IGST (Total Tax) (₹)": igst,
+          "Grand Total (₹)": grandTotal,
           "Payment Method": b.payment_method || "N/A",
           "Transaction ID": b.transaction_id || "N/A",
         };
       });
 
+      const totals = worksheetData.reduce(
+        (sum, row) => {
+          sum.baseAmount += Number(row["Base Amount (₹)"] || 0);
+          sum.discount += Number(row["Discount (₹)"] || 0);
+          sum.cgst += Number(row["CGST (₹)"] || 0);
+          sum.sgst += Number(row["SGST (₹)"] || 0);
+          sum.igst += Number(row["IGST (Total Tax) (₹)"] || 0);
+          sum.grandTotal += Number(row["Grand Total (₹)"] || 0);
+
+          return sum;
+        },
+        {
+          baseAmount: 0,
+          discount: 0,
+          cgst: 0,
+          sgst: 0,
+          igst: 0,
+          grandTotal: 0,
+        },
+      );
+
+      worksheetData.push({
+        "Guest Name": "",
+        "Contact": "",
+        "Booking ID": "",
+        "Bill No": "",
+        "Booking Date": "",
+        "Check-in": "",
+        "Check-out": "",
+        "Payment Status": "",
+        Category: "",
+        "Checkout Status": "",
+        "Room No": "",
+        Floor: "",
+        "Base Amount (₹)": totals.baseAmount,
+        "Discount (₹)": totals.discount,
+        "CGST (₹)": totals.cgst,
+        "SGST (₹)": totals.sgst,
+        "IGST (Total Tax) (₹)": totals.igst,
+        "Grand Total (₹)": totals.grandTotal,
+        "Payment Method": "",
+        "Transaction ID": "",
+      });
+
       const worksheet = XLSX.utils.json_to_sheet(worksheetData);
+
+      worksheet["!cols"] = [
+        { wch: 22 },
+        { wch: 16 },
+        { wch: 22 },
+        { wch: 20 },
+        { wch: 15 },
+        { wch: 15 },
+        { wch: 15 },
+        { wch: 16 },
+        { wch: 24 },
+        { wch: 18 },
+        { wch: 18 },
+        { wch: 18 },
+        { wch: 18 },
+        { wch: 16 },
+        { wch: 14 },
+        { wch: 14 },
+        { wch: 22 },
+        { wch: 18 },
+        { wch: 18 },
+        { wch: 22 },
+      ];
       const workbook = XLSX.utils.book_new();
 
       XLSX.utils.book_append_sheet(workbook, worksheet, "Bookings_Report");
 
-      XLSX.writeFile(workbook, "Bookings_Report.xlsx");
+      const rangeSuffix =
+        fromDate || toDate
+          ? `_${sortBy}_${fromDate || "start"}_${toDate || "end"}`
+          : "";
+
+      const fileName = `Bookings_Report${rangeSuffix}.xlsx`;
+
+      XLSX.writeFile(workbook, fileName);
     } catch (error) {
       console.error("Export error:", error);
       toast.error("Failed to export bookings.");
@@ -153,6 +349,16 @@ export default function BookingsPage() {
           params.set("search", debouncedSearch);
         }
 
+        params.set("sortBy", sortBy);
+
+        if (fromDate) {
+          params.set("fromDate", fromDate);
+        }
+
+        if (toDate) {
+          params.set("toDate", toDate);
+        }
+
         const res = await fetch(`/api/bookings?${params.toString()}`, {
           cache: "no-store",
         });
@@ -167,11 +373,16 @@ export default function BookingsPage() {
 
           const formattedData = uniqueRows.map((row: any) => {
             const all_room_nos: string[] = [];
+            const all_room_floors: string[] = [];
+
             result.data.forEach((item: any) => {
               if (item.booking_id === row.booking_id && item.room_no) {
-                if (!all_room_nos.includes(String(item.room_no))) {
-                  all_room_nos.push(String(item.room_no));
-                }
+                // Preserve every room assignment in API order.
+                // The same room number may validly exist on another floor.
+                all_room_nos.push(String(item.room_no));
+                all_room_floors.push(
+                  normalizeFloor(item.room_floor ?? item.floor),
+                );
               }
             });
 
@@ -234,7 +445,11 @@ export default function BookingsPage() {
               id: row.booking_id,
               dbId: row.id,
 
-              rawData: { ...row, all_room_nos },
+              rawData: {
+                ...row,
+                all_room_nos,
+                all_room_floors,
+              },
               bill_number: row.bill_number || "-",
               cgst: row.cgst_amount || 0,
               sgst: row.sgst_amount || 0,
@@ -243,9 +458,14 @@ export default function BookingsPage() {
               transaction_id: row.transaction_id || "N/A",
               total_amount: row.total_amount || 0,
               phone: row.phone_number,
-              // 🔥 FIX 2: Table me ab '101, 102' aise comma lag kar dikhega
               room_no:
-                all_room_nos.length > 0 ? all_room_nos.join(", ") : "N/A",
+                all_room_nos.length > 0
+                  ? all_room_nos.join(", ")
+                  : "N/A",
+              room_floor:
+                all_room_floors.length > 0
+                  ? all_room_floors.join(", ")
+                  : "-",
               guest: {
                 name: row.guest_name,
                 email: row.email,
@@ -299,7 +519,16 @@ export default function BookingsPage() {
       }
     };
     fetchBookings();
-  }, [currentPage, bookingFilter, paymentFilter, debouncedSearch, refreshKey]);
+  }, [
+    currentPage,
+    bookingFilter,
+    paymentFilter,
+    sortBy,
+    fromDate,
+    toDate,
+    debouncedSearch,
+    refreshKey,
+  ]);
 
   const openModal = (booking: any) => {
     setSelectedBooking(booking);
@@ -346,6 +575,58 @@ export default function BookingsPage() {
     }
   };
 
+  const handleDeleteBooking = async () => {
+    const bookingDbId = Number(bookingToDelete?.dbId);
+
+    if (!Number.isInteger(bookingDbId) || bookingDbId <= 0) {
+      toast.error("Invalid booking ID.");
+      return;
+    }
+
+    setIsDeletingBooking(true);
+    const toastId = toast.loading("Deleting booking...");
+
+    try {
+      const res = await fetch("/api/bookings", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          id: bookingDbId,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        throw new Error(
+          data.error || "Failed to delete booking.",
+        );
+      }
+
+      toast.success("Booking deleted successfully!", {
+        id: toastId,
+      });
+
+      setIsDeleteModalOpen(false);
+      setBookingToDelete(null);
+      setSelectedBooking(null);
+      setIsModalOpen(false);
+      setIsViewModalOpen(false);
+      setRefreshKey((previous) => previous + 1);
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to delete booking.",
+        { id: toastId },
+      );
+    } finally {
+      setIsDeletingBooking(false);
+    }
+  };
+
   const handleNextPage = () =>
     setCurrentPage((previous) => Math.min(previous + 1, pagination.totalPages));
 
@@ -359,6 +640,40 @@ export default function BookingsPage() {
 
   const handleStatusFilterChange = (value: string) => {
     setPaymentFilter(value);
+    setCurrentPage(1);
+  };
+
+  const handleSortByChange = (value: string) => {
+    setSortBy(value);
+    setCurrentPage(1);
+  };
+
+  const handleFromDateChange = (value: string) => {
+    const safeValue = value && value > today ? today : value;
+
+    setFromDate(safeValue);
+
+    if (safeValue && toDate && toDate < safeValue) {
+      setToDate("");
+    }
+
+    setCurrentPage(1);
+  };
+
+  const handleToDateChange = (value: string) => {
+    const safeValue = value && value > today ? today : value;
+
+    if (fromDate && safeValue && safeValue < fromDate) {
+      return;
+    }
+
+    setToDate(safeValue);
+    setCurrentPage(1);
+  };
+
+  const handleClearDates = () => {
+    setFromDate("");
+    setToDate(today);
     setCurrentPage(1);
   };
 
@@ -464,6 +779,14 @@ export default function BookingsPage() {
         onBookingTypeChange={handleFilterChange}
         paymentStatus={paymentFilter}
         onPaymentStatusChange={handleStatusFilterChange}
+        sortBy={sortBy}
+        onSortByChange={handleSortByChange}
+        fromDate={fromDate}
+        toDate={toDate}
+        today={today}
+        onFromDateChange={handleFromDateChange}
+        onToDateChange={handleToDateChange}
+        onClearDates={handleClearDates}
         pagination={pagination}
         currentPage={currentPage}
         onPreviousPage={handlePrevPage}
@@ -472,11 +795,22 @@ export default function BookingsPage() {
         onRefresh={handleRefresh}
         onView={openViewModal}
         onEdit={openModal}
+        setBookingToDelete={setBookingToDelete}
+        setIsDeleteModalOpen={setIsDeleteModalOpen}
         onCheckout={handleCheckout}
       />
 
       {isViewModalOpen && selectedBooking && (
         <BookingViewModal booking={selectedBooking} onClose={closeViewModal} />
+      )}
+
+      {isDeleteModalOpen && bookingToDelete && (
+        <BookingDeleteModal
+          bookingToDelete={bookingToDelete}
+          setIsDeleteModalOpen={setIsDeleteModalOpen}
+          handleDeleteBooking={handleDeleteBooking}
+          isDeleting={isDeletingBooking}
+        />
       )}
 
       {/* Edit Modal */}

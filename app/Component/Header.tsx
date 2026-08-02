@@ -116,7 +116,7 @@ export default function Header() {
     document.body.style.overflow = isMenuOpen || (isBookingOpen && window.innerWidth < 1024) ? "hidden" : "unset";
   }, [isMenuOpen, isBookingOpen]);
 
- const isHideHeader = pathname === "/login" || pathname.startsWith("/dashboard") || pathname.startsWith("/worker");
+ const isHideHeader = pathname === "/login" || pathname.startsWith("/dashboard") || pathname.startsWith("/housekeeping") || pathname.startsWith("/kitchen");
   
   if (isHideHeader) {
     return null;

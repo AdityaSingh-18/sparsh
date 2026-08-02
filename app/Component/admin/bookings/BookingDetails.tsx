@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Baby,
   BedDouble,
   CalendarDays,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Loader2,
   Minus,
   Plus,
@@ -95,6 +97,269 @@ type BookingDetailsProps = {
 
 const inputClass =
   "w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-800 outline-none transition focus:border-[#b89565] focus:bg-white focus:ring-2 focus:ring-[#b89565]/10";
+
+const formatPickerDate = (value: string) => {
+  if (!value) return "Select date";
+
+  const [year, month, day] = value.split("-").map(Number);
+
+  if (!year || !month || !day) return "Select date";
+
+  return new Date(year, month - 1, day).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const parseDate = (value: string) => {
+  if (!value) return null;
+
+  const [year, month, day] = value.split("-").map(Number);
+
+  if (!year || !month || !day) return null;
+
+  return new Date(year, month - 1, day);
+};
+
+const toDateValue = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+const monthLabel = (date: Date) =>
+  date.toLocaleDateString("en-GB", {
+    month: "long",
+    year: "numeric",
+  });
+
+const isSameDate = (first: Date, second: Date) =>
+  first.getFullYear() === second.getFullYear() &&
+  first.getMonth() === second.getMonth() &&
+  first.getDate() === second.getDate();
+
+function BookingDatePicker({
+  value,
+  min,
+  max,
+  onChange,
+  ariaLabel,
+}: {
+  value: string;
+  min?: string;
+  max?: string;
+  onChange: (value: string) => void;
+  ariaLabel: string;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const selectedDate = parseDate(value);
+  const fallbackDate = selectedDate || parseDate(max || "") || new Date();
+
+  const [isOpen, setIsOpen] = useState(false);
+  const [viewDate, setViewDate] = useState(
+    new Date(fallbackDate.getFullYear(), fallbackDate.getMonth(), 1),
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    const nextSelectedDate = parseDate(value);
+
+    if (!nextSelectedDate) return;
+
+    setViewDate(
+      new Date(nextSelectedDate.getFullYear(), nextSelectedDate.getMonth(), 1),
+    );
+  }, [value]);
+
+  const calendarDays = useMemo(() => {
+    const firstDayOfMonth = new Date(
+      viewDate.getFullYear(),
+      viewDate.getMonth(),
+      1,
+    );
+
+    const gridStart = new Date(firstDayOfMonth);
+    const mondayBasedOffset = (firstDayOfMonth.getDay() + 6) % 7;
+
+    gridStart.setDate(gridStart.getDate() - mondayBasedOffset);
+
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(gridStart);
+
+      date.setDate(gridStart.getDate() + index);
+
+      return date;
+    });
+  }, [viewDate]);
+
+  const minDate = parseDate(min || "");
+  const maxDate = parseDate(max || "");
+
+  const isDisabled = (date: Date) => {
+    const normalizedDate = new Date(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+    );
+
+    return Boolean(
+      (minDate && normalizedDate < minDate) ||
+      (maxDate && normalizedDate > maxDate),
+    );
+  };
+
+  const changeMonth = (offset: number) => {
+    setViewDate(
+      (previous) =>
+        new Date(previous.getFullYear(), previous.getMonth() + offset, 1),
+    );
+  };
+
+  return (
+    <div ref={containerRef} className="relative z-50 min-w-0">
+      <button
+        type="button"
+        onClick={() => setIsOpen((previous) => !previous)}
+        className={`flex w-full min-w-0 items-center gap-3 rounded-xl border bg-gray-50 px-4 py-3 text-left text-sm transition ${
+          isOpen
+            ? "border-[#b89565] bg-white ring-2 ring-[#b89565]/10"
+            : "border-gray-200 hover:border-[#b89565]"
+        }`}
+        aria-expanded={isOpen}
+        aria-label={ariaLabel}
+      >
+        <CalendarDays size={17} className="shrink-0 text-[#b89565]" />
+
+        <span
+          className={`min-w-0 flex-1 truncate font-medium ${
+            value ? "text-gray-800" : "text-gray-400"
+          }`}
+        >
+          {formatPickerDate(value)}
+        </span>
+
+        <ChevronDown
+          size={15}
+          className={`shrink-0 text-gray-400 transition-transform ${
+            isOpen ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {isOpen && (
+        <div className="absolute right-[-25] top-full z-50 mt-2 w-[290px] rounded-2xl border border-gray-100 bg-white p-4 shadow-2xl">
+          <div className="mb-4 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => changeMonth(-1)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-[#0F2C23]"
+              aria-label="Previous month"
+            >
+              <ChevronLeft size={16} />
+            </button>
+
+            <p className="text-sm font-bold text-[#0F2C23]">
+              {monthLabel(viewDate)}
+            </p>
+
+            <button
+              type="button"
+              onClick={() => changeMonth(1)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-[#0F2C23]"
+              aria-label="Next month"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+
+          <div className="mb-2 grid grid-cols-7 text-center">
+            {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((day) => (
+              <span
+                key={day}
+                className="py-1 text-[10px] font-bold uppercase text-gray-400"
+              >
+                {day}
+              </span>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-1">
+            {calendarDays.map((date) => {
+              const dateValue = toDateValue(date);
+              const selected = selectedDate
+                ? isSameDate(date, selectedDate)
+                : false;
+              const outsideMonth = date.getMonth() !== viewDate.getMonth();
+              const disabled = isDisabled(date);
+
+              return (
+                <button
+                  key={dateValue}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => {
+                    onChange(dateValue);
+                    setIsOpen(false);
+                  }}
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold transition-colors ${
+                    selected
+                      ? "bg-[#0F2C23] text-white shadow-sm"
+                      : outsideMonth
+                        ? "text-gray-300 hover:bg-gray-50"
+                        : "text-gray-700 hover:bg-[#f8f3eb] hover:text-[#0F2C23]"
+                  } disabled:cursor-not-allowed disabled:text-gray-200 disabled:hover:bg-transparent`}
+                >
+                  {date.getDate()}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 flex items-center justify-end border-t border-gray-100 pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                const todayValue = toDateValue(new Date());
+                const nextValue = max && max < todayValue ? max : todayValue;
+                const nextDate = parseDate(nextValue);
+
+                if (nextDate && !isDisabled(nextDate)) {
+                  onChange(nextValue);
+                }
+
+                setIsOpen(false);
+              }}
+              className="text-xs font-bold text-[#0F2C23] transition-colors hover:text-[#b89565]"
+            >
+              Today
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const getCapacity = (
   room: RoomOption,
@@ -310,19 +575,15 @@ export default function BookingDetails({
               <span className="text-red-500">*</span>
             </label>
 
-            <div className="relative">
-              <CalendarDays
-                size={17}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-              />
-
-              <input
-                type="date"
-                value={checkInDate}
-                onChange={(event) => setCheckInDate(event.target.value)}
-                className={`${inputClass} pl-10`}
-              />
-            </div>
+            <BookingDatePicker
+              value={checkInDate}
+              onChange={setCheckInDate}
+              ariaLabel={
+                bookingType === "Room Booking" || needRoom
+                  ? "Select arrival date"
+                  : "Select event start date"
+              }
+            />
           </div>
 
           {(bookingType === "Room Booking" ||
@@ -336,20 +597,16 @@ export default function BookingDetails({
                 <span className="text-red-500">*</span>
               </label>
 
-              <div className="relative">
-                <CalendarDays
-                  size={17}
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-                />
-
-                <input
-                  type="date"
-                  min={checkInDate || undefined}
-                  value={checkOutDate}
-                  onChange={(event) => setCheckOutDate(event.target.value)}
-                  className={`${inputClass} pl-10`}
-                />
-              </div>
+              <BookingDatePicker
+                value={checkOutDate}
+                min={checkInDate || undefined}
+                onChange={setCheckOutDate}
+                ariaLabel={
+                  bookingType === "Wedding & Event Booking"
+                    ? "Select event end date"
+                    : "Select departure date"
+                }
+              />
 
               {sameDayStay && (
                 <p className="mt-2 text-xs font-medium text-amber-700">
