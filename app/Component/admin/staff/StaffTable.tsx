@@ -229,7 +229,7 @@ export default function StaffTable({
         </div>
       </div>
 
-      <div className="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between gap-4 text-sm text-gray-500">
+      <div className="w-full shrink-0 flex items-center justify-between gap-4 bg-[#f8faf9] border-t border-gray-100 text-sm text-gray-500 p-4 sm:p-5">
         <div>
           {!isLoading && pagination.totalItems > 0 ? (
             <p className="whitespace-nowrap">

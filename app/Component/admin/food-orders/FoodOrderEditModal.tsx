@@ -441,19 +441,21 @@ export default function FoodOrderEditModal({
                   />
                 </div>
 
-                <FoodOrderSummary
-                  guestName={guestName}
-                  phoneCode={phoneCode}
-                  phoneNumber={phoneNumber}
-                  items={items}
-                  subtotal={financials.subtotal}
-                  discount={financials.discount}
-                  taxableAmount={financials.taxableAmount}
-                  taxDetails={financials.taxDetails}
-                  grandTotal={financials.grandTotal}
-                  paymentMethod={paymentMethod}
-                  paymentStatus={paymentStatus}
-                />
+                <div className="w-full self-start lg:sticky lg:top-0">
+                  <FoodOrderSummary
+                    guestName={guestName}
+                    phoneCode={phoneCode}
+                    phoneNumber={phoneNumber}
+                    items={items}
+                    subtotal={financials.subtotal}
+                    discount={financials.discount}
+                    taxableAmount={financials.taxableAmount}
+                    taxDetails={financials.taxDetails}
+                    grandTotal={financials.grandTotal}
+                    paymentMethod={paymentMethod}
+                    paymentStatus={paymentStatus}
+                  />
+                </div>
               </div>
             </div>
 

@@ -6,27 +6,25 @@ export async function POST() {
     message: "Logged out successfully.",
   });
 
-  for (const name of [
-    "authToken",
-    "panel_session",
-    "role",
-    "token",
-    "user",
-  ]) {
-    response.cookies.set({
-      name,
-      value: "",
-      path: "/",
-      maxAge: 0,
-      sameSite: "lax",
-      httpOnly:
-        name === "authToken" ||
-        name === "panel_session",
-      secure:
-        process.env.NODE_ENV ===
-        "production",
-    });
-  }
+  response.cookies.set({
+    name: "authToken",
+    value: "",
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0,
+  });
+
+  response.cookies.set({
+    name: "role",
+    value: "",
+    httpOnly: false,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0,
+  });
 
   return response;
 }

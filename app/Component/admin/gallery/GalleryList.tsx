@@ -13,7 +13,7 @@ export type GalleryImage = {
   alt?: string;
 };
 
-export type GalleryDeleteTarget = {
+export type GalleryDeleteImage = {
   id: number;
   title: string;
   src: string;
@@ -60,7 +60,7 @@ type GalleryListProps = {
   deletingId: number | null;
   onCategoryChange: (category: GalleryFilter) => void;
   onRefresh: () => void;
-  onDelete: (target: GalleryDeleteTarget) => Promise<boolean>;
+  onDelete: (target: GalleryDeleteImage) => Promise<boolean>;
 };
 
 export default function GalleryList({
@@ -77,12 +77,12 @@ export default function GalleryList({
 }: GalleryListProps) {
   const [previewImage, setPreviewImage] = useState<GalleryImage | null>(null);
 
-  const [deleteTarget, setDeleteTarget] = useState<GalleryDeleteTarget | null>(
+  const [deleteImage, setDeleteImage] = useState<GalleryDeleteImage | null>(
     null,
   );
 
   useEffect(() => {
-    if (!previewImage && !deleteTarget) {
+    if (!previewImage && !deleteImage) {
       return;
     }
 
@@ -96,7 +96,7 @@ export default function GalleryList({
       }
 
       setPreviewImage(null);
-      setDeleteTarget(null);
+      setDeleteImage(null);
     };
 
     document.addEventListener("keydown", handleEscape);
@@ -106,17 +106,17 @@ export default function GalleryList({
 
       document.removeEventListener("keydown", handleEscape);
     };
-  }, [deleteTarget, deletingId, previewImage]);
+  }, [deleteImage, deletingId, previewImage]);
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget || deletingId !== null) {
+    if (!deleteImage || deletingId !== null) {
       return;
     }
 
-    const deleted = await onDelete(deleteTarget);
+    const deleted = await onDelete(deleteImage);
 
     if (deleted) {
-      setDeleteTarget(null);
+      setDeleteImage(null);
     }
   };
 
@@ -246,6 +246,7 @@ export default function GalleryList({
                       src={image.src}
                       alt={image.alt || image.title || "Gallery image"}
                       fill
+                      loading="eager"
                       sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                       className="object-cover transition-transform duration-300 group-hover:scale-105"
                     />
@@ -264,7 +265,7 @@ export default function GalleryList({
                       <button
                         type="button"
                         onClick={() =>
-                          setDeleteTarget({
+                          setDeleteImage({
                             id: image.id,
                             title: image.title,
                             src: image.src,
@@ -363,6 +364,7 @@ export default function GalleryList({
                   sizes="(max-width: 1024px) 100vw, 960px"
                   className="object-contain"
                   priority
+                  loading="eager"
                 />
               </div>
             </div>
@@ -384,12 +386,12 @@ export default function GalleryList({
         </div>
       )}
 
-      {deleteTarget && (
+      {deleteImage && (
         <div
           className="fixed inset-0 z-[130] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && deletingId === null) {
-              setDeleteTarget(null);
+              setDeleteImage(null);
             }
           }}
           role="dialog"
@@ -410,7 +412,7 @@ export default function GalleryList({
 
               <button
                 type="button"
-                onClick={() => setDeleteTarget(null)}
+                onClick={() => setDeleteImage(null)}
                 disabled={deletingId !== null}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034] disabled:opacity-50"
                 aria-label="Close delete confirmation"
@@ -423,8 +425,8 @@ export default function GalleryList({
               <div className="flex items-start gap-4">
                 <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-gray-200 bg-gray-100">
                   <Image
-                    src={deleteTarget.src}
-                    alt={deleteTarget.title || "Image to delete"}
+                    src={deleteImage.src}
+                    alt={deleteImage.title || "Image to delete"}
                     fill
                     sizes="96px"
                     className="object-cover"
@@ -433,7 +435,7 @@ export default function GalleryList({
 
                 <div className="min-w-0">
                   <h3 className="truncate font-bold text-gray-900">
-                    {deleteTarget.title || "Untitled image"}
+                    {deleteImage.title || "Untitled image"}
                   </h3>
 
                   <p className="mt-1 text-sm leading-6 text-gray-500">
@@ -447,7 +449,7 @@ export default function GalleryList({
             <div className="flex flex-col-reverse gap-3 border-t border-gray-100 bg-gray-50 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
               <button
                 type="button"
-                onClick={() => setDeleteTarget(null)}
+                onClick={() => setDeleteImage(null)}
                 disabled={deletingId !== null}
                 className="rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-100 disabled:opacity-50"
               >

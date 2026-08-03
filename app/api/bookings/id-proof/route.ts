@@ -4,6 +4,10 @@ import { NextResponse } from "next/server";
 
 import { s3Client } from "@/lib/aws";
 
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -17,6 +21,16 @@ const allowedTypes = new Map<string, string>([
 ]);
 
 export async function POST(req: Request) {
+  const authorization =
+    await requirePermissionApi(
+      "bookings",
+      "add",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+  
   try {
     const formData = await req.formData();
     const file = formData.get("file");

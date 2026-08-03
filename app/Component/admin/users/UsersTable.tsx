@@ -34,7 +34,6 @@ export type Pagination = {
 };
 
 export type StatusFilter = "All" | "Active" | "Inactive";
-
 export type RoleFilter = "All" | PanelUserRole;
 
 type UsersTableProps = {
@@ -189,7 +188,7 @@ export default function UsersTable({
         </button>
       </div>
 
-      <div className="flex flex-col gap-2 border-b border-gray-100 bg-[#f8faf9] px-4 py-3 text-sm text-gray-500 sm:flex-row sm:items-center sm:justify-between">
+      <div className="w-full shrink-0 flex items-center justify-between gap-4 bg-[#f8faf9] border-t border-gray-100 text-sm text-gray-500 p-4 sm:p-5">
         <p>
           {!isLoading && pagination.totalItems > 0
             ? `Showing ${startEntry} to ${endEntry} of ${pagination.totalItems} users`
@@ -368,6 +367,36 @@ export default function UsersTable({
             </tbody>
           </table>
         )}
+      </div>
+
+      <div className="flex items-center justify-center border-t border-gray-100 bg-white p-4 sm:p-5">
+        <div className="flex items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => onPageChange(Math.max(currentPage - 1, 1))}
+            disabled={currentPage === 1 || isLoading}
+            className="flex h-10 items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ChevronLeft size={17} />
+            Prev
+          </button>
+
+          <div className="flex h-10 min-w-10 items-center justify-center rounded-lg bg-[#0F2C23] px-4 text-sm font-semibold text-white shadow-sm">
+            {currentPage}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onPageChange(Math.min(currentPage + 1, totalPages))}
+            disabled={
+              currentPage === totalPages || totalPages === 0 || isLoading
+            }
+            className="flex h-10 items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Next
+            <ChevronRight size={17} />
+          </button>
+        </div>
       </div>
     </div>
   );

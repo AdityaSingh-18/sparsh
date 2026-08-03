@@ -16,12 +16,19 @@ import {
   PartyPopper,
   HandPlatter,
   WavesLadder,
+  AlertTriangle,
+  Loader2,
+  X,
 } from "lucide-react";
 
 import EditBookingModal from "../../Component/admin/bookings/EditBookingModal";
 import BookingViewModal from "../../Component/admin/bookings/BookingViewModal";
 import BookingsTable from "../../Component/admin/bookings/BookingsTable";
 import BookingDeleteModal from "../../Component/admin/bookings/BookingDeleteModal";
+
+import {
+  useDashboardAccess,
+} from "@/lib/auth/DashboardAccessContext";
 
 const normalizeFloor = (value: unknown) => {
   if (value === null || value === undefined || String(value).trim() === "") {
@@ -73,6 +80,11 @@ type QuickDateFilter =
 type BookingStatus = "Booked" | "Checked In" | "Checked Out";
 
 export default function BookingsPage() {
+  const { can } = useDashboardAccess();
+
+  const canAdd = can("bookings", "add");
+  const canEdit = can("bookings", "edit");
+  const canDelete = can("bookings", "delete");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [selectedBooking, setSelectedBooking] = useState<any>(null);
@@ -80,6 +92,9 @@ export default function BookingsPage() {
   const [bookingToDelete, setBookingToDelete] = useState<any>(null);
   const [isDeletingBooking, setIsDeletingBooking] = useState(false);
   const [updatingStatusId, setUpdatingStatusId] = useState<number | null>(null);
+  const [checkoutBookingId, setCheckoutBookingId] = useState<number | null>(
+    null,
+  );
 
   const [dbBookings, setDbBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -111,6 +126,30 @@ export default function BookingsPage() {
     totalItems: 0,
     totalPages: 0,
   });
+
+  useEffect(() => {
+    if (checkoutBookingId === null) return;
+
+    const previousOverflow = document.body.style.overflow;
+
+    document.body.style.overflow = "hidden";
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (
+        event.key === "Escape" &&
+        updatingStatusId !== checkoutBookingId
+      ) {
+        setCheckoutBookingId(null);
+      }
+    };
+
+    window.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [checkoutBookingId, updatingStatusId]);
 
   const handleDownloadExcel = async () => {
     try {
@@ -530,6 +569,10 @@ export default function BookingsPage() {
   ]);
 
   const openModal = (booking: any) => {
+    if (!canEdit) {
+      return;
+    }
+
     setSelectedBooking(booking);
     setIsViewModalOpen(false);
     setIsModalOpen(true);
@@ -551,17 +594,16 @@ export default function BookingsPage() {
     setSelectedBooking(null);
   };
 
-  const handleBookingStatusUpdate = async (
+  const updateBookingStatus = async (
     bookingDbId: number,
     status: BookingStatus,
-  ) => {
-    if (
-      status === "Checked Out" &&
-      !window.confirm(
-        "Check out this guest? The assigned room will be marked as cleaning pending.",
-      )
-    ) {
-      return;
+  ): Promise<boolean> => {
+    if (!canEdit) {
+      toast.error(
+        "You do not have permission to update bookings.",
+      );
+
+      return false;
     }
 
     setUpdatingStatusId(bookingDbId);
@@ -583,22 +625,69 @@ export default function BookingsPage() {
       if (!response.ok || !result.success) {
         toast.error(result.error || "Failed to update booking status.");
 
-        return;
+        return false;
       }
 
       toast.success(result.message || "Booking status updated successfully.");
-
       setRefreshKey((previous) => previous + 1);
+
+      return true;
     } catch (error) {
       console.warn("Booking status request failed:", error);
 
       toast.error("Unable to update booking status. Please try again.");
+
+      return false;
     } finally {
       setUpdatingStatusId(null);
     }
   };
 
+  const handleBookingStatusUpdate = async (
+    bookingDbId: number,
+    status: BookingStatus,
+  ) => {
+    if (!canEdit) {
+      toast.error(
+        "You do not have permission to update bookings.",
+      );
+
+      return;
+    }
+
+    if (status === "Checked Out") {
+      setCheckoutBookingId(bookingDbId);
+      return;
+    }
+
+    await updateBookingStatus(
+      bookingDbId,
+      status,
+    );
+  };
+
+  const handleConfirmCheckout = async () => {
+    if (checkoutBookingId === null) return;
+
+    const success = await updateBookingStatus(
+      checkoutBookingId,
+      "Checked Out",
+    );
+
+    if (success) {
+      setCheckoutBookingId(null);
+    }
+  };
+
   const handleDeleteBooking = async () => {
+    if (!canDelete) {
+      toast.error(
+        "You do not have permission to delete bookings.",
+      );
+
+      return;
+    }
+
     const bookingDbId = Number(bookingToDelete?.dbId);
 
     if (!Number.isInteger(bookingDbId) || bookingDbId <= 0) {
@@ -749,13 +838,15 @@ export default function BookingsPage() {
           </div>
         </div>
 
-        <Link
-          href="/dashboard/bookings/new"
-          className="w-full md:w-auto bg-[#0F2C23] text-white px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 hover:bg-[#1a4034] transition-colors shadow-md text-sm font-medium shrink-0"
-        >
-          <Plus size={18} />
-          New Booking
-        </Link>
+        {canAdd && (
+          <Link
+            href="/dashboard/bookings/new"
+            className="w-full md:w-auto bg-[#0F2C23] text-white px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 hover:bg-[#1a4034] transition-colors shadow-md text-sm font-medium shrink-0"
+          >
+            <Plus size={18} />
+            New Booking
+          </Link>
+        )}
       </div>
 
       {/* Stats Cards */}
@@ -819,6 +910,8 @@ export default function BookingsPage() {
       </div>
 
       <BookingsTable
+        canEdit={canEdit}
+        canDelete={canDelete}
         bookings={dbBookings}
         loading={loading}
         searchTerm={searchTerm}
@@ -855,7 +948,7 @@ export default function BookingsPage() {
         <BookingViewModal booking={selectedBooking} onClose={closeViewModal} />
       )}
 
-      {isDeleteModalOpen && bookingToDelete && (
+      {canDelete && isDeleteModalOpen && bookingToDelete && (
         <BookingDeleteModal
           bookingToDelete={bookingToDelete}
           setIsDeleteModalOpen={setIsDeleteModalOpen}
@@ -864,8 +957,100 @@ export default function BookingsPage() {
         />
       )}
 
+      {checkoutBookingId !== null && (
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              updatingStatusId !== checkoutBookingId
+            ) {
+              setCheckoutBookingId(null);
+            }
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="checkout-confirm-title"
+          aria-describedby="checkout-confirm-description"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#b89565]">
+                  Booking status
+                </p>
+
+                <h2
+                  id="checkout-confirm-title"
+                  className="mt-0.5 font-serif text-xl font-bold text-[#0F2C23]"
+                >
+                  Confirm Checkout
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setCheckoutBookingId(null)}
+                disabled={updatingStatusId === checkoutBookingId}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label="Close checkout confirmation"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="px-5 py-6 sm:px-6">
+              <div className="flex items-start gap-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+                  <AlertTriangle size={22} />
+                </div>
+
+                <div>
+                  <h3 className="font-semibold text-gray-900">
+                    Check out this guest?
+                  </h3>
+
+                  <p
+                    id="checkout-confirm-description"
+                    className="mt-1 text-sm leading-6 text-gray-500"
+                  >
+                    The booking status will change to Checked Out and the assigned room will be marked as cleaning pending.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col-reverse gap-3 border-t border-gray-100 bg-gray-50 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+              <button
+                type="button"
+                onClick={() => setCheckoutBookingId(null)}
+                disabled={updatingStatusId === checkoutBookingId}
+                className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={handleConfirmCheckout}
+                disabled={updatingStatusId === checkoutBookingId}
+                className="flex items-center justify-center gap-2 rounded-xl bg-[#0F2C23] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {updatingStatusId === checkoutBookingId && (
+                  <Loader2 size={16} className="animate-spin" />
+                )}
+
+                {updatingStatusId === checkoutBookingId
+                  ? "Checking Out..."
+                  : "Confirm Checkout"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Edit Modal */}
-      {isModalOpen && selectedBooking && (
+      {canEdit && isModalOpen && selectedBooking && (
         <EditBookingModal
           booking={selectedBooking}
           onClose={closeModal}

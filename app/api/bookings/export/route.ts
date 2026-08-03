@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
+
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
@@ -16,6 +20,16 @@ const isValidDateValue = (value: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 export async function GET(req: Request) {
+  const authorization =
+    await requirePermissionApi(
+      "bookings",
+      "view",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+  
   try {
     const { searchParams } = new URL(req.url);
 

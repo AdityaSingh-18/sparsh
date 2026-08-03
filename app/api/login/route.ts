@@ -3,6 +3,7 @@ import type { RowDataPacket } from "mysql2";
 import { NextResponse } from "next/server";
 
 import { pool } from "@/lib/db";
+import { normalizeUserRole, type UserRole } from "@/lib/auth/authTypes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,38 +15,14 @@ type LoginBody = {
   rememberMe?: unknown;
 };
 
-type LoginRole =
-  | "superadmin"
-  | "admin"
-  | "manager"
-  | "housekeeper"
-  | "chef";
-
 type UserRow = RowDataPacket & {
   id: number;
   name: string;
+  email: string;
   phone: string;
   role: string;
   password: string;
   status: string | null;
-};
-
-const normalizeRole = (value: unknown): LoginRole | null => {
-  const role = String(value || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[\s-]+/g, "_");
-
-  if (
-    role === "superadmin" ||
-    role === "admin" ||
-    role === "manager" ||
-    role === "housekeeper" ||
-    role === "chef"
-  ) {
-    return role;
-  }
-  return null;
 };
 
 const getAuthSecret = () => {
@@ -64,10 +41,10 @@ const createAuthToken = async ({
   rememberMe,
 }: {
   userId: number;
-  role: LoginRole;
+  role: UserRole;
   rememberMe: boolean;
-}) => {
-  return new SignJWT({
+}) =>
+  new SignJWT({
     userId,
     role,
   })
@@ -79,13 +56,15 @@ const createAuthToken = async ({
     .setIssuedAt()
     .setExpirationTime(rememberMe ? "30d" : "8h")
     .sign(getAuthSecret());
-};
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as LoginBody;
+
     const phone = String(body.phone ?? "").trim();
+
     const password = String(body.password ?? "");
+
     const rememberMe = body.rememberMe === true;
 
     if (!phone || !password) {
@@ -103,6 +82,7 @@ export async function POST(request: Request) {
           SELECT
             id,
             name,
+            email,
             phone,
             role,
             password,
@@ -127,9 +107,10 @@ export async function POST(request: Request) {
     }
 
     /*
-      This keeps your existing plaintext password behavior unchanged.
-      Replace this with bcrypt.compare() after migrating stored passwords.
-    */
+     * This preserves the project's existing plaintext
+     * password behaviour. Replace this comparison with
+     * bcrypt.compare() after stored passwords are hashed.
+     */
     const passwordMatches = password === String(user.password);
 
     if (!passwordMatches) {
@@ -142,11 +123,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const normalizedStatus = String(user.status ?? "")
-      .trim()
-      .toLowerCase();
+    const isActive =
+      String(user.status || "")
+        .trim()
+        .toLowerCase() === "active";
 
-    if (normalizedStatus && normalizedStatus !== "active") {
+    if (!isActive) {
       return NextResponse.json(
         {
           status: "Failed",
@@ -156,7 +138,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const role = normalizeRole(user.role);
+    const role = normalizeUserRole(user.role);
+
     if (!role) {
       return NextResponse.json(
         {
@@ -173,6 +156,15 @@ export async function POST(request: Request) {
       rememberMe,
     });
 
+    await pool.execute(
+      `
+        UPDATE users
+        SET last_login_at = NOW()
+        WHERE id = ?
+      `,
+      [user.id],
+    );
+
     const maxAge = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 8;
 
     const response = NextResponse.json({
@@ -181,14 +173,12 @@ export async function POST(request: Request) {
       user: {
         id: Number(user.id),
         name: user.name,
+        email: user.email,
         phone: user.phone,
         role,
       },
     });
 
-    /*
-     This signed, HTTP-only cookie is what middleware, requireAdminPage() and requireAdminApi() use.
-    */
     response.cookies.set({
       name: "authToken",
       value: authToken,
@@ -200,9 +190,9 @@ export async function POST(request: Request) {
     });
 
     /*
-     Keep the role cookie for existing layouts/components that still read it.
-     Authorization must not rely on this unsigned cookie.
-    */
+     * Kept only for older UI code. Authorization uses
+     * the signed authToken cookie, never this cookie.
+     */
     response.cookies.set({
       name: "role",
       value: role,

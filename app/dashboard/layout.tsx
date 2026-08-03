@@ -4,7 +4,11 @@ import React, { useEffect, useState } from "react";
 
 import Link from "next/link";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { DashboardAccessProvider } from "@/lib/auth/DashboardAccessContext";
+import type { AuthenticatedUser } from "@/lib/auth/authTypes";
+
+import type { PermissionMap } from "@/lib/auth/permissions";
 
 import {
   TreePine,
@@ -25,11 +29,12 @@ import {
   LockOpen,
 } from "lucide-react";
 
-type User = {
-  id: number;
-  name: string;
-  role: string;
-  phone: string;
+type CurrentUserResponse = {
+  success: boolean;
+  user?: AuthenticatedUser;
+  permissions?: PermissionMap;
+  canAccessDashboard?: boolean;
+  error?: string;
 };
 
 const menuItems = [
@@ -101,24 +106,68 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
 
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<AuthenticatedUser | null>(null);
+
+  const [permissions, setPermissions] = useState<PermissionMap | null>(null);
+
+  const [isAccessLoading, setIsAccessLoading] = useState(true);
+
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
+    let isCancelled = false;
 
-    if (!storedUser) return;
+    const loadDashboardAccess = async () => {
+      try {
+        const response = await fetch("/api/auth/me", {
+          cache: "no-store",
+          credentials: "same-origin",
+        });
 
-    try {
-      setUser(JSON.parse(storedUser));
-    } catch (error) {
-      console.error("Failed to parse stored user:", error);
+        const result = (await response.json()) as CurrentUserResponse;
 
-      localStorage.removeItem("user");
-    }
+        if (!response.ok || !result.success || !result.user) {
+          window.location.replace("/login");
+
+          return;
+        }
+
+        if (!result.canAccessDashboard) {
+          window.location.replace("/login");
+
+          return;
+        }
+
+        if (!result.permissions) {
+          throw new Error("Permissions were not returned.");
+        }
+
+        if (!isCancelled) {
+          setUser(result.user);
+
+          setPermissions(result.permissions);
+
+          localStorage.setItem("user", JSON.stringify(result.user));
+        }
+      } catch (error) {
+        console.error("Dashboard access error:", error);
+
+        window.location.replace("/login");
+      } finally {
+        if (!isCancelled) {
+          setIsAccessLoading(false);
+        }
+      }
+    };
+
+    loadDashboardAccess();
+
+    return () => {
+      isCancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -166,31 +215,52 @@ export default function DashboardLayout({
     return pathname === path || pathname.startsWith(`${path}/`);
   };
 
-  const clearCookie = (name: string) => {
-    document.cookie = `${name}=; Max-Age=0; path=/; SameSite=Lax`;
-  };
-
   const requestLogout = () => {
     setIsMobileSidebarOpen(false);
     setIsLogoutConfirmOpen(true);
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem("user");
-    localStorage.removeItem("token");
-    localStorage.removeItem("authToken");
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
 
-    clearCookie("role");
-    clearCookie("token");
-    clearCookie("authToken");
-    clearCookie("user");
+    setIsLoggingOut(true);
 
-    setUser(null);
-    setIsLogoutConfirmOpen(false);
-    setIsMobileSidebarOpen(false);
+    try {
+      const response = await fetch("/api/logout", {
+        method: "POST",
+        cache: "no-store",
+        credentials: "same-origin",
+      });
 
-    router.replace("/login");
-    router.refresh();
+      const result = (await response.json()) as {
+        success?: boolean;
+        error?: string;
+      };
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || "Failed to log out.");
+      }
+
+      localStorage.removeItem("user");
+      localStorage.removeItem("role");
+      localStorage.removeItem("token");
+      localStorage.removeItem("authToken");
+
+      setUser(null);
+      setIsLogoutConfirmOpen(false);
+      setIsMobileSidebarOpen(false);
+
+      /*
+       * Use a complete browser navigation after the
+       * server clears the HttpOnly authToken cookie.
+       * This also removes any cached dashboard state.
+       */
+      window.location.replace("/login");
+    } catch (error) {
+      console.error("Logout failed:", error);
+
+      setIsLoggingOut(false);
+    }
   };
 
   const SidebarContent = () => (
@@ -247,201 +317,213 @@ export default function DashboardLayout({
     </div>
   );
 
+  if (isAccessLoading || !user || !permissions) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF8F6]">
+        <p className="text-sm font-medium text-gray-500">
+          Loading dashboard...
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex min-h-screen bg-[#FAF8F6] font-sans text-[#0f2c23]">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[280px] border-r border-[#b89565]/20 bg-[#0F2C23] text-white lg:block">
-        <SidebarContent />
-      </aside>
+    <DashboardAccessProvider user={user} permissions={permissions}>
+      <div className="flex min-h-screen bg-[#FAF8F6] font-sans text-[#0f2c23]">
+        <aside className="fixed inset-y-0 left-0 z-40 hidden w-[280px] border-r border-[#b89565]/20 bg-[#0F2C23] text-white lg:block">
+          <SidebarContent />
+        </aside>
 
-      {isMobileSidebarOpen && (
-        <div className="fixed inset-0 z-[70] lg:hidden">
-          <button
-            type="button"
-            aria-label="Close sidebar overlay"
-            onClick={() => setIsMobileSidebarOpen(false)}
-            className="absolute inset-0 bg-black/55 backdrop-blur-sm"
-          />
-
-          <aside className="relative h-full w-[280px] max-w-[86vw] bg-[#0F2C23] text-white shadow-2xl">
+        {isMobileSidebarOpen && (
+          <div className="fixed inset-0 z-[70] lg:hidden">
             <button
               type="button"
+              aria-label="Close sidebar overlay"
               onClick={() => setIsMobileSidebarOpen(false)}
-              className="absolute right-4 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
-              aria-label="Close navigation"
-            >
-              <X size={18} />
-            </button>
+              className="absolute inset-0 bg-black/55 backdrop-blur-sm"
+            />
 
-            <SidebarContent />
-          </aside>
-        </div>
-      )}
-
-      <main className="flex min-h-screen min-w-0 flex-1 flex-col lg:ml-[280px]">
-        <header className="sticky top-0 z-50 border-b border-gray-100/80 bg-[#FAF8F6]/95 px-4 py-3 backdrop-blur-md sm:px-6 sm:py-4 lg:px-8">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
+            <aside className="relative h-full w-[280px] max-w-[86vw] bg-[#0F2C23] text-white shadow-2xl">
               <button
                 type="button"
-                onClick={() => setIsMobileSidebarOpen(true)}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-[#0F2C23] shadow-sm lg:hidden"
-                aria-label="Open navigation"
+                onClick={() => setIsMobileSidebarOpen(false)}
+                className="absolute right-4 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+                aria-label="Close navigation"
               >
-                <Menu size={20} />
+                <X size={18} />
               </button>
 
-              <div className="hidden min-w-0 lg:block">
-                <h2 className="truncate font-serif text-2xl font-bold text-[#0F2C23]">
+              <SidebarContent />
+            </aside>
+          </div>
+        )}
+
+        <main className="flex min-h-screen min-w-0 flex-1 flex-col lg:ml-[280px]">
+          <header className="sticky top-0 z-50 border-b border-gray-100/80 bg-[#FAF8F6]/95 px-4 py-3 backdrop-blur-md sm:px-6 sm:py-4 lg:px-8">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsMobileSidebarOpen(true)}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-[#0F2C23] shadow-sm lg:hidden"
+                  aria-label="Open navigation"
+                >
+                  <Menu size={20} />
+                </button>
+
+                <div className="hidden min-w-0 lg:block">
+                  <h2 className="truncate font-serif text-2xl font-bold text-[#0F2C23]">
+                    {getGreeting()}
+                    {user?.name ? `, ${user.name}` : ""} 👋🏼
+                  </h2>
+
+                  <p className="mt-0.5 truncate text-sm text-gray-500">
+                    Welcome back! Here's what's happening today.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex min-w-0 shrink-0 items-center gap-4">
+                <div className="hidden items-center gap-2 lg:flex">
+                  <CalendarDays size={18} className="shrink-0 text-[#b89565]" />
+
+                  <div className="leading-tight">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gray-400">
+                      Today
+                    </p>
+
+                    <p className="mt-0.5 whitespace-nowrap text-sm font-semibold text-[#0F2C23]">
+                      {getCurrentDate()}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex min-w-0 max-w-[230px] items-center gap-2 rounded-xl border border-gray-200/80 bg-white px-3 py-1.5 shadow-sm">
+                  <div className="flex h-10 w-10 shrink-0 text-lg items-center justify-center rounded-full border-2 border-bg-[#0F2C23] bg-[#0F2C23] font-bold uppercase text-[#b89565] shadow-sm">
+                    {(user?.name || "Admin User").trim().charAt(0)}
+                  </div>
+
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <p className="truncate text-sm font-bold text-[#0F2C23]">
+                      {user?.name || "Admin User"}
+                    </p>
+
+                    <p className="mt-1 truncate text-[9px] font-bold uppercase tracking-[0.14em] text-[#b89565] sm:text-[10px]">
+                      {user?.role || "Administrator"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-end justify-between gap-3 lg:hidden">
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate font-serif text-lg font-bold text-[#0F2C23] sm:text-xl">
                   {getGreeting()}
                   {user?.name ? `, ${user.name}` : ""} 👋🏼
                 </h2>
 
-                <p className="mt-0.5 truncate text-sm text-gray-500">
-                  Welcome back! Here's what's happening today.
+                <p className="mt-0.5 truncate text-xs text-gray-500 sm:text-sm">
+                  Here's what's happening today.
                 </p>
               </div>
-            </div>
 
-            <div className="flex min-w-0 shrink-0 items-center gap-4">
-              <div className="hidden items-center gap-2 lg:flex">
-                <CalendarDays size={18} className="shrink-0 text-[#b89565]" />
-
+              <div className="flex shrink-0 items-center gap-2 text-right">
                 <div className="leading-tight">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gray-400">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-gray-400">
                     Today
                   </p>
 
-                  <p className="mt-0.5 whitespace-nowrap text-sm font-semibold text-[#0F2C23]">
+                  <p className="mt-0.5 whitespace-nowrap text-xs font-semibold text-[#0F2C23] sm:text-sm">
                     {getCurrentDate()}
                   </p>
                 </div>
               </div>
-
-              <div className="flex min-w-0 max-w-[230px] items-center gap-2 rounded-xl border border-gray-200/80 bg-white px-3 py-1.5 shadow-sm">
-                <div className="flex h-10 w-10 shrink-0 text-lg items-center justify-center rounded-full border-2 border-bg-[#0F2C23] bg-[#0F2C23] font-bold uppercase text-[#b89565] shadow-sm">
-                  {(user?.name || "Admin User")
-                    .trim()
-                    .charAt(0)}
-                </div>
-
-                <div className="min-w-0 flex-1 leading-tight">
-                  <p className="truncate text-sm font-bold text-[#0F2C23]">
-                    {user?.name || "Admin User"}
-                  </p>
-
-                  <p className="mt-1 truncate text-[9px] font-bold uppercase tracking-[0.14em] text-[#b89565] sm:text-[10px]">
-                    {user?.role || "Administrator"}
-                  </p>
-                </div>
-              </div>
             </div>
+          </header>
+
+          <div className="min-w-0 flex-1 p-4 pt-4 sm:p-6 sm:pt-4 lg:p-8 lg:pt-4">
+            {children}
           </div>
+        </main>
 
-          <div className="mt-3 flex items-end justify-between gap-3 lg:hidden">
-            <div className="min-w-0 flex-1">
-              <h2 className="truncate font-serif text-lg font-bold text-[#0F2C23] sm:text-xl">
-                {getGreeting()}
-                {user?.name ? `, ${user.name}` : ""} 👋🏼
-              </h2>
-
-              <p className="mt-0.5 truncate text-xs text-gray-500 sm:text-sm">
-                Here's what's happening today.
-              </p>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-2 text-right">
-              <div className="leading-tight">
-                <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-gray-400">
-                  Today
-                </p>
-
-                <p className="mt-0.5 whitespace-nowrap text-xs font-semibold text-[#0F2C23] sm:text-sm">
-                  {getCurrentDate()}
-                </p>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        <div className="min-w-0 flex-1 p-4 pt-4 sm:p-6 sm:pt-4 lg:p-8 lg:pt-4">
-          {children}
-        </div>
-      </main>
-
-      {isLogoutConfirmOpen && (
-        <div
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setIsLogoutConfirmOpen(false);
-            }
-          }}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirm logout"
-        >
-          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#b89565]">
-                  Account session
-                </p>
-
-                <h2 className="mt-0.5 font-serif text-xl font-bold text-[#0F2C23]">
-                  Confirm Logout
-                </h2>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setIsLogoutConfirmOpen(false)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034]"
-                aria-label="Close logout confirmation"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="px-5 py-6 sm:px-6">
-              <div className="flex items-start gap-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-600">
-                  <LogOut size={21} />
-                </div>
-
+        {isLogoutConfirmOpen && (
+          <div
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                setIsLogoutConfirmOpen(false);
+              }
+            }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm logout"
+          >
+            <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+              <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
                 <div>
-                  <h3 className="font-semibold text-gray-900">
-                    Log out of your account?
-                  </h3>
-
-                  <p className="mt-1 text-sm leading-6 text-gray-500">
-                    You will be redirected to the login page and will need to
-                    sign in again to access the dashboard.
+                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#b89565]">
+                    Account session
                   </p>
+
+                  <h2 className="mt-0.5 font-serif text-xl font-bold text-[#0F2C23]">
+                    Confirm Logout
+                  </h2>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsLogoutConfirmOpen(false)}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034]"
+                  aria-label="Close logout confirmation"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="px-5 py-6 sm:px-6">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-600">
+                    <LogOut size={21} />
+                  </div>
+
+                  <div>
+                    <h3 className="font-semibold text-gray-900">
+                      Log out of your account?
+                    </h3>
+
+                    <p className="mt-1 text-sm leading-6 text-gray-500">
+                      You will be redirected to the login page and will need to
+                      sign in again to access the dashboard.
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="flex flex-col-reverse gap-3 border-t border-gray-100 bg-gray-50 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
-              <button
-                type="button"
-                onClick={() => setIsLogoutConfirmOpen(false)}
-                className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-100"
-              >
-                Stay Logged In
-              </button>
+              <div className="flex flex-col-reverse gap-3 border-t border-gray-100 bg-gray-50 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+                <button
+                  type="button"
+                  onClick={() => setIsLogoutConfirmOpen(false)}
+                  disabled={isLoggingOut}
+                  className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Stay Logged In
+                </button>
 
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-red-700"
-              >
-                <LogOut size={16} />
-                Logout
-              </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  disabled={isLoggingOut}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <LogOut size={16} />
+                  {isLoggingOut ? "Logging out..." : "Logout"}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </DashboardAccessProvider>
   );
 }

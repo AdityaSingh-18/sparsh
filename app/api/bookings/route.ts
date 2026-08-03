@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
+
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
@@ -580,6 +584,16 @@ const insertSubtypeRecords = async (
 };
 
 export async function GET(req: Request) {
+  const authorization =
+    await requirePermissionApi(
+      "bookings",
+      "view",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const { searchParams } = new URL(req.url);
 
@@ -920,6 +934,16 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const authorization =
+    await requirePermissionApi(
+      "bookings",
+      "add",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   let connection: any;
 
   try {
@@ -1168,6 +1192,16 @@ export async function POST(req: Request) {
 }
 
 export async function PUT(req: Request) {
+   const authorization =
+    await requirePermissionApi(
+      "bookings",
+      "edit",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   let connection: any;
 
   try {
@@ -1520,6 +1554,16 @@ export async function PUT(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const authorization =
+    await requirePermissionApi(
+      "bookings",
+      "edit",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   let connection: any;
 
   try {
@@ -1839,6 +1883,16 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const authorization =
+    await requirePermissionApi(
+      "bookings",
+      "delete",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+  
   let connection: any;
 
   try {

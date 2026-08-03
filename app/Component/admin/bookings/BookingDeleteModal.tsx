@@ -26,7 +26,7 @@ export default function BookingDeleteModal({
     "the guest";
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-md rounded-2xl bg-white px-8 py-6 text-center shadow-xl">
         <div className="flex w-full items-center justify-center gap-2 mb-2">
           <AlertTriangle
@@ -54,25 +54,24 @@ export default function BookingDeleteModal({
           </span>
         </p>
 
-        <div className="flex justify-center gap-4">
+        <div className="flex flex-col-reverse gap-3 border-t border-gray-100 bg-gray-50 sm:flex-row sm:justify-end">
           <button
             type="button"
             onClick={() => setIsDeleteModalOpen(false)}
             disabled={isDeleting}
-            className="w-full rounded-lg bg-gray-100 px-4 py-2 font-semibold cursor-pointer text-gray-700 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
           >
             Cancel
           </button>
 
           <button
             type="button"
-            onClick={handleDeleteBooking}
+            onClick={() => void handleDeleteBooking()}
             disabled={isDeleting}
-            className="flex w-full items-center justify-center gap-2 cursor-pointer rounded-lg bg-red-600 px-4 py-2 font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex min-w-[135px] items-center justify-center gap-2 rounded-lg bg-red-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {isDeleting && (
-              <Loader2 size={16} className="animate-spin" />
-            )}
+            {isDeleting && <Loader2 size={16} className="animate-spin" />}
+
             {isDeleting ? "Deleting..." : "Yes, Delete"}
           </button>
         </div>

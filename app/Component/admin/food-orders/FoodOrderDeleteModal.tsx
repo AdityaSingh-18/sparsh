@@ -71,11 +71,6 @@ export default function FoodOrderDeleteModal({
           ?
         </p>
 
-        <p className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-xs leading-5 text-red-700">
-          Managers cannot delete an order while the kitchen is preparing or
-          delivering it. This action cannot be undone.
-        </p>
-
         <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row">
           <button
             type="button"

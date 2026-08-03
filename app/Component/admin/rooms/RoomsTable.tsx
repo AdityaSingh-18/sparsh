@@ -248,7 +248,7 @@ export default function RoomsTable({
         </div>
       </div>
 
-      <div className="p-4 sm:p-5 border-t border-gray-100 flex items-center justify-between gap-4 text-sm text-gray-500 shrink-0 w-full">
+      <div className="shrink-0 w-full flex items-center justify-between gap-4 bg-[#f8faf9] border-t border-gray-100 text-sm text-gray-500 p-4 sm:p-5">
         <div>
           {!isLoading && (
             <p className="whitespace-nowrap">

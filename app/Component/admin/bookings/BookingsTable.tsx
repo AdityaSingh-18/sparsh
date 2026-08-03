@@ -40,6 +40,9 @@ type StatusMenuPosition = {
 };
 
 type BookingsTableProps = {
+  canEdit: boolean;
+  canDelete: boolean;
+
   bookings: any[];
   loading: boolean;
 
@@ -405,6 +408,8 @@ const getBookingStatusStyle = (status: BookingStatus) => {
 };
 
 export default function BookingsTable({
+  canEdit,
+  canDelete,
   bookings,
   loading,
   searchTerm,
@@ -510,14 +515,11 @@ export default function BookingsTable({
     };
 
     window.addEventListener("resize", closePositionedMenu);
-
     window.addEventListener("scroll", closePositionedMenu, true);
 
     return () => {
       document.removeEventListener("mousedown", handleOutsideClick);
-
       window.removeEventListener("resize", closePositionedMenu);
-
       window.removeEventListener("scroll", closePositionedMenu, true);
     };
   }, [openStatusMenuId]);
@@ -742,7 +744,7 @@ export default function BookingsTable({
       </div>
 
       {/* Result count and compact pagination */}
-      <div className="flex w-full shrink-0 items-center justify-between gap-4 border-b border-gray-100 p-4 text-sm text-gray-500 sm:p-5">
+      <div className="flex w-full shrink-0 items-center justify-between gap-4 bg-[#f8faf9] border-b border-gray-100 p-4 text-sm text-gray-500 sm:p-5">
         <div>
           {!loading && pagination.totalItems > 0 ? (
             <p className="whitespace-nowrap">
@@ -838,7 +840,7 @@ export default function BookingsTable({
                   checkInDate <= today;
 
                 const canManageStatus =
-                  usesRoom &&
+                  canEdit && usesRoom &&
                   Boolean(bookingStatus) &&
                   (canCheckIn ||
                     bookingStatus === "Checked In" ||
@@ -1082,27 +1084,31 @@ export default function BookingsTable({
                           <Eye size={16} />
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => onEdit(booking)}
-                          className="cursor-pointer rounded-lg border border-gray-200 bg-white p-2 transition-all hover:border-yellow-300 hover:text-yellow-600"
-                          title="Edit booking"
-                          aria-label={`Edit ${booking.id}`}
-                        >
-                          <Edit2 size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setBookingToDelete(booking);
-                            setIsDeleteModalOpen(true);
-                          }}
-                          className="cursor-pointer rounded-lg border border-gray-200 bg-white p-2 transition-all hover:border-red-300 hover:text-red-600"
-                          title="Delete booking"
-                          aria-label={`Delete ${booking.id}`}
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => onEdit(booking)}
+                            className="cursor-pointer rounded-lg border border-gray-200 bg-white p-2 transition-all hover:border-yellow-300 hover:text-yellow-600"
+                            title="Edit booking"
+                            aria-label={`Edit ${booking.id}`}
+                          >
+                            <Edit2 size={16} />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBookingToDelete(booking);
+                              setIsDeleteModalOpen(true);
+                            }}
+                            className="cursor-pointer rounded-lg border border-gray-200 bg-white p-2 transition-all hover:border-red-300 hover:text-red-600"
+                            title="Delete booking"
+                            aria-label={`Delete ${booking.id}`}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

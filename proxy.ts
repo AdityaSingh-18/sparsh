@@ -1,118 +1,82 @@
+import { jwtVerify, type JWTPayload } from "jose";
+import { NextRequest, NextResponse } from "next/server";
+
 import {
-  NextRequest,
-  NextResponse,
-} from "next/server";
+  getRoleHome,
+  normalizeUserRole,
+  type UserRole,
+} from "@/lib/auth/authTypes";
 
-type UserRole =
-  | "superadmin"
-  | "admin"
-  | "manager"
-  | "housekeeper"
-  | "chef";
+const getAuthSecret = () => {
+  const secret = process.env.AUTH_SECRET || process.env.JWT_SECRET;
 
-const normalizeRole = (
-  value: string | undefined,
-): UserRole | null => {
-  const role = String(value || "")
-    .trim()
-    .toLowerCase();
+  if (!secret) {
+    throw new Error("AUTH_SECRET or JWT_SECRET must be configured.");
+  }
 
-  const validRoles: UserRole[] = [
-    "superadmin",
-    "admin",
-    "manager",
-    "housekeeper",
-    "chef",
-  ];
-
-  return validRoles.includes(
-    role as UserRole,
-  )
-    ? (role as UserRole)
-    : null;
+  return new TextEncoder().encode(secret);
 };
 
-const getRoleHome = (
-  role: UserRole,
-): string => {
-  switch (role) {
-    case "chef":
-      return "/kitchen";
+const readAuthenticatedRole = async (
+  request: NextRequest,
+): Promise<UserRole | null> => {
+  const token = request.cookies.get("authToken")?.value;
 
-    case "housekeeper":
-      return "/housekeeping";
+  if (!token) {
+    return null;
+  }
 
-    case "superadmin":
-    case "admin":
-    case "manager":
-    default:
-      return "/dashboard";
+  try {
+    const { payload } = await jwtVerify(token, getAuthSecret());
+
+    return normalizeUserRole((payload as JWTPayload).role);
+  } catch {
+    return null;
   }
 };
 
-const getAllowedRoles = (
-  pathname: string,
-): UserRole[] | null => {
-  if (
-    pathname === "/dashboard" ||
-    pathname.startsWith("/dashboard/")
-  ) {
-    return [
-      "superadmin",
-      "admin",
-      "manager",
-    ];
+const getAllowedRoles = (pathname: string): UserRole[] | null => {
+  if (pathname === "/dashboard" || pathname.startsWith("/dashboard/")) {
+    return ["admin", "manager"];
   }
 
-  if (
-    pathname === "/kitchen" ||
-    pathname.startsWith("/kitchen/")
-  ) {
-    return [
-      "superadmin",
-      "chef",
-    ];
+  if (pathname === "/kitchen" || pathname.startsWith("/kitchen/")) {
+    return ["chef"];
   }
 
-  if (
-    pathname === "/housekeeping" ||
-    pathname.startsWith(
-      "/housekeeping/",
-    )
-  ) {
-    return [
-      "superadmin",
-      "housekeeper",
-    ];
+  if (pathname === "/housekeeping" || pathname.startsWith("/housekeeping/")) {
+    return ["housekeeper"];
   }
 
   return null;
 };
 
-export function proxy(
-  request: NextRequest,
-) {
-  const { pathname } =
-    request.nextUrl;
+export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
 
-  const role = normalizeRole(
-    request.cookies.get("role")?.value,
-  );
+  const role = await readAuthenticatedRole(request);
 
-  const allowedRoles =
-    getAllowedRoles(pathname);
+  const allowedRoles = getAllowedRoles(pathname);
 
   if (!role) {
     if (allowedRoles) {
-      const loginUrl = new URL(
-        "/login",
-        request.url,
-      );
+      const loginUrl = new URL("/login", request.url);
 
-      const response =
-        NextResponse.redirect(loginUrl);
+      const response = NextResponse.redirect(loginUrl);
 
-      response.cookies.delete("role");
+      response.cookies.set({
+        name: "authToken",
+        value: "",
+        path: "/",
+        maxAge: 0,
+      });
+
+      response.cookies.set({
+        name: "role",
+        value: "",
+        path: "/",
+        maxAge: 0,
+      });
 
       return response;
     }
@@ -121,24 +85,11 @@ export function proxy(
   }
 
   if (pathname === "/login") {
-    return NextResponse.redirect(
-      new URL(
-        getRoleHome(role),
-        request.url,
-      ),
-    );
+    return NextResponse.redirect(new URL(getRoleHome(role), request.url));
   }
 
-  if (
-    allowedRoles &&
-    !allowedRoles.includes(role)
-  ) {
-    return NextResponse.redirect(
-      new URL(
-        getRoleHome(role),
-        request.url,
-      ),
-    );
+  if (allowedRoles && !allowedRoles.includes(role)) {
+    return NextResponse.redirect(new URL(getRoleHome(role), request.url));
   }
 
   return NextResponse.next();

@@ -679,7 +679,7 @@ export default function FoodOrdersTable({
       </div>
 
       {/* Result count and compact pagination */}
-      <div className="flex w-full shrink-0 items-center justify-between gap-4 border-b border-gray-100 p-4 text-sm text-gray-500 sm:p-5">
+      <div className="flex w-full shrink-0 items-center justify-between gap-4 bg-[#f8faf9] border-b border-gray-100 p-4 text-sm text-gray-500 sm:p-5">
         <div>
           {!loading && pagination.totalItems > 0 ? (
             <p className="whitespace-nowrap">
