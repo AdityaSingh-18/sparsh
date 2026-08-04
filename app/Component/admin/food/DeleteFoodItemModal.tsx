@@ -19,7 +19,7 @@ type FoodItem = {
   image_url?: string | null;
 };
 
-type FoodItemDeleteModalProps = {
+type DeleteFoodItemModalProps = {
   foodItemToDelete: FoodItem;
   setIsDeleteModalOpen: (
     value: boolean,
@@ -28,12 +28,12 @@ type FoodItemDeleteModalProps = {
   isDeleting: boolean;
 };
 
-export default function FoodItemDeleteModal({
+export default function DeleteFoodItemModal({
   foodItemToDelete,
   setIsDeleteModalOpen,
   handleDeleteFoodItem,
   isDeleting,
-}: FoodItemDeleteModalProps) {
+}: DeleteFoodItemModalProps) {
   return (
     <div
       className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"

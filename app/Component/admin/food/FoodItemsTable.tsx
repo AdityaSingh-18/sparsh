@@ -28,6 +28,8 @@ type FoodItem = {
 };
 
 type FoodItemsTableProps = {
+  canEdit: boolean;
+  canDelete: boolean;
   searchTerm: string;
   setSearchTerm: (value: string) => void;
 
@@ -53,11 +55,8 @@ type FoodItemsTableProps = {
   openEditModal: (
     foodItem: FoodItem,
   ) => void;
-  setFoodItemToDelete: (
-    foodItem: FoodItem | null,
-  ) => void;
-  setIsDeleteModalOpen: (
-    value: boolean,
+  openDeleteModal: (
+    foodItem: FoodItem,
   ) => void;
 };
 
@@ -149,6 +148,8 @@ const getPlainText = (
     .trim();
 
 export default function FoodItemsTable({
+  canEdit,
+  canDelete,
   searchTerm,
   setSearchTerm,
   filterCategory,
@@ -165,8 +166,7 @@ export default function FoodItemsTable({
   handleRefresh,
   openViewModal,
   openEditModal,
-  setFoodItemToDelete,
-  setIsDeleteModalOpen,
+  openDeleteModal,
 }: FoodItemsTableProps) {
   return (
     <div className="relative flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
@@ -430,9 +430,7 @@ export default function FoodItemsTable({
                           <button
                             type="button"
                             onClick={() =>
-                              openViewModal(
-                                foodItem,
-                              )
+                              openViewModal(foodItem)
                             }
                             className="cursor-pointer rounded-lg border border-gray-200 bg-white p-2 transition-all hover:border-blue-300 hover:text-blue-600"
                             aria-label={`View ${foodItem.item_name}`}
@@ -443,40 +441,37 @@ export default function FoodItemsTable({
                             />
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openEditModal(
-                                foodItem,
-                              )
-                            }
-                            className="cursor-pointer rounded-lg border border-gray-200 bg-white p-2 transition-all hover:border-yellow-300 hover:text-yellow-600"
-                            aria-label={`Edit ${foodItem.item_name}`}
-                            title="Edit food item"
-                          >
-                            <Edit2
-                              size={16}
-                            />
-                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openEditModal(foodItem)
+                              }
+                              className="cursor-pointer rounded-lg border border-gray-200 bg-white p-2 transition-all hover:border-yellow-300 hover:text-yellow-600"
+                              aria-label={`Edit ${foodItem.item_name}`}
+                              title="Edit food item"
+                            >
+                              <Edit2
+                                size={16}
+                              />
+                            </button>
+                          )}
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFoodItemToDelete(
-                                foodItem,
-                              );
-                              setIsDeleteModalOpen(
-                                true,
-                              );
-                            }}
-                            className="cursor-pointer rounded-lg border border-gray-200 bg-white p-2 transition-all hover:border-red-300 hover:text-red-600"
-                            aria-label={`Delete ${foodItem.item_name}`}
-                            title="Delete food item"
-                          >
-                            <Trash2
-                              size={16}
-                            />
-                          </button>
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => 
+                                openDeleteModal(foodItem)
+                              }
+                              className="cursor-pointer rounded-lg border border-gray-200 bg-white p-2 transition-all hover:border-red-300 hover:text-red-600"
+                              aria-label={`Delete ${foodItem.item_name}`}
+                              title="Delete food item"
+                            >
+                              <Trash2
+                                size={16}
+                              />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

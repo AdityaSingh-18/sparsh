@@ -25,7 +25,7 @@ type FoodItem = {
   updated_at?: string | null;
 };
 
-type FoodItemViewModalProps = {
+type ViewFoodItemModalProps = {
   selectedFoodItem: FoodItem;
   closeViewModal: () => void;
 };
@@ -118,10 +118,10 @@ const isAvailablePrice = (
   );
 };
 
-export default function FoodItemViewModal({
+export default function ViewFoodItemModal({
   selectedFoodItem,
   closeViewModal,
-}: FoodItemViewModalProps) {
+}: ViewFoodItemModalProps) {
   const availableVariants =
     variantOptions
       .filter(({ key }) =>

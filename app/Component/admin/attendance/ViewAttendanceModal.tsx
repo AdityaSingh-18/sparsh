@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 
-type AttendanceViewModalProps = {
+type ViewAttendanceModalProps = {
   employeeId: string;
   onClose: () => void;
 };
@@ -40,10 +40,10 @@ type AttendanceStats = {
   totalDays: number;
 };
 
-export default function AttendanceViewModal({
+export default function ViewAttendanceModal({
   employeeId,
   onClose,
-}: AttendanceViewModalProps) {
+}: ViewAttendanceModalProps) {
   const currentMonthValue = new Date().toISOString().slice(0, 7);
   const monthInputRef = useRef<HTMLInputElement>(null);
 

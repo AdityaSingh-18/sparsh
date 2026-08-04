@@ -63,6 +63,10 @@ export type FoodOrderPagination = {
 type Props = {
   mode: "manager" | "chef";
   actorRole?: "admin" | "manager" | "chef";
+
+  canEdit?: boolean;
+  canDelete?: boolean;
+
   orders: FoodOrderListItem[];
   loading: boolean;
 
@@ -470,6 +474,8 @@ const getOrderStatusStyle = (status: FoodOrderListItem["status"]) => {
 export default function FoodOrdersTable({
   mode,
   actorRole = mode === "chef" ? "chef" : "manager",
+  canEdit = false,
+  canDelete = false,
   orders,
   loading,
   searchTerm,
@@ -743,7 +749,8 @@ export default function FoodOrdersTable({
               {orders.map((order) => {
                 const isUpdating = updatingOrderId === order.id;
 
-                const canDelete =
+                const canDeleteOrder =
+                  canDelete &&
                   mode === "manager" &&
                   Boolean(onDelete) &&
                   (actorRole === "admin" ||
@@ -860,6 +867,7 @@ export default function FoodOrdersTable({
                         </button>
 
                         {mode === "manager" &&
+                          canEdit &&
                           order.status === "requested" &&
                           onEdit && (
                             <button
@@ -874,6 +882,7 @@ export default function FoodOrdersTable({
                           )}
 
                         {mode === "manager" &&
+                          canEdit &&
                           order.status === "delivering" &&
                           onTransition && (
                             <button
@@ -946,7 +955,7 @@ export default function FoodOrdersTable({
                             </button>
                           )}
 
-                        {canDelete && onDelete && (
+                        {canDeleteOrder && onDelete && (
                           <button
                             type="button"
                             onClick={() => onDelete(order)}

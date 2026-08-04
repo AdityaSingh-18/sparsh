@@ -2,23 +2,32 @@ import {
   DeleteObjectCommand,
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
-import { randomUUID } from "node:crypto";
-import { NextResponse } from "next/server";
+import {
+  randomUUID,
+} from "node:crypto";
+import {
+  NextResponse,
+} from "next/server";
 
 import { s3Client } from "@/lib/aws";
 import { pool } from "@/lib/db";
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_FILE_SIZE =
+  5 * 1024 * 1024;
 
-const ALLOWED_IMAGE_TYPES = new Map<string, string>([
-  ["image/jpeg", ".jpg"],
-  ["image/png", ".png"],
-  ["image/webp", ".webp"],
-]);
+const ALLOWED_IMAGE_TYPES =
+  new Map<string, string>([
+    ["image/jpeg", ".jpg"],
+    ["image/png", ".png"],
+    ["image/webp", ".webp"],
+  ]);
 
 const GALLERY_CATEGORIES = [
   "pool",
@@ -31,9 +40,12 @@ type GalleryCategory =
   (typeof GALLERY_CATEGORIES)[number];
 
 const normalizeCategory = (
-  value: FormDataEntryValue | null,
+  value:
+    FormDataEntryValue | null,
 ): GalleryCategory | null => {
-  const category = String(value || "").trim();
+  const category = String(
+    value || "",
+  ).trim();
 
   return GALLERY_CATEGORIES.includes(
     category as GalleryCategory,
@@ -42,42 +54,80 @@ const normalizeCategory = (
     : null;
 };
 
-const categoryFolder: Record<GalleryCategory, string> = {
+const categoryFolder: Record<
+  GalleryCategory,
+  string
+> = {
   pool: "pool",
   rooms: "rooms",
   events: "events",
   gaming: "gaming",
 };
 
-const sanitizeFileName = (fileName: string) => {
+const sanitizeFileName = (
+  fileName: string,
+) => {
   const cleanedName = fileName
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9._-]/g, "-")
+    .replace(
+      /[^a-z0-9._-]/g,
+      "-",
+    )
     .replace(/-+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-  return cleanedName || "gallery-image";
+  return (
+    cleanedName ||
+    "gallery-image"
+  );
 };
 
-export async function POST(request: Request) {
-  let uploadedKey: string | null = null;
-
-  try {
-    const formData = await request.formData();
-
-    const fileEntry = formData.get("file");
-    const title = String(formData.get("title") || "").trim();
-    const subtitle = String(formData.get("subtitle") || "").trim();
-    const category = normalizeCategory(
-      formData.get("category"),
+export async function POST(
+  request: Request,
+) {
+  const authorization =
+    await requirePermissionApi(
+      "gallery",
+      "add",
     );
 
-    if (!(fileEntry instanceof File)) {
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
+  let uploadedKey:
+    string | null = null;
+
+  try {
+    const formData =
+      await request.formData();
+
+    const fileEntry =
+      formData.get("file");
+
+    const title = String(
+      formData.get("title") || "",
+    ).trim();
+
+    const subtitle = String(
+      formData.get("subtitle") ||
+        "",
+    ).trim();
+
+    const category =
+      normalizeCategory(
+        formData.get("category"),
+      );
+
+    if (
+      !(fileEntry instanceof File)
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "Gallery image file is required.",
+          error:
+            "Gallery image file is required.",
         },
         { status: 400 },
       );
@@ -87,7 +137,8 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Image title is required.",
+          error:
+            "Image title is required.",
         },
         { status: 400 },
       );
@@ -108,52 +159,79 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "The selected image file is empty.",
+          error:
+            "The selected image file is empty.",
         },
         { status: 400 },
       );
     }
 
-    const extension = ALLOWED_IMAGE_TYPES.get(
-      fileEntry.type,
-    );
+    const extension =
+      ALLOWED_IMAGE_TYPES.get(
+        fileEntry.type,
+      );
 
     if (!extension) {
       return NextResponse.json(
         {
           success: false,
-          error: "Only JPG, PNG and WEBP images are allowed.",
+          error:
+            "Only JPG, PNG and WEBP images are allowed.",
         },
         { status: 400 },
       );
     }
 
-    if (fileEntry.size > MAX_FILE_SIZE) {
+    if (
+      fileEntry.size >
+      MAX_FILE_SIZE
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "The image must be 5 MB or smaller.",
+          error:
+            "The image must be 5 MB or smaller.",
         },
         { status: 400 },
       );
     }
 
-    const bucketName = process.env.AWS_BUCKET_NAME;
-    const region = process.env.AWS_REGION;
+    const bucketName =
+      process.env.AWS_BUCKET_NAME;
 
-    if (!bucketName || !region) {
+    const region =
+      process.env.AWS_REGION;
+
+    if (
+      !bucketName ||
+      !region
+    ) {
       throw new Error(
         "AWS bucket configuration is missing.",
       );
     }
 
-    const safeFileName = sanitizeFileName(fileEntry.name);
+    const safeFileName =
+      sanitizeFileName(
+        fileEntry.name,
+      );
+
     const uniqueFileName =
-      `${Date.now()}-${randomUUID()}-${safeFileName}` +
-      `${safeFileName.endsWith(extension) ? "" : extension}`;
+      `${Date.now()}-` +
+      `${randomUUID()}-` +
+      `${safeFileName}` +
+      `${
+        safeFileName.endsWith(
+          extension,
+        )
+          ? ""
+          : extension
+      }`;
 
     uploadedKey =
-      `gallery/${categoryFolder[category]}/${uniqueFileName}`;
+      `gallery/` +
+      `${categoryFolder[category]}/` +
+      uniqueFileName;
 
     const buffer = Buffer.from(
       await fileEntry.arrayBuffer(),
@@ -164,14 +242,17 @@ export async function POST(request: Request) {
         Bucket: bucketName,
         Key: uploadedKey,
         Body: buffer,
-        ContentType: fileEntry.type,
+        ContentType:
+          fileEntry.type,
         ContentDisposition:
           `inline; filename="${safeFileName}"`,
       }),
     );
 
     const fileUrl =
-      `https://${bucketName}.s3.${region}.amazonaws.com/${uploadedKey}`;
+      `https://${bucketName}.s3.` +
+      `${region}.amazonaws.com/` +
+      uploadedKey;
 
     await pool.execute(
       `
@@ -184,7 +265,12 @@ export async function POST(request: Request) {
         )
         VALUES (?, ?, ?, ?)
       `,
-      [category, title, subtitle, fileUrl],
+      [
+        category,
+        title,
+        subtitle,
+        fileUrl,
+      ],
     );
 
     return NextResponse.json(
@@ -198,7 +284,9 @@ export async function POST(request: Request) {
   } catch (error: unknown) {
     if (uploadedKey) {
       try {
-        const bucketName = process.env.AWS_BUCKET_NAME;
+        const bucketName =
+          process.env
+            .AWS_BUCKET_NAME;
 
         if (bucketName) {
           await s3Client.send(
@@ -216,7 +304,10 @@ export async function POST(request: Request) {
       }
     }
 
-    console.error("Gallery Upload Error:", error);
+    console.error(
+      "Gallery Upload Error:",
+      error,
+    );
 
     return NextResponse.json(
       {

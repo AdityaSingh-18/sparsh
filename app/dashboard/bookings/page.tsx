@@ -21,10 +21,10 @@ import {
   X,
 } from "lucide-react";
 
-import EditBookingModal from "../../Component/admin/bookings/EditBookingModal";
-import BookingViewModal from "../../Component/admin/bookings/BookingViewModal";
 import BookingsTable from "../../Component/admin/bookings/BookingsTable";
-import BookingDeleteModal from "../../Component/admin/bookings/BookingDeleteModal";
+import EditBookingModal from "../../Component/admin/bookings/EditBookingModal";
+import ViewBookingModal from "../../Component/admin/bookings/ViewBookingModal";
+import DeleteBookingModal from "../../Component/admin/bookings/DeleteBookingModal";
 
 import {
   useDashboardAccess,
@@ -945,11 +945,11 @@ export default function BookingsPage() {
       />
 
       {isViewModalOpen && selectedBooking && (
-        <BookingViewModal booking={selectedBooking} onClose={closeViewModal} />
+        <ViewBookingModal booking={selectedBooking} onClose={closeViewModal} />
       )}
 
       {canDelete && isDeleteModalOpen && bookingToDelete && (
-        <BookingDeleteModal
+        <DeleteBookingModal
           bookingToDelete={bookingToDelete}
           setIsDeleteModalOpen={setIsDeleteModalOpen}
           handleDeleteBooking={handleDeleteBooking}

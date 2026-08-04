@@ -8,6 +8,7 @@ import {
   Loader2,
   RefreshCw,
   Search,
+  Trash2,
   User,
 } from "lucide-react";
 
@@ -37,6 +38,8 @@ type Pagination = {
 };
 
 type StaffTableProps = {
+  canEdit: boolean;
+  canDelete: boolean;
   employees: Employee[];
   departments: string[];
   shifts: string[];
@@ -60,6 +63,7 @@ type StaffTableProps = {
   onRefresh: () => void;
   onView: (employeeId: number) => void;
   onEdit: (employeeId: number) => void;
+  onDelete: (employee: Employee) => void;
   formatDate: (value?: string | null) => string;
 };
 
@@ -87,6 +91,8 @@ const EMPLOYMENT_TYPES: EmploymentType[] = [
 ];
 
 export default function StaffTable({
+  canEdit,
+  canDelete,
   employees,
   departments,
   shifts,
@@ -110,6 +116,7 @@ export default function StaffTable({
   onRefresh,
   onView,
   onEdit,
+  onDelete,
   formatDate,
 }: StaffTableProps) {
   return (
@@ -145,9 +152,7 @@ export default function StaffTable({
 
             <select
               value={departmentFilter}
-              onChange={(event) =>
-                onDepartmentFilterChange(event.target.value)
-              }
+              onChange={(event) => onDepartmentFilterChange(event.target.value)}
               className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
               aria-label="Filter employee department"
             >
@@ -193,9 +198,7 @@ export default function StaffTable({
 
             <select
               value={shiftFilter}
-              onChange={(event) =>
-                onShiftFilterChange(event.target.value)
-              }
+              onChange={(event) => onShiftFilterChange(event.target.value)}
               className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
               aria-label="Filter employee shift"
             >
@@ -219,11 +222,7 @@ export default function StaffTable({
             title="Refresh employees"
             aria-label="Refresh employees"
           >
-            <RefreshCw
-              size={18}
-              className={isLoading ? "animate-spin" : ""}
-            />
-
+            <RefreshCw size={18} className={isLoading ? "animate-spin" : ""} />
             Refresh
           </button>
         </div>
@@ -384,15 +383,29 @@ export default function StaffTable({
                         <Eye size={16} />
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onEdit(employee.id)}
-                        className="p-2 rounded-lg border border-gray-200 text-gray-500 hover:border-green-300 hover:text-green-600 transition-all bg-white"
-                        aria-label={`Edit ${employee.fullName}`}
-                        title="Edit employee"
-                      >
-                        <Edit2 size={16} />
-                      </button>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => onEdit(employee.id)}
+                          className="p-2 rounded-lg border border-gray-200 text-gray-500 hover:border-green-300 hover:text-green-600 transition-all bg-white"
+                          aria-label={`Edit ${employee.fullName}`}
+                          title="Edit employee"
+                        >
+                          <Edit2 size={16} />
+                        </button>
+                      )}
+
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => onDelete(employee)}
+                          className="p-2 rounded-lg border border-gray-200 text-gray-500 hover:border-red-300 hover:text-red-600 transition-all bg-white"
+                          aria-label={`Delete ${employee.fullName}`}
+                          title="Delete employee"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

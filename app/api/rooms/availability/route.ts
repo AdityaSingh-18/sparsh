@@ -2,6 +2,9 @@ import type { RowDataPacket } from "mysql2";
 import { NextResponse } from "next/server";
 
 import { pool } from "@/lib/db";
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -33,13 +36,21 @@ const isValidDateValue = (value: string) => {
 };
 
 export async function GET(request: Request) {
+  const authorization = 
+    await requirePermissionApi(
+      "bookings",
+      "view",
+  );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const { searchParams } = new URL(request.url);
 
     const checkIn = (searchParams.get("in") || "").trim();
-
     const checkOut = (searchParams.get("out") || "").trim();
-
     const parsedBookingId = Number(searchParams.get("bookingId") || 0);
 
     if (!checkIn || !checkOut) {

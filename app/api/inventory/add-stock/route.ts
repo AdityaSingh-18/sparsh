@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
+
 export const dynamic = "force-dynamic";
 
 const cleanOptionalText = (value: unknown) => {
@@ -36,8 +40,17 @@ const INVENTORY_UNITS = [
 ] as const;
 
 export async function POST(request: NextRequest) {
-  let connection;
+  const authorization =
+    await requirePermissionApi(
+      "inventory",
+      "add",
+    );
 
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
+  let connection;
   try {
     const data = await request.json();
 

@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { showToast } from "../../ui/Toast";
 
-type AddStockModalProps = {
+type AddInventoryModalProps = {
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -36,7 +36,7 @@ const getToday = () =>
     day: "2-digit",
   }).format(new Date());
 
-const formatDate = (value: string | null) => {
+/* const formatDate = (value: string | null) => {
   if (!value) return "—";
 
   const [year, month, day] = String(value)
@@ -51,7 +51,7 @@ const formatDate = (value: string | null) => {
     month: "short",
     year: "numeric",
   });
-};
+}; */
 
 type InventoryDatePickerProps = {
   value: string;
@@ -350,11 +350,11 @@ const initialFormData = {
   notes: "",
 };
 
-export default function AddStockModal({
+export default function AddInventoryModal({
   isOpen,
   onClose,
   onSaved,
-}: AddStockModalProps) {
+}: AddInventoryModalProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingSuppliers, setIsLoadingSuppliers] = useState(false);
   const [suppliers, setSuppliers] = useState<SupplierOption[]>([]);

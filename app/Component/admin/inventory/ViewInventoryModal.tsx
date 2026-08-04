@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+
 import {
   ArrowDown,
   ArrowUp,
@@ -19,9 +20,10 @@ import {
   X,
 } from "lucide-react";
 
-type ItemDetailsModalProps = {
+type ViewInventoryModalProps = {
   isOpen: boolean;
   itemId: number | null;
+  canEdit: boolean;
   onClose: () => void;
   onEdit: (itemId: number) => void;
 };
@@ -38,12 +40,13 @@ const formatDate = (value: string | null) => {
   });
 };
 
-export default function ItemDetailsModal({
+export default function ViewInventoryModal({
   isOpen,
   itemId,
+  canEdit,
   onClose,
   onEdit,
-}: ItemDetailsModalProps) {
+}: ViewInventoryModalProps) {
   const [loading, setLoading] = useState(false);
   const [details, setDetails] = useState<any>(null);
   const [errorMessage, setErrorMessage] = useState("");
@@ -255,14 +258,16 @@ export default function ItemDetailsModal({
                       {item.status}
                     </span>
 
-                    <button
-                      type="button"
-                      onClick={() => onEdit(item.id)}
-                      className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20"
-                    >
-                      <Edit2 size={16} />
-                      Edit
-                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => onEdit(item.id)}
+                        className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20"
+                      >
+                        <Edit2 size={16} />
+                        Edit
+                      </button>
+                    )}
                   </div>
                 </div>
               </section>

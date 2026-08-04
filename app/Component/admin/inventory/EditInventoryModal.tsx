@@ -32,7 +32,7 @@ import {
 } from "lucide-react";
 import { showToast } from "../../ui/Toast";
 
-type EditItemModalProps = {
+type EditInventoryModalProps = {
   isOpen: boolean;
   itemId: number | null;
   onClose: () => void;
@@ -371,12 +371,12 @@ const initialForm = {
   notes: "",
 };
 
-export default function EditItemModal({
+export default function EditInventoryModal({
   isOpen,
   itemId,
   onClose,
   onSaved,
-}: EditItemModalProps) {
+}: EditInventoryModalProps) {
   const [formData, setFormData] = useState(initialForm);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [suppliers, setSuppliers] = useState<SupplierOption[]>([]);

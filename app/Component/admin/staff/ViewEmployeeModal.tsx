@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BriefcaseBusiness,
   CalendarDays,
   Edit2,
-  IndianRupee,
   Loader2,
   Mail,
   MapPin,
@@ -15,9 +14,10 @@ import {
   X,
 } from "lucide-react";
 
-type EmployeeDetailsModalProps = {
+type ViewEmployeeModalProps = {
   isOpen: boolean;
   employeeId: number | null;
+  canEdit: boolean;
   onClose: () => void;
   onEdit: (employeeId: number) => void;
 };
@@ -36,12 +36,13 @@ const formatDate = (value: string | null) => {
   });
 };
 
-export default function EmployeeDetailsModal({
+export default function ViewEmployeeModal({
   isOpen,
   employeeId,
+  canEdit,
   onClose,
   onEdit,
-}: EmployeeDetailsModalProps) {
+}: ViewEmployeeModalProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [employee, setEmployee] = useState<any>(null);
   const [errorMessage, setErrorMessage] = useState("");
@@ -262,14 +263,16 @@ export default function EmployeeDetailsModal({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onEdit(employee.id)}
-                    className="inline-flex self-start items-center gap-2 rounded-lg border border-white/10 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20 sm:self-auto"
-                  >
-                    <Edit2 size={16} />
-                    Edit Employee
-                  </button>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => onEdit(employee.id)}
+                      className="inline-flex self-start items-center gap-2 rounded-lg border border-white/10 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20 sm:self-auto"
+                    >
+                      <Edit2 size={16} />
+                      Edit Employee
+                    </button>
+                  )}
                 </div>
               </section>
 

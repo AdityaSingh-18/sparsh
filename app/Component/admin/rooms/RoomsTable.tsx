@@ -39,6 +39,8 @@ type Pagination = {
 };
 
 type RoomsTableProps = {
+  canEdit: boolean;
+  canDelete: boolean;
   searchTerm: string;
   setSearchTerm: (value: string) => void;
   filterType: string;
@@ -145,6 +147,8 @@ const tableHeaders = [
 ];
 
 export default function RoomsTable({
+  canEdit,
+  canDelete,
   searchTerm,
   setSearchTerm,
   filterType,
@@ -421,26 +425,30 @@ export default function RoomsTable({
                           <Eye size={16} />
                         </button>
 
-                        <button
-                          onClick={() => openEditModal(room)}
-                          className="p-2 rounded-lg border border-gray-200 hover:border-yellow-300 hover:text-yellow-600 transition-all bg-white cursor-pointer"
-                          aria-label={`Edit ${room.room_name}`}
-                          title="Edit room"
-                        >
-                          <Edit2 size={16} />
-                        </button>
+                        {canEdit && (
+                          <button
+                            onClick={() => openEditModal(room)}
+                            className="p-2 rounded-lg border border-gray-200 hover:border-yellow-300 hover:text-yellow-600 transition-all bg-white cursor-pointer"
+                            aria-label={`Edit ${room.room_name}`}
+                            title="Edit room"
+                          >
+                            <Edit2 size={16} />
+                          </button>
+                        )}
 
-                        <button
-                          onClick={() => {
-                            setRoomToDelete(room);
-                            setIsDeleteModalOpen(true);
-                          }}
-                          className="p-2 rounded-lg border border-gray-200 hover:border-red-300 hover:text-red-600 transition-all bg-white cursor-pointer"
-                          aria-label={`Delete ${room.room_name}`}
-                          title="Delete room"
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                        {canDelete && (
+                          <button
+                            onClick={() => {
+                              setRoomToDelete(room);
+                              setIsDeleteModalOpen(true);
+                            }}
+                            className="p-2 rounded-lg border border-gray-200 hover:border-red-300 hover:text-red-600 transition-all bg-white cursor-pointer"
+                            aria-label={`Delete ${room.room_name}`}
+                            title="Delete room"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

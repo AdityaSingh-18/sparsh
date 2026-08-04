@@ -2,6 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+
+import {
+  useDashboardAccess,
+} from "@/lib/auth/DashboardAccessContext";
+
 import toast, { Toaster } from "react-hot-toast";
 import {
   AlertTriangle,
@@ -12,11 +17,11 @@ import {
   XOctagon,
 } from "lucide-react";
 
-import AddStockModal from "../../Component/admin/inventory/AddStockModal";
-import EditItemModal from "../../Component/admin/inventory/EditItemModal";
-import InventoryDeleteModal from "../../Component/admin/inventory/InventoryDeleteModal";
 import InventoryTable from "../../Component/admin/inventory/InventoryTable";
-import ItemDetailsModal from "../../Component/admin/inventory/ItemDetailsModal";
+import AddInventoryModal from "../../Component/admin/inventory/AddInventoryModal";
+import ViewInventoryModal from "../../Component/admin/inventory/ViewInventoryModal";
+import EditInventoryModal from "../../Component/admin/inventory/EditInventoryModal";
+import DeleteInventoryModal from "../../Component/admin/inventory/DeleteInventoryModal";
 
 const getToday = () => {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -49,6 +54,23 @@ const emptyPagination = {
 };
 
 const InventoryDashboard = () => {
+  const { can } = useDashboardAccess();
+
+  const canAdd = can(
+    "inventory",
+    "add",
+  );
+
+  const canEdit = can(
+    "inventory",
+    "edit",
+  );
+
+  const canDelete = can(
+    "inventory",
+    "delete",
+  );
+
   const today = getToday();
 
   const [entries, setEntries] = useState<any[]>([]);
@@ -168,7 +190,6 @@ const InventoryDashboard = () => {
 
   const handleFromDateChange = (value: string) => {
     const safeValue = value && value > today ? today : value;
-
     setFromDate(safeValue);
 
     if (safeValue && toDate && safeValue > toDate) {
@@ -196,6 +217,11 @@ const InventoryDashboard = () => {
   };
 
   const handleDeleteItem = async () => {
+    if (!canDelete) {
+      toast.error("You do not have permission to delete inventory items.");
+      return;
+    }
+
     const itemId = Number(itemToDelete?.itemId);
 
     if (!Number.isInteger(itemId) || itemId <= 0) {
@@ -292,14 +318,16 @@ const InventoryDashboard = () => {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsModalOpen(true)}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-5 py-2.5 text-sm font-medium text-white shadow-md transition-colors hover:bg-[#1a4034] md:w-auto"
-        >
-          <Plus size={18} />
-          Add Stock
-        </button>
+        {canAdd && (
+          <button
+            type="button"
+            onClick={() => setIsModalOpen(true)}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-5 py-2.5 text-sm font-medium text-white shadow-md transition-colors hover:bg-[#1a4034] md:w-auto"
+          >
+            <Plus size={18} />
+            Add Stock
+          </button>
+        )}
       </div>
 
       <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -326,6 +354,8 @@ const InventoryDashboard = () => {
       </div>
 
       <InventoryTable
+        canEdit={canEdit}
+        canDelete={canDelete}
         entries={entries}
         categories={categories}
         loading={loading}
@@ -357,46 +387,58 @@ const InventoryDashboard = () => {
         onDelete={(item) => setItemToDelete(item)}
       />
 
-      <AddStockModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSaved={() => {
-          setIsModalOpen(false);
-          setCurrentPage(1);
-          setRefreshKey((previous) => previous + 1);
-        }}
-      />
+      {canAdd && (
+        <AddInventoryModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          onSaved={() => {
+            setIsModalOpen(false);
+            setCurrentPage(1);
+            setRefreshKey((previous) => previous + 1);
+          }}
+        />
+      )}
 
-      <ItemDetailsModal
+      <ViewInventoryModal
         isOpen={selectedItemId !== null}
         itemId={selectedItemId}
+        canEdit={canEdit}
         onClose={() => setSelectedItemId(null)}
         onEdit={(itemId) => {
+          if (!canEdit) {
+            toast.error("You do not have permission to edit inventory items.");
+            return;
+          }
+
           setSelectedItemId(null);
           setEditItemId(itemId);
         }}
       />
 
-      <EditItemModal
-        isOpen={editItemId !== null}
-        itemId={editItemId}
-        onClose={() => setEditItemId(null)}
-        onSaved={() => {
-          setEditItemId(null);
-          setRefreshKey((previous) => previous + 1);
-        }}
-      />
+      {canEdit && (
+        <EditInventoryModal
+          isOpen={editItemId !== null}
+          itemId={editItemId}
+          onClose={() => setEditItemId(null)}
+          onSaved={() => {
+            setEditItemId(null);
+            setRefreshKey((previous) => previous + 1);
+          }}
+        />
+      )}
 
-      <InventoryDeleteModal
-        item={itemToDelete}
-        isDeleting={isDeleting}
-        onClose={() => {
-          if (!isDeleting) {
-            setItemToDelete(null);
-          }
-        }}
-        onConfirm={handleDeleteItem}
-      />
+      {canDelete && (
+        <DeleteInventoryModal
+          item={itemToDelete}
+          isDeleting={isDeleting}
+          onClose={() => {
+            if (!isDeleting) {
+              setItemToDelete(null);
+            }
+          }}
+          onConfirm={handleDeleteItem}
+        />
+      )}
     </div>
   );
 };

@@ -5,6 +5,9 @@ import type {
 } from "mysql2";
 
 import { pool } from "@/lib/db";
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -88,6 +91,16 @@ const calculateCondition = (
 };
 
 export async function GET(req: Request) {
+  const authorization =
+    await requirePermissionApi(
+      "inspections",
+      "view",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const { searchParams } = new URL(req.url);
 
@@ -493,6 +506,16 @@ export async function GET(req: Request) {
 }
 
 export async function PUT(req: Request) {
+  const authorization =
+    await requirePermissionApi(
+      "inspections",
+      "edit",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+  
   try {
     const body = (await req.json()) as {
       inspectionId?: unknown;

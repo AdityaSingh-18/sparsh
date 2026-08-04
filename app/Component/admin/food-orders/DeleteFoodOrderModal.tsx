@@ -14,7 +14,7 @@ type Props = {
   onDelete: () => void | Promise<void>;
 };
 
-export default function FoodOrderDeleteModal({
+export default function DeleteFoodOrderModal({
   order,
   isDeleting,
   onClose,

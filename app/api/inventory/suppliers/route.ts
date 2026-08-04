@@ -1,9 +1,23 @@
 import { NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
+
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const authorization =
+    await requirePermissionApi(
+      "inventory",
+      "view",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+  
   try {
     const [rows]: any = await pool.query(`
       SELECT

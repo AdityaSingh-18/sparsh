@@ -9,7 +9,7 @@ import type {
   PermissionRow,
 } from "@/lib/auth/permissions";
 
-type ManagerPermissionsTableProps = {
+type PermissionsTableProps = {
   permissions: PermissionRow[];
   isLoading: boolean;
   isSaving: boolean;
@@ -59,7 +59,7 @@ function PermissionToggle({
   );
 }
 
-export default function ManagerPermissionsTable({
+export default function PermissionsTable({
   permissions,
   isLoading,
   isSaving,
@@ -69,7 +69,7 @@ export default function ManagerPermissionsTable({
   onRefresh,
   onSave,
   onToggle,
-}: ManagerPermissionsTableProps) {
+}: PermissionsTableProps) {
   return (
     <div className="grid w-full min-w-0 grid-cols-1 gap-6">
       <div className="flex w-full flex-col gap-4 md:flex-row md:items-center md:justify-between">

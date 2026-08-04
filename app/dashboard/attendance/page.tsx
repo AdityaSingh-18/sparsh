@@ -1,6 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+
+import {
+  useDashboardAccess,
+} from "@/lib/auth/DashboardAccessContext";
+
 import {
   CalendarDays,
   ClipboardList,
@@ -9,9 +15,8 @@ import {
   Users,
   UserX,
 } from "lucide-react";
-import Link from "next/link";
 
-import AttendanceViewModal from "../../Component/admin/attendance/AttendanceViewModal";
+import ViewAttendanceModal from "../../Component/admin/attendance/ViewAttendanceModal";
 import SingleAttendanceModal from "../../Component/admin/attendance/SingleAttendanceModal";
 import AttendanceTable, {
   type AttendanceListRow,
@@ -27,6 +32,13 @@ const getTodayDateValue = () => {
 };
 
 export default function AttendanceList() {
+  const { can } = useDashboardAccess();
+
+  const canEditPrevious = can(
+    "attendance",
+    "edit",
+  );
+
   const today = getTodayDateValue();
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [selectedEmpId, setSelectedEmpId] = useState<string | null>(null);
@@ -59,6 +71,8 @@ export default function AttendanceList() {
     totalItems: 0,
     totalPages: 0,
   });
+
+  const canMarkSelectedDate = selectedDate === today || (selectedDate < today && canEditPrevious);
 
   const fetchData = useCallback(async () => {
     setIsLoading(true);
@@ -263,6 +277,7 @@ export default function AttendanceList() {
       </div>
 
       <AttendanceTable
+        canMarkAttendance={canMarkSelectedDate}
         attendanceList={attendanceList}
         isLoading={isLoading}
         searchTerm={searchTerm}
@@ -290,13 +305,16 @@ export default function AttendanceList() {
           setSelectedEmpId(employee.dbId);
           setIsDetailsModalOpen(true);
         }}
-        onMarkAttendance={setSelectedAttendanceEmployee}
+        onMarkAttendance={(employee) => {
+          if (!canMarkSelectedDate)   return;
+          setSelectedAttendanceEmployee(employee);
+        }}
       />
 
       {isDetailsModalOpen && selectedEmpId && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-sm">
           <div className="w-full max-w-6xl">
-            <AttendanceViewModal
+            <ViewAttendanceModal
               employeeId={selectedEmpId}
               onClose={() => setIsDetailsModalOpen(false)}
             />
@@ -304,7 +322,7 @@ export default function AttendanceList() {
         </div>
       )}
 
-      {selectedAttendanceEmployee && (
+      {canMarkSelectedDate && selectedAttendanceEmployee && (
         <SingleAttendanceModal
           employee={selectedAttendanceEmployee}
           selectedDate={selectedDate}

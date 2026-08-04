@@ -1,17 +1,26 @@
 "use client";
 
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import * as XLSX from "xlsx";
 
-import { ChefHat, Clock3, IndianRupee, ListOrdered, Plus } from "lucide-react";
+import {
+  useDashboardAccess,
+} from "@/lib/auth/DashboardAccessContext";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
 import toast, { Toaster } from "react-hot-toast";
+import { 
+  ChefHat,
+  Clock3,
+  IndianRupee,
+  ListOrdered,
+  Plus 
+} from "lucide-react";
 
-import FoodOrderDeleteModal from "../../Component/admin/food-orders/FoodOrderDeleteModal";
-import FoodOrderEditModal from "../../Component/admin/food-orders/FoodOrderEditModal";
 import FoodOrdersTable from "../../Component/admin/food-orders/FoodOrdersTable";
-import FoodOrderViewModal from "../../Component/admin/food-orders/FoodOrderViewModal";
+import ViewFoodOrderModal from "../../Component/admin/food-orders/ViewFoodOrderModal";
+import EditFoodOrderModal from "../../Component/admin/food-orders/EditFoodOrderModal";
+import DeleteFoodOrderModal from "../../Component/admin/food-orders/DeleteFoodOrderModal";
 
 type FoodOrderStatus =
   | "requested"
@@ -124,12 +133,27 @@ const readJson = async <T,>(response: Response): Promise<T> => {
 };
 
 export default function FoodOrdersPage() {
+  const { can } = useDashboardAccess();
+
+  const canAdd = can(
+    "food_orders",
+    "add",
+  );
+
+  const canEdit = can(
+    "food_orders",
+    "edit",
+  );
+
+  const canDelete = can(
+    "food_orders",
+    "delete",
+  );
+
   const today = getToday();
 
   const [orders, setOrders] = useState<FoodOrder[]>([]);
-  const [actorRole, setActorRole] = useState<"admin" | "manager" | "chef">(
-    "manager",
-  );
+  const [actorRole, setActorRole] = useState<"admin" | "manager" | "chef">("manager");
   const [stats, setStats] = useState(emptyStats);
   const [pagination, setPagination] = useState(emptyPagination);
   const [loading, setLoading] = useState(true);
@@ -319,8 +343,12 @@ export default function FoodOrdersPage() {
   };
 
   const handleDelete = async () => {
-    if (!deleteOrder) return;
+    if (!canDelete) {
+      toast.error("You do not have permission to delete food orders.",);
+      return;
+    }
 
+    if (!deleteOrder)   return;
     setIsDeleting(true);
 
     try {
@@ -354,8 +382,12 @@ export default function FoodOrdersPage() {
     order: FoodOrder,
     nextStatus: FoodOrder["status"],
   ) => {
-    setUpdatingOrderId(order.id);
+    if (!canEdit) {
+      toast.error("You do not have permission to update food orders.",);
+      return;
+    }
 
+    setUpdatingOrderId(order.id);
     try {
       const response = await fetch(`/api/food-orders/${order.id}/status`, {
         method: "PATCH",
@@ -438,13 +470,15 @@ export default function FoodOrdersPage() {
           </div>
         </div>
 
-        <Link
-          href="/dashboard/food-orders/new"
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-5 py-2.5 text-sm font-medium text-white shadow-md hover:bg-[#1a4034] md:w-auto"
-        >
-          <Plus size={18} />
-          New Food Order
-        </Link>
+        {canAdd && (
+          <Link
+            href="/dashboard/food-orders/new"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-5 py-2.5 text-sm font-medium text-white shadow-md hover:bg-[#1a4034] md:w-auto"
+          >
+            <Plus size={18} />
+            New Food Order
+          </Link>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -473,6 +507,8 @@ export default function FoodOrdersPage() {
       <FoodOrdersTable
         mode="manager"
         actorRole={actorRole}
+        canEdit={canEdit}
+        canDelete={canDelete}
         orders={orders}
         loading={loading}
         searchTerm={searchTerm}
@@ -523,34 +559,38 @@ export default function FoodOrdersPage() {
         updatingOrderId={updatingOrderId}
       />
 
-      <FoodOrderViewModal
+      <ViewFoodOrderModal
         orderId={viewOrderId}
         onClose={() => setViewOrderId(null)}
       />
 
-      <FoodOrderEditModal
-        orderId={editOrderId}
-        onClose={() => setEditOrderId(null)}
-        onSaved={() => {
-          setEditOrderId(null);
-          refresh();
-        }}
-      />
+      {canEdit && (
+        <EditFoodOrderModal
+          orderId={editOrderId}
+          onClose={() => setEditOrderId(null)}
+          onSaved={() => {
+            setEditOrderId(null);
+            refresh();
+          }}
+        />
+      )}
 
-      <FoodOrderDeleteModal
-        order={
-          deleteOrder
-            ? {
-                id: deleteOrder.id,
-                orderNumber: deleteOrder.orderNumber,
-                guestName: deleteOrder.guestName,
-              }
-            : null
-        }
-        isDeleting={isDeleting}
-        onClose={() => setDeleteOrder(null)}
-        onDelete={handleDelete}
-      />
+      {canDelete && (
+        <DeleteFoodOrderModal
+          order={
+            deleteOrder
+              ? {
+                  id: deleteOrder.id,
+                  orderNumber: deleteOrder.orderNumber,
+                  guestName: deleteOrder.guestName,
+                }
+              : null
+          }
+          isDeleting={isDeleting}
+          onClose={() => setDeleteOrder(null)}
+          onDelete={handleDelete}
+        />
+      )}
     </div>
   );
 }

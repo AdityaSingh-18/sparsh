@@ -39,8 +39,8 @@ type FoodItemFormData = {
   image_url: string;
 };
 
-type AddFoodItemProps = {
-  modalMode: "add" | "edit";
+type AddFoodItemModalProps = {
+  canAdd: boolean;
   formData: FoodItemFormData;
   setFormData: Dispatch<
     SetStateAction<FoodItemFormData>
@@ -93,8 +93,8 @@ const variantOptions: Array<{
   },
 ];
 
-export default function AddFoodItem({
-  modalMode,
+export default function AddFoodItemModal({
+  canAdd,
   formData,
   setFormData,
   isSaving,
@@ -102,7 +102,9 @@ export default function AddFoodItem({
   setIsModalOpen,
   handleImageUpload,
   handleSaveFoodItem,
-}: AddFoodItemProps) {
+}: AddFoodItemModalProps) {
+  if (!canAdd) return null;
+
   const closeModal = () => {
     if (!isSaving && !isUploadingImage) {
       setIsModalOpen(false);
@@ -160,11 +162,7 @@ export default function AddFoodItem({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label={
-        modalMode === "add"
-          ? "Add food item"
-          : "Edit food item"
-      }
+      aria-label="Add food item"
     >
       <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:rounded-3xl">
         <div className="flex shrink-0 items-center justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
@@ -174,9 +172,7 @@ export default function AddFoodItem({
             </p>
 
             <h2 className="mt-0.5 font-serif text-xl font-bold text-[#0F2C23]">
-              {modalMode === "add"
-                ? "Add New Food Item"
-                : "Edit Food Item"}
+              Add New Food Item
             </h2>
           </div>
 
@@ -529,9 +525,14 @@ export default function AddFoodItem({
 
           <button
             type="button"
-            onClick={handleSaveFoodItem}
+            onClick={() => {
+              if (!canAdd) return;
+              handleSaveFoodItem();
+            }}
             disabled={
-              isSaving || isUploadingImage
+              !canAdd ||
+              isSaving ||
+              isUploadingImage
             }
             className="flex items-center justify-center gap-2 rounded-xl bg-[#0F2C23] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -546,9 +547,7 @@ export default function AddFoodItem({
 
             {isSaving
               ? "Saving..."
-              : modalMode === "add"
-                ? "Add Food Item"
-                : "Save Changes"}
+              : "Add Food Item"}
           </button>
         </div>
       </div>

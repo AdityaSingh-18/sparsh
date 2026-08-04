@@ -2,6 +2,9 @@
 
 import { useRef } from "react";
 import Link from "next/link";
+
+import { useDashboardAccess } from "@/lib/auth/DashboardAccessContext";
+
 import {
   CalendarDays,
   CheckSquare,
@@ -73,10 +76,7 @@ type MarkAttendanceProps = {
   allVisibleSelected: boolean;
   onToggleAllVisible: () => void;
   onToggleEmployee: (employeeId: string) => void;
-  onStatusChange: (
-    employeeId: string,
-    status: AttendanceStatus,
-  ) => void;
+  onStatusChange: (employeeId: string, status: AttendanceStatus) => void;
   onCheckInChange: (employeeId: string, value: string) => void;
   onCheckOutChange: (employeeId: string, value: string) => void;
   onReasonChange: (employeeId: string, value: string) => void;
@@ -169,6 +169,10 @@ export default function MarkAttendance({
   isSaving,
   onSave,
 }: MarkAttendanceProps) {
+  const { can } = useDashboardAccess();
+
+  const canEditPrevious = can("attendance", "edit");
+
   const dateInputRef = useRef<HTMLInputElement>(null);
 
   const startEntry =
@@ -216,7 +220,8 @@ export default function MarkAttendance({
               </h2>
 
               <p className="mt-1 text-sm text-white/60">
-                {selectedCount} employee{selectedCount === 1 ? "" : "s"} selected
+                {selectedCount} employee{selectedCount === 1 ? "" : "s"}{" "}
+                selected
               </p>
             </div>
           </div>
@@ -304,10 +309,7 @@ export default function MarkAttendance({
             disabled={isFetching}
             className="flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#1a4034] disabled:opacity-50"
           >
-            <RefreshCw
-              size={17}
-              className={isFetching ? "animate-spin" : ""}
-            />
+            <RefreshCw size={17} className={isFetching ? "animate-spin" : ""} />
             Refresh
           </button>
         </div>
@@ -523,7 +525,10 @@ export default function MarkAttendance({
                               type="time"
                               value={employee.checkOut}
                               onChange={(event) =>
-                                onCheckOutChange(employee.id, event.target.value)
+                                onCheckOutChange(
+                                  employee.id,
+                                  event.target.value,
+                                )
                               }
                               className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-gray-700 outline-none"
                             />

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   BedDouble,
   CalendarDays,
@@ -13,14 +13,13 @@ import {
   X,
 } from "lucide-react";
 
-type LoggedInUser = {
-  id: number;
-  name: string;
-  phone: string;
-  role: string;
-};
+import { getRoleHome, type AuthenticatedUser } from "@/lib/auth/authTypes";
 
-type UserRole = "superadmin" | "admin" | "manager" | "housekeeper" | "chef";
+type CurrentUserResponse = {
+  success: boolean;
+  user?: AuthenticatedUser;
+  error?: string;
+};
 
 const menuItems = [
   {
@@ -34,35 +33,6 @@ const menuItems = [
     path: "/housekeeping/room",
   },
 ];
-
-const normalizeRole = (value: string | undefined): UserRole | null => {
-  const role = String(value || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[\s-]+/g, "_");
-
-  const validRoles: UserRole[] = [
-    "superadmin",
-    "admin",
-    "manager",
-    "housekeeper",
-    "chef",
-  ];
-
-  return validRoles.includes(role as UserRole) ? (role as UserRole) : null;
-};
-
-const getRoleHome = (role: UserRole) => {
-  if (role === "chef") {
-    return "/kitchen";
-  }
-
-  if (role === "housekeeper") {
-    return "/housekeeping";
-  }
-
-  return "/dashboard";
-};
 
 const formatRole = (value: string | undefined) => {
   const role = String(value || "Housekeeper")
@@ -87,47 +57,58 @@ export default function HousekeepingLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
-
-  const [user, setUser] = useState<LoggedInUser | null>(null);
+  const [user, setUser] = useState<AuthenticatedUser | null>(null);
+  const [isAccessLoading, setIsAccessLoading] = useState(true);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
+    let isCancelled = false;
 
-    if (!storedUser) {
-      router.replace("/login");
-      return;
-    }
+    const loadHousekeepingAccess = async () => {
+      try {
+        const response = await fetch("/api/auth/me", {
+          cache: "no-store",
+          credentials: "same-origin",
+        });
 
-    try {
-      const parsedUser = JSON.parse(storedUser) as LoggedInUser;
+        const result = (await response.json()) as CurrentUserResponse;
 
-      const role = normalizeRole(parsedUser?.role);
+        if (!response.ok || !result.success || !result.user) {
+          window.location.replace("/login");
+          return;
+        }
 
-      if (!parsedUser?.name || !role) {
-        throw new Error("Invalid stored user.");
+        if (result.user.role !== "housekeeper") {
+          window.location.replace(getRoleHome(result.user.role));
+          return;
+        }
+
+        if (!isCancelled) {
+          setUser(result.user);
+          localStorage.setItem("user", JSON.stringify(result.user));
+        }
+      } catch (error: unknown) {
+        console.error("Housekeeping access error:", error);
+
+        localStorage.removeItem("user");
+        window.location.replace("/login");
+      } finally {
+        if (!isCancelled) {
+          setIsAccessLoading(false);
+        }
       }
+    };
 
-      if (role !== "housekeeper" && role !== "superadmin") {
-        router.replace(getRoleHome(role));
-        return;
-      }
+    void loadHousekeepingAccess();
 
-      setUser({
-        ...parsedUser,
-        role,
-      });
-    } catch (error: unknown) {
-      console.error("Failed to parse stored housekeeper user:", error);
-
-      localStorage.removeItem("user");
-      router.replace("/login");
-    }
-  }, [router]);
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     setIsMobileSidebarOpen(false);
@@ -179,34 +160,61 @@ export default function HousekeepingLayout({
     return pathname === path || pathname.startsWith(`${path}/`);
   };
 
-  const clearCookie = (name: string) => {
-    document.cookie = `${name}=; Max-Age=0; path=/; SameSite=Lax`;
-  };
-
   const requestLogout = () => {
     setIsMobileSidebarOpen(false);
     setIsLogoutConfirmOpen(true);
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem("user");
-    localStorage.removeItem("token");
-    localStorage.removeItem("authToken");
+  const handleLogout = async () => {
+    if (isLoggingOut) {
+      return;
+    }
 
-    clearCookie("role");
-    clearCookie("token");
-    clearCookie("authToken");
-    clearCookie("user");
+    setIsLoggingOut(true);
 
-    setUser(null);
-    setIsLogoutConfirmOpen(false);
-    setIsMobileSidebarOpen(false);
+    try {
+      const response = await fetch("/api/logout", {
+        method: "POST",
+        cache: "no-store",
+        credentials: "same-origin",
+      });
 
-    router.replace("/login");
-    router.refresh();
+      const result = (await response.json()) as {
+        success?: boolean;
+        error?: string;
+      };
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || "Failed to log out.");
+      }
+
+      localStorage.removeItem("user");
+      localStorage.removeItem("role");
+      localStorage.removeItem("token");
+      localStorage.removeItem("authToken");
+
+      setUser(null);
+      setIsLogoutConfirmOpen(false);
+      setIsMobileSidebarOpen(false);
+
+      window.location.replace("/login");
+    } catch (error: unknown) {
+      console.error("Housekeeping logout failed:", error);
+      setIsLoggingOut(false);
+    }
   };
 
   const userInitial = user?.name?.trim().charAt(0).toUpperCase() || "H";
+
+  if (isAccessLoading || !user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF8F6]">
+        <p className="text-sm font-medium text-gray-500">
+          Loading housekeeping...
+        </p>
+      </div>
+    );
+  }
 
   const SidebarContent = () => (
     <div className="flex h-full min-h-0 flex-col">
@@ -438,18 +446,20 @@ export default function HousekeepingLayout({
               <button
                 type="button"
                 onClick={() => setIsLogoutConfirmOpen(false)}
-                className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-100"
+                disabled={isLoggingOut}
+                className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Stay Logged In
               </button>
 
               <button
                 type="button"
-                onClick={handleLogout}
-                className="flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-red-700"
+                onClick={() => void handleLogout()}
+                disabled={isLoggingOut}
+                className="flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <LogOut size={16} />
-                Logout
+                {isLoggingOut ? "Logging out..." : "Logout"}
               </button>
             </div>
           </div>

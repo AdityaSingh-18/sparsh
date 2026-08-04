@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   CalendarDays,
   ChefHat,
@@ -14,22 +14,11 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-type UserRole = "superadmin" | "admin" | "manager" | "housekeeper" | "chef";
-
-type LoggedInUser = {
-  id: number;
-  name: string;
-  role: UserRole;
-};
+import { getRoleHome, type AuthenticatedUser } from "@/lib/auth/authTypes";
 
 type CurrentUserResponse = {
   success: boolean;
-  user?: {
-    id: number;
-    name: string;
-    role: string;
-    normalizedRole?: string;
-  };
+  user?: AuthenticatedUser;
   error?: string;
 };
 
@@ -45,33 +34,6 @@ const menuItems = [
     path: "/kitchen/orders",
   },
 ];
-
-const normalizeRole = (value: string | undefined): UserRole | null => {
-  const role = String(value || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[\s-]+/g, "_");
-
-  const validRoles: UserRole[] = [
-    "superadmin",
-    "admin",
-    "manager",
-    "housekeeper",
-    "chef",
-  ];
-
-  return validRoles.includes(role as UserRole) ? (role as UserRole) : null;
-};
-
-const getRoleHome = (role: UserRole) => {
-  if (role === "chef") {
-    return "/kitchen";
-  }
-  if (role === "housekeeper") {
-    return "/housekeeping";
-  }
-  return "/dashboard";
-};
 
 const formatRole = (value: string | undefined) => {
   const role = String(value || "Chef")
@@ -96,56 +58,56 @@ export default function KitchenLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
-
-  const [user, setUser] = useState<LoggedInUser | null>(null);
+  const [user, setUser] = useState<AuthenticatedUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
 
   useEffect(() => {
-    const loadUser = async () => {
+    let isCancelled = false;
+
+    const loadKitchenAccess = async () => {
       try {
         const response = await fetch("/api/auth/me", {
           cache: "no-store",
+          credentials: "same-origin",
         });
 
         const result = (await response.json()) as CurrentUserResponse;
 
         if (!response.ok || !result.success || !result.user) {
-          throw new Error(result.error || "Not authenticated.");
-        }
-
-        const role = normalizeRole(
-          result.user.normalizedRole || result.user.role,
-        );
-
-        if (!role) {
-          throw new Error("Invalid user role.");
-        }
-
-        if (role !== "chef" && role !== "admin") {
-          router.replace(getRoleHome(role));
+          window.location.replace("/login");
           return;
         }
 
-        setUser({
-          id: result.user.id,
-          name: result.user.name || "Kitchen User",
-          role,
-        });
+        if (result.user.role !== "chef") {
+          window.location.replace(getRoleHome(result.user.role));
+          return;
+        }
+
+        if (!isCancelled) {
+          setUser(result.user);
+          localStorage.setItem("user", JSON.stringify(result.user));
+        }
       } catch (error: unknown) {
         console.error("Kitchen access error:", error);
 
         localStorage.removeItem("user");
-        router.replace("/login");
+        window.location.replace("/login");
       } finally {
-        setLoading(false);
+        if (!isCancelled) {
+          setLoading(false);
+        }
       }
     };
 
-    void loadUser();
-  }, [router]);
+    void loadKitchenAccess();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     setIsMobileSidebarOpen(false);
@@ -195,39 +157,48 @@ export default function KitchenLayout({
     return pathname === path || pathname.startsWith(`${path}/`);
   };
 
-  const clearCookie = (name: string) => {
-    document.cookie = `${name}=; Max-Age=0; path=/; SameSite=Lax`;
-  };
-
   const requestLogout = () => {
     setIsMobileSidebarOpen(false);
     setIsLogoutConfirmOpen(true);
   };
 
   const handleLogout = async () => {
-    try {
-      await fetch("/api/logout", {
-        method: "POST",
-      });
-    } catch (error: unknown) {
-      console.error("Logout request failed:", error);
+    if (isLoggingOut) {
+      return;
     }
 
-    localStorage.removeItem("user");
-    localStorage.removeItem("token");
-    localStorage.removeItem("authToken");
+    setIsLoggingOut(true);
 
-    clearCookie("role");
-    clearCookie("token");
-    clearCookie("authToken");
-    clearCookie("user");
+    try {
+      const response = await fetch("/api/logout", {
+        method: "POST",
+        cache: "no-store",
+        credentials: "same-origin",
+      });
 
-    setUser(null);
-    setIsLogoutConfirmOpen(false);
-    setIsMobileSidebarOpen(false);
+      const result = (await response.json()) as {
+        success?: boolean;
+        error?: string;
+      };
 
-    router.replace("/login");
-    router.refresh();
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || "Failed to log out.");
+      }
+
+      localStorage.removeItem("user");
+      localStorage.removeItem("role");
+      localStorage.removeItem("token");
+      localStorage.removeItem("authToken");
+
+      setUser(null);
+      setIsLogoutConfirmOpen(false);
+      setIsMobileSidebarOpen(false);
+
+      window.location.replace("/login");
+    } catch (error: unknown) {
+      console.error("Kitchen logout failed:", error);
+      setIsLoggingOut(false);
+    }
   };
 
   const userInitial = user?.name?.trim().charAt(0).toUpperCase() || "C";
@@ -471,7 +442,8 @@ export default function KitchenLayout({
               <button
                 type="button"
                 onClick={() => setIsLogoutConfirmOpen(false)}
-                className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-100"
+                disabled={isLoggingOut}
+                className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Stay Logged In
               </button>
@@ -479,10 +451,11 @@ export default function KitchenLayout({
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-red-700"
+                disabled={isLoggingOut}
+                className="flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <LogOut size={16} />
-                Logout
+                {isLoggingOut ? "Logging out..." : "Logout"}
               </button>
             </div>
           </div>

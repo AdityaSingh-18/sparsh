@@ -23,6 +23,7 @@ type InspectionSelections = Record<string, InspectionStatus>;
 
 type InspectionReportProps = {
   room: any;
+  canEdit: boolean;
   onSaved: () => void;
 };
 
@@ -130,6 +131,7 @@ const calculateCondition = (selections: InspectionSelections) => {
 
 export default function InspectionReport({
   room,
+  canEdit,
   onSaved,
 }: InspectionReportProps) {
   const initialSelections = useMemo(
@@ -179,7 +181,7 @@ export default function InspectionReport({
     "border-gray-200 bg-gray-50 text-gray-500";
 
   const handleStatusChange = (item: string, status: InspectionStatus) => {
-    if (!isEditing) return;
+    if (!isEditing || !canEdit) return;
 
     setSelections((previous) => ({
       ...previous,
@@ -198,6 +200,11 @@ export default function InspectionReport({
   };
 
   const saveReport = async () => {
+    if (!canEdit) {
+      toast.error("You do not have permission to edit inspection reports.",);
+      return;
+    }
+
     if (!room?.inspectionId) {
       toast.error("Inspection ID is missing.");
       return;
@@ -291,40 +298,44 @@ export default function InspectionReport({
         </div>
 
         <div className="flex gap-2">
-          {isEditing ? (
+          {canEdit && (
             <>
-              <button
-                type="button"
-                onClick={cancelEditing}
-                disabled={isSaving}
-                className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-600 transition-colors hover:bg-gray-50 disabled:opacity-50"
-              >
-                Cancel
-              </button>
+              {isEditing ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={cancelEditing}
+                    disabled={isSaving}
+                    className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-600 transition-colors hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => void saveReport()}
-                disabled={isSaving}
-                className="flex items-center gap-2 rounded-lg bg-[#0F2C23] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isSaving ? (
-                  <Loader2 size={15} className="animate-spin" />
-                ) : (
-                  <Save size={15} />
-                )}
-                Save Report
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => void saveReport()}
+                    disabled={isSaving}
+                    className="flex items-center gap-2 rounded-lg bg-[#0F2C23] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isSaving ? (
+                      <Loader2 size={15} className="animate-spin" />
+                    ) : (
+                      <Save size={15} />
+                    )}
+                    Save Report
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(true)}
+                  className="flex items-center gap-2 rounded-lg bg-[#0F2C23] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#1a4034]"
+                >
+                  <Pencil size={15} />
+                  Edit Report
+                </button>
+              )}
             </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setIsEditing(true)}
-              className="flex items-center gap-2 rounded-lg bg-[#0F2C23] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#1a4034]"
-            >
-              <Pencil size={15} />
-              Edit Report
-            </button>
           )}
         </div>
       </div>
@@ -407,7 +418,7 @@ export default function InspectionReport({
                             onClick={() =>
                               handleStatusChange(item, option.value)
                             }
-                            disabled={!isEditing}
+                            disabled={!canEdit || !isEditing}
                             className={`flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-[11px] font-bold transition-all disabled:cursor-default ${
                               status === option.value
                                 ? option.selected
@@ -453,7 +464,7 @@ export default function InspectionReport({
             <textarea
               value={remarks}
               onChange={(event) => setRemarks(event.target.value)}
-              readOnly={!isEditing}
+              readOnly={!canEdit || !isEditing}
               placeholder="No remarks were submitted."
               className="h-28 w-full resize-none rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700 outline-none transition-colors focus:border-[#b89565] read-only:cursor-default read-only:bg-gray-50"
             />

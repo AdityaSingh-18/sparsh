@@ -6,6 +6,10 @@ import type {
 
 import { pool } from "@/lib/db";
 
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
+
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
@@ -114,6 +118,16 @@ const normalizeStringArray = (
 export async function GET(
   request: Request,
 ) {
+  const authorization =
+    await requirePermissionApi(
+      "rooms",
+      "view",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const { searchParams } = new URL(
       request.url,
@@ -360,6 +374,16 @@ export async function GET(
 export async function POST(
   request: Request,
 ) {
+  const authorization =
+    await requirePermissionApi(
+      "rooms",
+      "add",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+  
   try {
     const body: Record<string, unknown> =
       await request.json();

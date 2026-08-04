@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
+
 export const dynamic = "force-dynamic";
 
 type RouteContext = {
@@ -14,8 +18,17 @@ export async function DELETE(
   _request: NextRequest,
   context: RouteContext,
 ) {
-  let connection;
+  const authorization =
+    await requirePermissionApi(
+      "inventory",
+      "delete",
+    );
 
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
+  let connection;
   try {
     const { itemId: rawItemId, transactionId: rawTransactionId } =
       await context.params;

@@ -2,19 +2,19 @@
 
 import { AlertTriangle, Loader2 } from "lucide-react";
 
-type RoomDeleteModalProps = {
+type DeleteRoomModalProps = {
   roomToDelete: any;
   setIsDeleteModalOpen: (value: boolean) => void;
   handleDeleteRoom: () => void | Promise<void>;
   isDeleting?: boolean;
 };
 
-export default function RoomDeleteModal({
+export default function DeleteRoomModal({
   roomToDelete,
   setIsDeleteModalOpen,
   handleDeleteRoom,
   isDeleting = false,
-}: RoomDeleteModalProps) {
+}: DeleteRoomModalProps) {
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
       <div className="w-full max-w-md rounded-2xl bg-white px-8 py-6 text-center shadow-xl">

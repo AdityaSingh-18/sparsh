@@ -75,7 +75,7 @@ const quillModules = {
   ],
 };
 
-export default function RoomFormModal({
+export default function AddRoomModal({
   modalMode,
   formData,
   setFormData,

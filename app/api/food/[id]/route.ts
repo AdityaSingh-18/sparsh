@@ -2,6 +2,9 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { NextResponse } from "next/server";
 
 import { pool } from "@/lib/db";
+import { 
+  requirePermissionApi 
+} from "@/lib/auth/requirePermission";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -211,6 +214,16 @@ const serializeFoodItem = (foodItem: FoodItemRow) => ({
 });
 
 export async function GET(_request: Request, context: RouteContext) {
+  const authorization =
+    await requirePermissionApi(
+      "food_menu",
+      "view",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const id = await getFoodItemId(context);
 
@@ -276,6 +289,16 @@ export async function GET(_request: Request, context: RouteContext) {
 }
 
 export async function PUT(request: Request, context: RouteContext) {
+  const authorization =
+    await requirePermissionApi(
+      "food_menu",
+      "edit",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const id = await getFoodItemId(context);
 
@@ -368,6 +391,16 @@ export async function PUT(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
+  const authorization =
+    await requirePermissionApi(
+      "food_menu",
+      "delete",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const id = await getFoodItemId(context);
 

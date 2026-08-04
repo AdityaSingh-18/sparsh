@@ -1,6 +1,13 @@
 "use client";
 
 import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import {
   CalendarDays,
   ChevronDown,
   ChevronLeft,
@@ -14,12 +21,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
 
 type Pagination = {
   currentPage: number;
@@ -29,6 +30,9 @@ type Pagination = {
 };
 
 type InventoryTableProps = {
+  canEdit: boolean;
+  canDelete: boolean;
+
   entries: any[];
   categories: string[];
   loading: boolean;
@@ -348,6 +352,8 @@ function DatePickerField({
 }
 
 export default function InventoryTable({
+  canEdit,
+  canDelete,
   entries,
   categories,
   loading,
@@ -663,25 +669,29 @@ export default function InventoryTable({
                         <Eye size={16} />
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onEdit(Number(row.itemId))}
-                        className="rounded-lg border border-gray-200 bg-white p-2 text-gray-500 transition-all hover:border-yellow-300 hover:text-yellow-600"
-                        aria-label={`Edit ${row.itemName}`}
-                        title="Edit item"
-                      >
-                        <Edit2 size={16} />
-                      </button>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => onEdit(Number(row.itemId))}
+                          className="rounded-lg border border-gray-200 bg-white p-2 text-gray-500 transition-all hover:border-yellow-300 hover:text-yellow-600"
+                          aria-label={`Edit ${row.itemName}`}
+                          title="Edit item"
+                        >
+                          <Edit2 size={16} />
+                        </button>
+                      )}
 
-                      <button
-                        type="button"
-                        onClick={() => onDelete(row)}
-                        className="rounded-lg border border-gray-200 bg-white p-2 text-gray-500 transition-all hover:border-red-300 hover:text-red-600"
-                        aria-label={`Delete ${row.itemName}`}
-                        title="Delete item"
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => onDelete(row)}
+                          className="rounded-lg border border-gray-200 bg-white p-2 text-gray-500 transition-all hover:border-red-300 hover:text-red-600"
+                          aria-label={`Delete ${row.itemName}`}
+                          title="Delete item"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

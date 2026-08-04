@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import ManagerPermissionsTable from "../../Component/admin/permissions/ManagerPermissionsTable";
 import { showToast } from "../../Component/ui/Toast";
 import type {
   PermissionAction,
   PermissionPageKey,
   PermissionRow,
 } from "@/lib/auth/permissions";
+
+import PermissionsTable from "../../Component/admin/permissions/PermissionsTable";
 
 type PermissionsResponse = {
   success: boolean;
@@ -19,11 +20,8 @@ type PermissionsResponse = {
 
 export default function PermissionsPage() {
   const [permissions, setPermissions] = useState<PermissionRow[]>([]);
-
   const [isLoading, setIsLoading] = useState(true);
-
   const [isSaving, setIsSaving] = useState(false);
-
   const [errorMessage, setErrorMessage] = useState("");
 
   const fetchPermissions = useCallback(async () => {
@@ -188,7 +186,7 @@ export default function PermissionsPage() {
   );
 
   return (
-    <ManagerPermissionsTable
+    <PermissionsTable
       permissions={permissions}
       isLoading={isLoading}
       isSaving={isSaving}

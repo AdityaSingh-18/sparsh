@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-export type RoomStatus = "Booked" | "Checked Out";
+export type RoomStatus = "Booked" | "Checked In" | "Checked Out";
 
 export type CleaningStatus = "-" | "Pending" | "Cleaned";
 
@@ -367,6 +367,10 @@ const getRoomStatusStyle = (status: RoomStatus) => {
     return "border border-blue-100 bg-blue-50 text-blue-700";
   }
 
+  if (status === "Checked In") {
+    return "border border-emerald-100 bg-emerald-50 text-emerald-700";
+  }
+
   return "border border-orange-100 bg-orange-50 text-orange-700";
 };
 
@@ -450,6 +454,8 @@ export default function RoomInspectionTable({
 
               <option value="Booked">Booked</option>
 
+              <option value="Checked In">Checked In</option>
+
               <option value="Checked Out">Checked Out</option>
             </select>
           </div>
@@ -529,7 +535,9 @@ export default function RoomInspectionTable({
 
             <tbody className="bg-white">
               {rooms.map((room) => {
-                const isBooked = room.roomStatus === "Booked";
+                const isCheckedIn = room.roomStatus === "Checked In";
+
+                const isCheckedOut = room.roomStatus === "Checked Out";
 
                 const isCleaned = room.cleaningStatus === "Cleaned";
 
@@ -601,9 +609,9 @@ export default function RoomInspectionTable({
                     </td>
 
                     <td className="sticky right-0 z-20 bg-white p-4 text-center align-middle shadow-[-4px_0_10px_rgba(0,0,0,0.03)] transition-colors group-hover:bg-slate-50">
-                      {isBooked ? (
+                      {!isCheckedOut ? (
                         <span className="inline-flex min-w-[125px] items-center justify-center rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-500">
-                          Guest Inside
+                          {isCheckedIn ? "Guest Inside" : "Awaiting Check-In"}
                         </span>
                       ) : (
                         <button

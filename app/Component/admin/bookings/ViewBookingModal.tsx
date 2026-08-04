@@ -24,7 +24,7 @@ import {
   X,
 } from "lucide-react";
 
-type BookingViewModalProps = {
+type ViewBookingModalProps = {
   booking: any;
   onClose: () => void;
 };
@@ -180,10 +180,10 @@ function SectionCard({
   );
 }
 
-export default function BookingViewModal({
+export default function ViewBookingModal({
   booking,
   onClose,
-}: BookingViewModalProps) {
+}: ViewBookingModalProps) {
   const data = booking?.rawData || booking || {};
 
   const bookingType = data.booking_type || booking?.type?.name || "Booking";

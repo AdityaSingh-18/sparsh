@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 
 import { pool } from "@/lib/db";
+import { requireAdminApi } from "@/lib/auth/requireAdmin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +29,13 @@ const isValidEmail = (value: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
 export async function GET(request: NextRequest) {
+  const authorization =
+    await requireAdminApi();
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const { searchParams } = new URL(request.url);
 
@@ -224,6 +232,13 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const authorization =
+    await requireAdminApi();
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+  
   try {
     const data = await request.json();
     const name = String(data.name || "").trim();

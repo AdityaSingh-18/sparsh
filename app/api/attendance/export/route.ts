@@ -1,7 +1,21 @@
 import { NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
+
 export async function GET(req: Request) {
+   const authorization =
+    await requirePermissionApi(
+      "attendance",
+      "view",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+  
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");

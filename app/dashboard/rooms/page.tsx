@@ -4,6 +4,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
 import {
+  useDashboardAccess,
+} from "@/lib/auth/DashboardAccessContext";
+
+import {
   BedDouble,
   CheckCircle,
   IndianRupee,
@@ -14,9 +18,9 @@ import {
 import { toast, Toaster } from "react-hot-toast";
 
 import RoomsTable from "../../Component/admin/rooms/RoomsTable";
-import RoomFormModal from "../../Component/admin/rooms/RoomFormModal";
-import RoomViewModal from "../../Component/admin/rooms/RoomViewModal";
-import RoomDeleteModal from "../../Component/admin/rooms/RoomDeleteModal";
+import AddRoomModal from "../../Component/admin/rooms/AddRoomModal";
+import ViewRoomModal from "../../Component/admin/rooms/ViewRoomModal";
+import DeleteRoomModal from "../../Component/admin/rooms/DeleteRoomModal";
 
 type RoomStatus =
   | "Active"
@@ -42,6 +46,12 @@ const normalizeRoomStatus = (
 };
 
 export default function RoomsDashboard() {
+  const { can } = useDashboardAccess();
+
+  const canAdd = can("rooms","add");
+  const canEdit = can("rooms", "edit");
+  const canDelete = can("rooms", "delete");
+
   const [rooms, setRooms] = useState<any[]>([]);
   const [stats, setStats] = useState({
     total: 0,
@@ -258,6 +268,12 @@ export default function RoomsDashboard() {
     const uploadData = new FormData();
     uploadData.append("file", file);
     uploadData.append("type", imageType);
+    uploadData.append(
+      "action",
+      modalMode === "add"
+        ? "add"
+        : "edit",
+    );
 
     const res = await fetch("/api/rooms/upload", {
       method: "POST",
@@ -346,6 +362,11 @@ export default function RoomsDashboard() {
   };
 
   const openAddModal = () => {
+    if (!canAdd) {
+      toast.error("You do not have permission to add rooms.");
+      return;
+    }
+
     setModalMode("add");
     setFormData({
       id: "",
@@ -378,6 +399,11 @@ export default function RoomsDashboard() {
   };
 
   const openEditModal = (room: any) => {
+    if (!canEdit) {
+      toast.error("You do not have permission to edit rooms.");
+      return;
+    }
+
     setModalMode("edit");
     setFormData({
       ...room,
@@ -401,6 +427,21 @@ export default function RoomsDashboard() {
   };
 
   const handleSaveRoom = async () => {
+    const hasPermission =
+      modalMode === "add"
+        ? canAdd
+        : canEdit;
+
+    if (!hasPermission) {
+      toast.error(
+        modalMode === "add"
+          ? "You do not have permission to add rooms."
+          : "You do not have permission to edit rooms.",
+      );
+
+      return;
+    }
+    
     if (!formData.room_name || !formData.room_no || !formData.price) {
       toast.error("Room Name, Room Number and Price are required!");
       return;
@@ -455,7 +496,12 @@ export default function RoomsDashboard() {
   };
 
   const handleDeleteRoom = async () => {
-    if (!roomToDelete) return;
+    if (!canDelete) {
+      toast.error("You do not have permission to delete rooms.");
+      return;
+    }
+
+    if (!roomToDelete)   return;
 
     setIsDeletingRoom(true);
     const toastId = toast.loading("Deleting room...");
@@ -522,14 +568,16 @@ export default function RoomsDashboard() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={openAddModal}
-          className="w-full md:w-auto bg-[#0F2C23] text-white px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 hover:bg-[#1a4034] transition-colors shadow-md text-sm font-medium shrink-0"
-        >
-          <Plus size={18} />
-          Add New Room
-        </button>
+        {canAdd && (
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="w-full md:w-auto bg-[#0F2C23] text-white px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 hover:bg-[#1a4034] transition-colors shadow-md text-sm font-medium shrink-0"
+          >
+            <Plus size={18} />
+            Add New Room
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
@@ -577,6 +625,8 @@ export default function RoomsDashboard() {
       </div>
 
       <RoomsTable
+        canEdit={canEdit}
+        canDelete={canDelete}
         searchTerm={searchTerm}
         setSearchTerm={setSearchTerm}
         filterType={filterType}
@@ -600,7 +650,7 @@ export default function RoomsDashboard() {
       />
 
       {isViewModalOpen && selectedRoom && (
-        <RoomViewModal
+        <ViewRoomModal
           selectedRoom={selectedRoom}
           closeViewModal={closeViewModal}
           getStatusBadge={getStatusBadge}
@@ -608,7 +658,9 @@ export default function RoomsDashboard() {
       )}
 
       {isModalOpen && (
-        <RoomFormModal
+        (modalMode === "add" && canAdd) || (modalMode === "edit" && canEdit)
+      ) && (
+        <AddRoomModal
           modalMode={modalMode}
           formData={formData}
           setFormData={setFormData}
@@ -624,8 +676,8 @@ export default function RoomsDashboard() {
         />
       )}
 
-      {isDeleteModalOpen && roomToDelete && (
-        <RoomDeleteModal
+      {canDelete && isDeleteModalOpen && roomToDelete && (
+        <DeleteRoomModal
           roomToDelete={roomToDelete}
           setIsDeleteModalOpen={setIsDeleteModalOpen}
           handleDeleteRoom={handleDeleteRoom}

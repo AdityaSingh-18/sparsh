@@ -20,7 +20,7 @@ type RoomDetails = {
   gallery?: string[];
 };
 
-type RoomViewModalProps = {
+type ViewRoomModalProps = {
   selectedRoom: RoomDetails;
   closeViewModal: () => void;
   getStatusBadge: (status?: string) => string;
@@ -56,11 +56,11 @@ const formatFloor = (value: unknown) => {
   return String(value);
 };
 
-export default function RoomViewModal({
+export default function ViewRoomModal({
   selectedRoom,
   closeViewModal,
   getStatusBadge,
-}: RoomViewModalProps) {
+}: ViewRoomModalProps) {
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 backdrop-blur-sm p-3 sm:p-5"

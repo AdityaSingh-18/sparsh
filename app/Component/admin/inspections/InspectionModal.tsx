@@ -1,16 +1,17 @@
 "use client";
 
 import { X } from "lucide-react";
-
 import InspectionReport from "./InspectionReport";
 
 type InspectionModalProps = {
   room: any;
+  canEdit: boolean;
   onClose: () => void;
 };
 
 export default function InspectionModal({
   room,
+  canEdit,
   onClose,
 }: InspectionModalProps) {
   return (
@@ -45,7 +46,7 @@ export default function InspectionModal({
         </div>
 
         <div className="custom-scrollbar overflow-y-auto bg-[#f8faf9]">
-          <InspectionReport room={room} onSaved={onClose} />
+          <InspectionReport room={room} canEdit={canEdit} onSaved={onClose} />
         </div>
 
         <style

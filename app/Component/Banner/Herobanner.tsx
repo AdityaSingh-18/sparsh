@@ -125,7 +125,7 @@ export default function Herobanner() {
         <div className="flex flex-col items-center space-y-6 animate-in fade-in slide-in-from-bottom-8 duration-1000">
 
           <p className="text-[#b89565] font-semibold text-shadow-sm tracking-[0.3em] text-xs sm:text-sm uppercase">
-            ESCAPE. RECHARGE. RECONECT.
+            ESCAPE. RECHARGE. RECONNECT.
           </p>
 
           <h1 className="text-5xl sm:text-4xl md:text-5xl text-shadow-sm font-serif font-extralight tracking-wider text-white leading-tight uppercase">

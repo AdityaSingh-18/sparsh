@@ -9,6 +9,10 @@ import {
 
 import { pool } from "@/lib/db";
 
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
+
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
@@ -173,6 +177,16 @@ export async function GET(
   request: NextRequest,
   context: RouteContext,
 ) {
+  const authorization =
+    await requirePermissionApi(
+      "rooms",
+      "view",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const identifier = await getIdentifier(
       request,
@@ -261,6 +275,16 @@ export async function PUT(
   request: NextRequest,
   context: RouteContext,
 ) {
+  const authorization =
+    await requirePermissionApi(
+      "rooms",
+      "edit",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const identifier = await getIdentifier(
       request,
@@ -581,6 +605,16 @@ export async function DELETE(
   request: NextRequest,
   context: RouteContext,
 ) {
+  const authorization =
+    await requirePermissionApi(
+      "rooms",
+      "delete",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const identifier = await getIdentifier(
       request,

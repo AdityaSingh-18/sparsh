@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
+
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
@@ -25,6 +29,16 @@ const getToday = () =>
   }).format(new Date());
 
 export async function GET(request: NextRequest) {
+  const authorization =
+    await requirePermissionApi(
+      "inventory",
+      "view",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+  
   try {
     const { searchParams } = new URL(request.url);
 

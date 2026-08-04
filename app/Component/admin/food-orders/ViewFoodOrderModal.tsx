@@ -64,7 +64,9 @@ const statusClass: Record<string, string> = {
 const statusLabel = (value: string) =>
   value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
-export default function FoodOrderViewModal({ orderId, onClose }: Props) {
+export default function ViewFoodOrderModal({ 
+  orderId, onClose 
+}: Props) {
   const [loading, setLoading] = useState(false);
   const [order, setOrder] = useState<any>(null);
   const [errorMessage, setErrorMessage] = useState("");

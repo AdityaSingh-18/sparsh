@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
+
 export const dynamic = "force-dynamic";
 
 type RouteContext = {
@@ -47,6 +51,16 @@ const cleanOptionalText = (value: unknown) => {
 };
 
 export async function GET(_request: NextRequest, context: RouteContext) {
+  const authorization =
+    await requirePermissionApi(
+      "inventory",
+      "view",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const itemId = await getItemId(context);
 
@@ -283,8 +297,17 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 }
 
 export async function PUT(request: NextRequest, context: RouteContext) {
-  let connection;
+  const authorization =
+    await requirePermissionApi(
+      "inventory",
+      "edit",
+    );
 
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
+  let connection;
   try {
     const itemId = await getItemId(context);
 
@@ -753,8 +776,17 @@ export async function DELETE(
   _request: NextRequest,
   context: RouteContext,
 ) {
-  let connection;
+  const authorization =
+    await requirePermissionApi(
+      "inventory",
+      "delete",
+    );
 
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
+  let connection;
   try {
     const itemId = await getItemId(context);
 

@@ -1,6 +1,9 @@
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { NextRequest, NextResponse } from "next/server";
+
 import { pool } from "@/lib/db";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
@@ -35,6 +38,68 @@ type EmployeeRow = {
   profile_photo: string | null;
 };
 
+type EmployeeCodeRow = RowDataPacket & {
+  employee_code: string | null;
+};
+
+type DuplicateEmployeeRow = RowDataPacket & {
+  id: number;
+};
+
+type CreateEmployeeBody = {
+  fullName?: unknown;
+  email?: unknown;
+  dob?: unknown;
+  phoneNumber?: unknown;
+  gender?: unknown;
+  emergencyContact?: unknown;
+  maritalStatus?: unknown;
+  address?: unknown;
+  permanentAddress?: unknown;
+  department?: unknown;
+  designation?: unknown;
+  employmentType?: unknown;
+  shift?: unknown;
+  reportingTo?: unknown;
+  joiningDate?: unknown;
+  notes?: unknown;
+  monthlySalary?: unknown;
+  profilePhoto?: unknown;
+};
+
+const cleanText = (value: unknown) => String(value ?? "").trim();
+
+const cleanOptionalText = (value: unknown) => {
+  const text = cleanText(value);
+  return text || null;
+};
+
+const getToday = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+const getCurrentYear = () =>
+  new Intl.DateTimeFormat("en", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+  }).format(new Date());
+
+const isValidProfilePhotoUrl = (value: string | null) => {
+  if (!value) return true;
+
+  try {
+    const url = new URL(value);
+
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+};
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -45,8 +110,11 @@ export async function GET(request: NextRequest) {
     );
 
     const search = (searchParams.get("search") || "").trim();
+
     const department = searchParams.get("department") || "All";
+
     const employmentType = searchParams.get("employmentType") || "All";
+
     const shift = searchParams.get("shift") || "All";
 
     const conditions: string[] = [];
@@ -94,43 +162,55 @@ export async function GET(request: NextRequest) {
     const whereSql =
       conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
-    /*
-     * Statistics now use the same filters as the employee list.
-     * Therefore, the stat cards represent only the currently filtered data.
-     */
     const [statsResult] = await pool.query(
       `
-        SELECT
-          COUNT(*) AS totalEmployees,
+          SELECT
+            COUNT(*) AS totalEmployees,
 
-          COUNT(
-            DISTINCT NULLIF(TRIM(e.department), '')
-          ) AS totalDepartments,
-
-          SUM(
-            CASE
-              WHEN LOWER(TRIM(COALESCE(e.employment_type, ''))) IN (
-                'full time',
-                'full-time'
+            COUNT(
+              DISTINCT NULLIF(
+                TRIM(e.department),
+                ''
               )
-              THEN 1
-              ELSE 0
-            END
-          ) AS fullTimeEmployees,
+            ) AS totalDepartments,
 
-          SUM(
-            CASE
-              WHEN YEAR(e.joining_date) = YEAR(CURRENT_DATE())
-                AND MONTH(e.joining_date) = MONTH(CURRENT_DATE())
-              THEN 1
-              ELSE 0
-            END
-          ) AS joinedThisMonth,
+            SUM(
+              CASE
+                WHEN LOWER(
+                  TRIM(
+                    COALESCE(
+                      e.employment_type,
+                      ''
+                    )
+                  )
+                ) IN (
+                  'full time',
+                  'full-time'
+                )
+                THEN 1
+                ELSE 0
+              END
+            ) AS fullTimeEmployees,
 
-          COALESCE(SUM(e.monthly_salary), 0) AS monthlyPayroll
-        FROM employees e
-        ${whereSql}
-      `,
+            SUM(
+              CASE
+                WHEN YEAR(e.joining_date) =
+                  YEAR(CURRENT_DATE())
+                  AND MONTH(e.joining_date) =
+                  MONTH(CURRENT_DATE())
+                THEN 1
+                ELSE 0
+              END
+            ) AS joinedThisMonth,
+
+            COALESCE(
+              SUM(e.monthly_salary),
+              0
+            ) AS monthlyPayroll
+
+          FROM employees e
+          ${whereSql}
+        `,
       values,
     );
 
@@ -138,16 +218,18 @@ export async function GET(request: NextRequest) {
 
     const [countResult] = await pool.query(
       `
-        SELECT COUNT(*) AS totalItems
-        FROM employees e
-        ${whereSql}
-      `,
+          SELECT
+            COUNT(*) AS totalItems
+          FROM employees e
+          ${whereSql}
+        `,
       values,
     );
 
     const countRows = countResult as CountRow[];
 
     const totalItems = Number(countRows[0]?.totalItems || 0);
+
     const totalPages = Math.ceil(totalItems / PAGE_SIZE);
 
     const currentPage =
@@ -157,64 +239,68 @@ export async function GET(request: NextRequest) {
 
     const [employeesResult] = await pool.query(
       `
-        SELECT
-          e.id,
-          e.employee_code,
-          e.full_name,
-          e.email,
-          e.phone_number,
-          e.department,
-          e.designation,
-          e.employment_type,
-          e.shift,
-          DATE_FORMAT(e.joining_date, '%Y-%m-%d') AS joining_date,
-          e.monthly_salary,
-          e.profile_photo
-        FROM employees e
-        ${whereSql}
-        ORDER BY e.id DESC
-        LIMIT ? OFFSET ?
-      `,
+          SELECT
+            e.id,
+            e.employee_code,
+            e.full_name,
+            e.email,
+            e.phone_number,
+            e.department,
+            e.designation,
+            e.employment_type,
+            e.shift,
+            DATE_FORMAT(
+              e.joining_date,
+              '%Y-%m-%d'
+            ) AS joining_date,
+            e.monthly_salary,
+            e.profile_photo
+
+          FROM employees e
+          ${whereSql}
+
+          ORDER BY e.id DESC
+          LIMIT ? OFFSET ?
+        `,
       [...values, PAGE_SIZE, offset],
     );
 
     const rows = employeesResult as EmployeeRow[];
 
-    /*
-     * These queries remain unfiltered so the dropdowns always contain
-     * every available filter option.
-     */
     const [departmentResult] = await pool.query(`
-      SELECT DISTINCT department
-      FROM employees
-      WHERE department IS NOT NULL
-        AND TRIM(department) != ''
-      ORDER BY department ASC
-    `);
+        SELECT DISTINCT
+          department
+        FROM employees
+        WHERE department IS NOT NULL
+          AND TRIM(department) != ''
+        ORDER BY department ASC
+      `);
 
     const departmentRows = departmentResult as Array<{
       department: string;
     }>;
 
     const [employmentTypeResult] = await pool.query(`
-      SELECT DISTINCT employment_type
-      FROM employees
-      WHERE employment_type IS NOT NULL
-        AND TRIM(employment_type) != ''
-      ORDER BY employment_type ASC
-    `);
+        SELECT DISTINCT
+          employment_type
+        FROM employees
+        WHERE employment_type IS NOT NULL
+          AND TRIM(employment_type) != ''
+        ORDER BY employment_type ASC
+      `);
 
     const employmentTypeRows = employmentTypeResult as Array<{
       employment_type: string;
     }>;
 
     const [shiftResult] = await pool.query(`
-      SELECT DISTINCT shift
-      FROM employees
-      WHERE shift IS NOT NULL
-        AND TRIM(shift) != ''
-      ORDER BY shift ASC
-    `);
+        SELECT DISTINCT
+          shift
+        FROM employees
+        WHERE shift IS NOT NULL
+          AND TRIM(shift) != ''
+        ORDER BY shift ASC
+      `);
 
     const shiftRows = shiftResult as Array<{
       shift: string;
@@ -258,9 +344,9 @@ export async function GET(request: NextRequest) {
 
         filters: {
           departments: departmentRows.map((row) => row.department),
-          employmentTypes: employmentTypeRows.map(
-            (row) => row.employment_type,
-          ),
+
+          employmentTypes: employmentTypeRows.map((row) => row.employment_type),
+
           shifts: shiftRows.map((row) => row.shift),
         },
       },
@@ -283,5 +369,268 @@ export async function GET(request: NextRequest) {
       },
       { status: 500 },
     );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  let connection;
+
+  try {
+    const body = (await request.json()) as CreateEmployeeBody;
+
+    const fullName = cleanText(body.fullName);
+
+    const email = cleanText(body.email);
+
+    const dob = cleanOptionalText(body.dob);
+
+    const phoneNumber = cleanText(body.phoneNumber);
+
+    const gender = cleanOptionalText(body.gender);
+
+    const emergencyContact = cleanOptionalText(body.emergencyContact);
+
+    const maritalStatus = cleanOptionalText(body.maritalStatus);
+
+    const address = cleanOptionalText(body.address);
+
+    const permanentAddress = cleanOptionalText(body.permanentAddress);
+
+    const department = cleanText(body.department);
+
+    const designation = cleanText(body.designation);
+
+    const employmentType = cleanText(body.employmentType);
+
+    const shift = cleanText(body.shift);
+
+    const reportingTo = cleanOptionalText(body.reportingTo);
+
+    const joiningDate = cleanText(body.joiningDate);
+
+    const notes = cleanOptionalText(body.notes);
+
+    const profilePhoto = cleanOptionalText(body.profilePhoto);
+
+    const monthlySalary = Number(body.monthlySalary || 0);
+
+    if (
+      !fullName ||
+      !email ||
+      !phoneNumber ||
+      !department ||
+      !designation ||
+      !employmentType ||
+      !shift ||
+      !joiningDate
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "Name, email, phone, department, designation, employment type, shift and joining date are required.",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (!Number.isFinite(monthlySalary) || monthlySalary < 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Monthly salary cannot be negative.",
+        },
+        { status: 400 },
+      );
+    }
+
+    const today = getToday();
+
+    if (dob && dob > today) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Date of birth cannot be in the future.",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (joiningDate > today) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Joining date cannot be in the future.",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (!isValidProfilePhotoUrl(profilePhoto)) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Profile photo URL is invalid.",
+        },
+        { status: 400 },
+      );
+    }
+
+    connection = await pool.getConnection();
+
+    await connection.beginTransaction();
+
+    const [duplicateRows] = await connection.execute<DuplicateEmployeeRow[]>(
+      `
+          SELECT id
+          FROM employees
+          WHERE
+            LOWER(email) = LOWER(?)
+            OR phone_number = ?
+          LIMIT 1
+        `,
+      [email, phoneNumber],
+    );
+
+    if (duplicateRows.length > 0) {
+      await connection.rollback();
+
+      return NextResponse.json(
+        {
+          success: false,
+          message: "An employee already uses this email or phone number.",
+        },
+        { status: 409 },
+      );
+    }
+
+    const currentYear = getCurrentYear();
+
+    const codePrefix = `EMP-${currentYear}-`;
+
+    const [codeRows] = await connection.execute<EmployeeCodeRow[]>(
+      `
+          SELECT employee_code
+          FROM employees
+          WHERE employee_code LIKE ?
+          ORDER BY id DESC
+          LIMIT 1
+          FOR UPDATE
+        `,
+      [`${codePrefix}%`],
+    );
+
+    let nextSequence = 1;
+
+    if (codeRows.length > 0) {
+      const lastCode = String(codeRows[0].employee_code || "");
+
+      const lastSequence =
+        Number.parseInt(lastCode.split("-").at(-1) || "0", 10) || 0;
+
+      nextSequence = lastSequence + 1;
+    }
+
+    const employeeCode =
+      `${codePrefix}` + String(nextSequence).padStart(3, "0");
+
+    const [insertResult] = await connection.execute<ResultSetHeader>(
+      `
+          INSERT INTO employees
+          (
+            employee_code,
+            full_name,
+            email,
+            dob,
+            phone_number,
+            profile_photo,
+            gender,
+            emergency_contact,
+            marital_status,
+            address,
+            permanent_address,
+            department,
+            designation,
+            employment_type,
+            shift,
+            reporting_to,
+            joining_date,
+            notes,
+            monthly_salary
+          )
+          VALUES (
+            ?, ?, ?, ?, ?, ?, ?, ?, ?,
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          )
+        `,
+      [
+        employeeCode,
+        fullName,
+        email,
+        dob,
+        phoneNumber,
+        profilePhoto,
+        gender,
+        emergencyContact,
+        maritalStatus,
+        address,
+        permanentAddress,
+        department,
+        designation,
+        employmentType,
+        shift,
+        reportingTo,
+        joiningDate,
+        notes,
+        monthlySalary,
+      ],
+    );
+
+    await connection.commit();
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: "Employee added successfully.",
+        employeeId: Number(insertResult.insertId),
+        employeeCode,
+        profilePhoto: profilePhoto || "",
+      },
+      { status: 201 },
+    );
+  } catch (error: unknown) {
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError: unknown) {
+        console.error("POST Employee Rollback Error:", rollbackError);
+      }
+    }
+
+    console.error("POST Employee Error:", error);
+
+    const duplicateEntry =
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "ER_DUP_ENTRY";
+
+    return NextResponse.json(
+      {
+        success: false,
+        message: duplicateEntry
+          ? "Employee code, email or phone number already exists."
+          : error instanceof Error
+            ? error.message
+            : "Failed to add employee.",
+      },
+      {
+        status: duplicateEntry ? 409 : 500,
+      },
+    );
+  } finally {
+    if (connection) {
+      connection.release();
+    }
   }
 }

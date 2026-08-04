@@ -2,6 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { showToast } from "../../Component/ui/Toast";
+
+import {
+  useDashboardAccess,
+} from "@/lib/auth/DashboardAccessContext";
+
 import {
   BriefcaseBusiness,
   Building2,
@@ -10,10 +16,11 @@ import {
   Users,
 } from "lucide-react";
 
-import AddEmployeeModal from "../../Component/admin/staff/AddEmployeeModal";
-import EditEmployeeModal from "../../Component/admin/staff/EditEmployeeModal";
-import EmployeeDetailsModal from "../../Component/admin/staff/EmployeeDetailsModal";
 import StaffTable from "../../Component/admin/staff/StaffTable";
+import AddEmployeeModal from "../../Component/admin/staff/AddEmployeeModal";
+import ViewEmployeeModal from "../../Component/admin/staff/ViewEmployeeModal";
+import EditEmployeeModal from "../../Component/admin/staff/EditEmployeeModal";
+import DeleteEmployeeModal from "../../Component/admin/staff/DeleteEmployeeModal";
 
 type EmploymentType = "Full Time" | "Part Time" | "Contract";
 type EmploymentTypeFilter = "All" | EmploymentType;
@@ -53,6 +60,17 @@ type StaffFilters = {
   shifts: string[];
 };
 
+type DeleteEmployeeApiResponse =
+  | {
+      success: true;
+      message?: string;
+    }
+  | {
+      success: false;
+      error?: string;
+      message?: string;
+    };
+
 type StaffApiResponse =
   | {
       success: true;
@@ -67,6 +85,12 @@ type StaffApiResponse =
     };
 
 export default function StaffManagementPage() {
+  const { can } = useDashboardAccess();
+  
+  const canAdd = can("staff", "add");
+  const canEdit = can("staff", "edit");
+  const canDelete = can("staff", "delete");
+  
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
   const [shifts, setShifts] = useState<string[]>([]);
@@ -87,6 +111,11 @@ export default function StaffManagementPage() {
     null,
   );
   const [editEmployeeId, setEditEmployeeId] = useState<number | null>(null);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [employeeToDelete, setEmployeeToDelete] = useState<Employee | null>(
+    null,
+  );
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const [stats, setStats] = useState({
     totalEmployees: 0,
@@ -259,6 +288,97 @@ export default function StaffManagementPage() {
     setRefreshKey((previous) => previous + 1);
   };
 
+  const handleOpenAddModal = () => {
+    if (!canAdd) return;
+
+    setIsAddModalOpen(true);
+  };
+
+  const handleOpenEditModal = (employeeId: number) => {
+    if (!canEdit) return;
+
+    setEditEmployeeId(employeeId);
+  };
+
+  const handleOpenDeleteModal = (employee: Employee) => {
+    if (!canDelete || isDeleting) return;
+
+    setEmployeeToDelete(employee);
+    setIsDeleteModalOpen(true);
+  };
+
+  const handleCloseDeleteModal = (value: boolean) => {
+    if (isDeleting)  return;
+
+    setIsDeleteModalOpen(value);
+    if (!value) {
+      setEmployeeToDelete(null);
+    }
+  };
+
+  const handleDeleteEmployee = async () => {
+    if (!canDelete || !employeeToDelete || isDeleting) return;
+
+    const employeeId = employeeToDelete.id;
+    setIsDeleting(true);
+
+    try {
+      const response = await fetch(`/api/staff/${employeeId}`, {
+        method: "DELETE",
+        cache: "no-store",
+      });
+
+      const responseText = await response.text();
+      let result: DeleteEmployeeApiResponse;
+
+      try {
+        result = JSON.parse(responseText) as DeleteEmployeeApiResponse;
+      } catch {
+        throw new Error(
+          "Delete API returned HTML instead of JSON. Check app/api/staff/[employeeId]/route.ts.",
+        );
+      }
+
+      if (!response.ok || !result.success) {
+        const apiError =
+          result.success === false
+            ? result.error || result.message
+            : undefined;
+
+        throw new Error(apiError || "Failed to delete employee.");
+      }
+
+      setSelectedEmployeeId((current) =>
+        current === employeeId ? null : current,
+      );
+      setEditEmployeeId((current) =>
+        current === employeeId ? null : current,
+      );
+
+      setIsDeleteModalOpen(false);
+      setEmployeeToDelete(null);
+
+      if (employees.length === 1 && currentPage > 1) {
+        setCurrentPage((previous) => Math.max(previous - 1, 1));
+      } else {
+        setRefreshKey((previous) => previous + 1);
+      }
+
+      showToast("Employee deleted successfully.","success");
+    } catch (error) {
+      console.error("Delete employee error:", error);
+
+      showToast(
+        error instanceof Error
+          ? error.message
+          : "Failed to delete employee.",
+        "error",
+      );
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 gap-6 w-full min-w-0 max-w-full relative">
       <div className="w-full flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -279,14 +399,16 @@ export default function StaffManagementPage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsAddModalOpen(true)}
-          className="w-full md:w-auto bg-[#0F2C23] text-white px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 hover:bg-[#1a4034] transition-colors shadow-md text-sm font-medium"
-        >
-          <Plus size={18} />
-          Add Employee
-        </button>
+        {canAdd && (
+          <button
+            type="button"
+            onClick={handleOpenAddModal}
+            className="w-full md:w-auto bg-[#0F2C23] text-white px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 hover:bg-[#1a4034] transition-colors shadow-md text-sm font-medium"
+          >
+            <Plus size={18} />
+            Add Employee
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
@@ -312,6 +434,8 @@ export default function StaffManagementPage() {
       </div>
 
       <StaffTable
+        canEdit={canEdit}
+        canDelete={canDelete}
         employees={employees}
         departments={departments}
         shifts={shifts}
@@ -334,38 +458,55 @@ export default function StaffManagementPage() {
         onNextPage={handleNextPage}
         onRefresh={handleRefresh}
         onView={setSelectedEmployeeId}
-        onEdit={setEditEmployeeId}
+        onEdit={handleOpenEditModal}
+        onDelete={handleOpenDeleteModal}
         formatDate={formatDate}
       />
 
-      <AddEmployeeModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onSaved={() => {
-          setIsAddModalOpen(false);
-          setRefreshKey((previous) => previous + 1);
-        }}
-      />
+      {canAdd && (
+        <AddEmployeeModal
+          isOpen={isAddModalOpen}
+          onClose={() => setIsAddModalOpen(false)}
+          onSaved={() => {
+            setIsAddModalOpen(false);
+            setRefreshKey((previous) => previous + 1);
+          }}
+        />
+      )}
 
-      <EmployeeDetailsModal
+      <ViewEmployeeModal
         isOpen={selectedEmployeeId !== null}
         employeeId={selectedEmployeeId}
+        canEdit={canEdit}
         onClose={() => setSelectedEmployeeId(null)}
         onEdit={(employeeId) => {
+          if (!canEdit) return;
+
           setSelectedEmployeeId(null);
-          setEditEmployeeId(employeeId);
+          handleOpenEditModal(employeeId);
         }}
       />
 
-      <EditEmployeeModal
-        isOpen={editEmployeeId !== null}
-        employeeId={editEmployeeId}
-        onClose={() => setEditEmployeeId(null)}
-        onSaved={() => {
-          setEditEmployeeId(null);
-          setRefreshKey((previous) => previous + 1);
-        }}
-      />
+      {canEdit && (
+        <EditEmployeeModal
+          isOpen={editEmployeeId !== null}
+          employeeId={editEmployeeId}
+          onClose={() => setEditEmployeeId(null)}
+          onSaved={() => {
+            setEditEmployeeId(null);
+            setRefreshKey((previous) => previous + 1);
+          }}
+        />
+      )}
+
+      {canDelete && isDeleteModalOpen && employeeToDelete && (
+        <DeleteEmployeeModal
+          employeeToDelete={employeeToDelete}
+          setIsDeleteModalOpen={handleCloseDeleteModal}
+          handleDeleteEmployee={handleDeleteEmployee}
+          isDeleting={isDeleting}
+        />
+      )}
     </div>
   );
 }

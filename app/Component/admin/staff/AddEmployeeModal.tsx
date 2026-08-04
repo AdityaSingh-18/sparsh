@@ -116,7 +116,6 @@ const toDateValue = (date: Date) => {
   return `${year}-${month}-${day}`;
 };
 
-
 const MONTH_OPTIONS = [
   "January",
   "February",
@@ -132,8 +131,7 @@ const MONTH_OPTIONS = [
   "December",
 ] as const;
 
-const MIN_EMPLOYEE_YEAR = 1900;
-
+const MIN_EMPLOYEE_YEAR = 1950;
 
 const isSameDate = (
   first: Date,
@@ -712,7 +710,7 @@ export default function AddEmployeeModal({
         profilePhoto = uploadResult.url;
       }
 
-      const response = await fetch("/api/employees", {
+      const response = await fetch("/api/staff", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -753,7 +751,7 @@ export default function AddEmployeeModal({
         ) as AddEmployeeResponse;
       } catch {
         throw new Error(
-          "Employee API returned HTML instead of JSON. Check app/api/employees/route.ts.",
+          "Employee API returned HTML instead of JSON",
         );
       }
 

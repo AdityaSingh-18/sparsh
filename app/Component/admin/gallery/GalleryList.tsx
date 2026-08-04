@@ -58,6 +58,7 @@ type GalleryListProps = {
   isLoading: boolean;
   isRefreshing: boolean;
   deletingId: number | null;
+  canDelete: boolean;
   onCategoryChange: (category: GalleryFilter) => void;
   onRefresh: () => void;
   onDelete: (target: GalleryDeleteImage) => Promise<boolean>;
@@ -71,6 +72,7 @@ export default function GalleryList({
   isLoading,
   isRefreshing,
   deletingId,
+  canDelete,
   onCategoryChange,
   onRefresh,
   onDelete,
@@ -109,7 +111,11 @@ export default function GalleryList({
   }, [deleteImage, deletingId, previewImage]);
 
   const handleConfirmDelete = async () => {
-    if (!deleteImage || deletingId !== null) {
+    if (
+      !canDelete ||
+      !deleteImage ||
+      deletingId !== null
+    ) {
       return;
     }
 
@@ -262,26 +268,31 @@ export default function GalleryList({
                         <Eye size={16} />
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDeleteImage({
-                            id: image.id,
-                            title: image.title,
-                            src: image.src,
-                          })
-                        }
-                        disabled={deletingId !== null}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-600 text-white shadow-md transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-                        title="Delete image"
-                        aria-label={`Delete ${image.title}`}
-                      >
-                        {deletingId === image.id ? (
-                          <Loader2 size={16} className="animate-spin" />
-                        ) : (
-                          <Trash2 size={16} />
-                        )}
-                      </button>
+                      {canDelete ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDeleteImage({
+                              id: image.id,
+                              title: image.title,
+                              src: image.src,
+                            })
+                          }
+                          disabled={deletingId !== null}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-600 text-white shadow-md transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                          title="Delete image"
+                          aria-label={`Delete ${image.title}`}
+                        >
+                          {deletingId === image.id ? (
+                            <Loader2
+                              size={16}
+                              className="animate-spin"
+                            />
+                          ) : (
+                            <Trash2 size={16} />
+                          )}
+                        </button>
+                      ) : null}
                     </div>
                   </div>
 
@@ -386,7 +397,7 @@ export default function GalleryList({
         </div>
       )}
 
-      {deleteImage && (
+      {canDelete && deleteImage ? (
         <div
           className="fixed inset-0 z-[130] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
           onMouseDown={(event) => {
@@ -477,7 +488,7 @@ export default function GalleryList({
             </div>
           </div>
         </div>
-      )}
+      ) : null}
     </>
   );
 }

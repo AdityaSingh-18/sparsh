@@ -1,12 +1,37 @@
 import { NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
+
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const PAGE_SIZE = 10;
 
 const allowedStatuses = new Set(["Present", "Absent", "Half Day", "Leave"]);
+
+const getIndiaDate = () => {
+  const parts = new Intl.DateTimeFormat(
+    "en-CA",
+    {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    },
+  ).formatToParts(new Date());
+
+  const values = Object.fromEntries(
+    parts.map((part) => [
+      part.type,
+      part.value,
+    ]),
+  );
+
+  return `${values.year}-${values.month}-${values.day}`;
+};
 
 const isValidDateValue = (value: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -29,6 +54,16 @@ const normalizeNullableTime = (value: string) => {
 };
 
 export async function GET(req: Request) {
+  const authorization =
+    await requirePermissionApi(
+      "attendance",
+      "view",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const { searchParams } = new URL(req.url);
     const date = (searchParams.get("date") || "").trim();
@@ -318,11 +353,19 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  let connection: any;
+   const viewAuthorization =
+    await requirePermissionApi(
+      "attendance",
+      "view",
+    );
 
+  if (!viewAuthorization.authorized) {
+    return viewAuthorization.response;
+  }
+
+  let connection: any;
   try {
     const body = await req.json();
-
     const date = String(body.date || "").trim();
 
     const attendanceData = Array.isArray(body.attendanceData)
@@ -340,12 +383,32 @@ export async function POST(req: Request) {
       );
     }
 
-    connection = await pool.getConnection();
+    const today = getIndiaDate();
+    if (date > today) {
+      return NextResponse.json(
+        {
+          status: "Error",
+          message:"Future attendance cannot be updated."},
+        { status: 400 },
+      );
+    }
 
+    if (date < today) {
+      const editAuthorization =
+        await requirePermissionApi(
+          "attendance",
+          "edit",
+        );
+
+      if (!editAuthorization.authorized) {
+        return editAuthorization.response;
+      }
+    }
+
+    connection = await pool.getConnection();
     await connection.beginTransaction();
 
     let savedCount = 0;
-
     for (const employee of attendanceData) {
       const employeeId = Number.parseInt(String(employee.id), 10);
 
@@ -362,9 +425,7 @@ export async function POST(req: Request) {
       }
 
       const isWorking = status === "Present" || status === "Half Day";
-
       const checkIn = isWorking ? normalizeNullableTime(employee.in) : null;
-
       const checkOut = isWorking ? normalizeNullableTime(employee.out) : null;
 
       if (isWorking && (!checkIn || !checkOut)) {

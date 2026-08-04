@@ -12,11 +12,11 @@ import {
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import AddUserModal from "../../Component/admin/users/AddUserModal";
-import DeleteUserModal from "../../Component/admin/users/DeleteUserModal";
-import EditUserModal from "../../Component/admin/users/EditUserModal";
 import UsersTable from "../../Component/admin/users/UsersTable";
+import AddUserModal from "../../Component/admin/users/AddUserModal";
 import ViewUserModal from "../../Component/admin/users/ViewUserModal";
+import EditUserModal from "../../Component/admin/users/EditUserModal";
+import DeleteUserModal from "../../Component/admin/users/DeleteUserModal";
 
 type PanelUserRole = "manager" | "housekeeper" | "chef";
 

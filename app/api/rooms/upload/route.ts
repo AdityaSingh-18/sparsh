@@ -4,10 +4,31 @@ import { NextResponse } from "next/server";
 
 import { s3Client } from "@/lib/aws";
 
+import {
+  requirePermissionApi,
+} from "@/lib/auth/requirePermission";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type RoomImageType = "cover" | "gallery";
+
+type RoomUploadAction =
+  | "add"
+  | "edit";
+
+const normalizeUploadAction = (
+  value: FormDataEntryValue | null,
+): RoomUploadAction | null => {
+  const action = String(value || "")
+    .trim()
+    .toLowerCase();
+
+  if (action === "add" || action === "edit") {
+    return action;
+  }
+  return null;
+};
 
 const normalizeImageType = (
   value: FormDataEntryValue | null,
@@ -40,6 +61,33 @@ const sanitizeFileName = (fileName: string) => {
 export async function POST(request: Request) {
   try {
     const formData = await request.formData();
+
+    const uploadAction =
+      normalizeUploadAction(
+        formData.get("action"),
+      );
+
+    if (!uploadAction) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Upload action must be either "add" or "edit".',
+        },
+        { status: 400 },
+      );
+    }
+
+    const authorization =
+      await requirePermissionApi(
+        "rooms",
+        uploadAction,
+      );
+
+    if (!authorization.authorized) {
+      return authorization.response;
+    }
+
     const fileEntry = formData.get("file");
     const imageType = normalizeImageType(
       formData.get("type"),

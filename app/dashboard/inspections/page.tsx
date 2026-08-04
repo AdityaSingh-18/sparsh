@@ -6,6 +6,11 @@ import {
   useState,
 } from "react";
 import Link from "next/link";
+
+import {
+  useDashboardAccess,
+} from "@/lib/auth/DashboardAccessContext";
+
 import {
   Building2,
   CheckCircle,
@@ -14,8 +19,8 @@ import {
   Wrench,
 } from "lucide-react";
 
-import InspectionModal from "../../Component/admin/inspections/InspectionModal";
 import InspectionsTable from "../../Component/admin/inspections/InspectionsTable";
+import InspectionModal from "../../Component/admin/inspections/InspectionModal";
 
 type InspectionStats = {
   totalRooms: number;
@@ -72,48 +77,28 @@ const emptyPagination: Pagination = {
 };
 
 export default function InspectionsPage() {
-  const [showModal, setShowModal] =
-    useState(false);
+  const { can } = useDashboardAccess();
 
-  const [selectedRoom, setSelectedRoom] =
-    useState<InspectionRoom | null>(null);
+  const canEdit = can(
+    "inspections",
+    "edit",
+  );
 
-  const [roomsData, setRoomsData] = useState<
-    InspectionRoom[]
-  >([]);
-
+  const [showModal, setShowModal] = useState(false);
+  const [selectedRoom, setSelectedRoom] = useState<InspectionRoom | null>(null);
+  const [roomsData, setRoomsData] = useState<InspectionRoom[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
 
-  const [searchTerm, setSearchTerm] =
-    useState("");
+  const [roomTypeFilter, setRoomTypeFilter] = useState("All");
+  const [bookingStatusFilter, setBookingStatusFilter] = useState("All");
+  const [cleaningStatusFilter, setCleaningStatusFilter] = useState("All");
 
-  const [debouncedSearch, setDebouncedSearch] =
-    useState("");
-
-  const [roomTypeFilter, setRoomTypeFilter] =
-    useState("All");
-
-  const [
-    bookingStatusFilter,
-    setBookingStatusFilter,
-  ] = useState("All");
-
-  const [
-    cleaningStatusFilter,
-    setCleaningStatusFilter,
-  ] = useState("All");
-
-  const [currentPage, setCurrentPage] =
-    useState(1);
-
-  const [refreshKey, setRefreshKey] =
-    useState(0);
-
-  const [inspectionStats, setInspectionStats] =
-    useState<InspectionStats>(emptyStats);
-
-  const [pagination, setPagination] =
-    useState<Pagination>(emptyPagination);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [inspectionStats, setInspectionStats] = useState<InspectionStats>(emptyStats);
+  const [pagination, setPagination] = useState<Pagination>(emptyPagination);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -418,21 +403,11 @@ export default function InspectionsPage() {
         searchTerm={searchTerm}
         onSearchChange={setSearchTerm}
         roomTypeFilter={roomTypeFilter}
-        onRoomTypeChange={
-          handleRoomTypeChange
-        }
-        bookingStatusFilter={
-          bookingStatusFilter
-        }
-        onBookingStatusChange={
-          handleBookingStatusChange
-        }
-        cleaningStatusFilter={
-          cleaningStatusFilter
-        }
-        onCleaningStatusChange={
-          handleCleaningStatusChange
-        }
+        onRoomTypeChange={handleRoomTypeChange}
+        bookingStatusFilter={bookingStatusFilter}
+        onBookingStatusChange={handleBookingStatusChange}
+        cleaningStatusFilter={cleaningStatusFilter}
+        onCleaningStatusChange={handleCleaningStatusChange}
         loading={loading}
         roomsData={roomsData}
         pagination={pagination}
@@ -449,6 +424,7 @@ export default function InspectionsPage() {
       {showModal && selectedRoom && (
         <InspectionModal
           room={selectedRoom}
+          canEdit={canEdit}
           onClose={closeInspectionModal}
         />
       )}

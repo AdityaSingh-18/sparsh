@@ -33,6 +33,8 @@ export type AttendancePagination = {
 };
 
 type AttendanceTableProps = {
+  canMarkAttendance: boolean;
+
   attendanceList: AttendanceListRow[];
   isLoading: boolean;
 
@@ -357,6 +359,7 @@ const tableHeaders = [
 ];
 
 export default function AttendanceTable({
+  canMarkAttendance,
   attendanceList,
   isLoading,
   searchTerm,
@@ -640,15 +643,17 @@ export default function AttendanceTable({
                         <Eye size={16} />
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onMarkAttendance(employee)}
-                        className="cursor-pointer rounded-lg border border-gray-200 bg-white p-2 transition-all hover:border-green-300 hover:text-green-600"
-                        aria-label={`Mark attendance for ${employee.name}`}
-                        title="Mark attendance"
-                      >
-                        <Clock size={16} />
-                      </button>
+                      {canMarkAttendance && (
+                        <button
+                          type="button"
+                          onClick={() => onMarkAttendance(employee)}
+                          className="rounded-lg border p-2 transition-all cursor-pointer border-gray-200 bg-white hover:border-green-300 hover:text-green-600"
+                          aria-label={`Mark attendance for ${employee.name}`}
+                          title="Mark attendance"
+                        >
+                          <Clock size={16} />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

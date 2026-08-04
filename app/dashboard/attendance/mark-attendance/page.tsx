@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, Save } from "lucide-react";
 
+import { useDashboardAccess } from "@/lib/auth/DashboardAccessContext";
+
+import { ArrowLeft, Loader2, Save } from "lucide-react";
 import { showToast } from "../../../Component/ui/Toast";
+
 import MarkAttendance, {
   type AttendanceStatus,
   type MarkAttendancePagination as Pagination,
@@ -57,33 +60,29 @@ const normalizeTime = (value: unknown, fallback: string) => {
 };
 
 export default function MarkAttendancePage() {
+  const { can } = useDashboardAccess();
+
+  const canEditPrevious = can("attendance", "edit");
+
   const router = useRouter();
   const today = getTodayDateValue();
 
   const [staff, setStaff] = useState<StaffRow[]>([]);
-
   const [draftRecords, setDraftRecords] = useState<Record<string, StaffRow>>(
     {},
   );
 
   const draftRecordsRef = useRef<Record<string, StaffRow>>({});
-
   const [departments, setDepartments] = useState<string[]>([]);
-
   const [selectedDate, setSelectedDate] = useState(today);
-
   const [searchTerm, setSearchTerm] = useState("");
-
   const [debouncedSearch, setDebouncedSearch] = useState("");
 
   const [departmentFilter, setDepartmentFilter] = useState("All Departments");
-
   const [statusFilter, setStatusFilter] = useState("All");
-
   const [bulkStatus, setBulkStatus] = useState<AttendanceStatus>("Present");
 
   const [currentPage, setCurrentPage] = useState(1);
-
   const [pagination, setPagination] = useState<Pagination>({
     currentPage: 1,
     pageSize: 20,
@@ -92,9 +91,7 @@ export default function MarkAttendancePage() {
   });
 
   const [isFetching, setIsFetching] = useState(true);
-
   const [isSaving, setIsSaving] = useState(false);
-
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
@@ -145,7 +142,6 @@ export default function MarkAttendancePage() {
 
         const savedStatus = (employee.attendance_status ||
           "Not Marked") as AttendanceStatus;
-
         const isWorking =
           savedStatus === "Present" || savedStatus === "Half Day";
 
@@ -352,7 +348,14 @@ export default function MarkAttendancePage() {
   };
 
   const handleDateChange = (value: string) => {
-    if (!value || value > today) return;
+    if (!value || value > today) {
+      return;
+    }
+
+    if (value < today && !canEditPrevious) {
+      showToast("You do not have permission to edit previous attendance");
+      return;
+    }
 
     setSelectedDate(value);
     setCurrentPage(1);
@@ -362,6 +365,20 @@ export default function MarkAttendancePage() {
   };
 
   const handleSave = async () => {
+    if (selectedDate > today) {
+      showToast("Future attendance cannot be updated.");
+      return;
+    }
+
+    if (selectedDate < today && !canEditPrevious) {
+      showToast(
+        "You do not have permission to edit previous attendance.",
+        "error",
+      );
+
+      return;
+    }
+
     if (selectedRecords.length === 0) {
       showToast("Select at least one employee to save attendance.", "error");
       return;

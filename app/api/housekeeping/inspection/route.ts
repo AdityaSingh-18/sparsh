@@ -15,6 +15,7 @@ type RoomRow = RowDataPacket & {
 type BookingRow = RowDataPacket & {
   id: number;
   booking_id: number;
+  booking_status: string | null;
   is_checked_out: number | boolean;
 };
 
@@ -71,9 +72,7 @@ export async function POST(request: Request) {
     const bookingIdValue = formData.get("bookingId");
 
     const condition = String(formData.get("condition") || "Pending").trim();
-
     const selections = String(formData.get("selections") || "{}");
-
     const remarks = String(formData.get("remarks") || "").trim();
 
     if (hasInvalidValue(roomIdValue) && hasInvalidValue(roomNoValue)) {
@@ -114,11 +113,11 @@ export async function POST(request: Request) {
 
     const [roomRows] = await pool.execute<RoomRow[]>(
       `
-          SELECT id, room_no
-          FROM rooms
-          WHERE id = ? OR room_no = ?
-          LIMIT 1
-        `,
+        SELECT id, room_no
+        FROM rooms
+        WHERE id = ? OR room_no = ?
+        LIMIT 1
+      `,
       [String(roomIdValue || ""), String(roomNoValue || "")],
     );
 
@@ -148,17 +147,24 @@ export async function POST(request: Request) {
 
     const [bookingRows] = await pool.execute<BookingRow[]>(
       `
-          SELECT
-            id,
-            booking_id,
-            is_checked_out
-          FROM room_bookings
-          WHERE
-            room_id = ?
-            AND booking_id = ?
-          ORDER BY id DESC
-          LIMIT 1
-        `,
+        SELECT
+          rb.id,
+          rb.booking_id,
+          rb.is_checked_out,
+          b.booking_status
+
+        FROM room_bookings rb
+
+        INNER JOIN bookings b
+          ON b.id = rb.booking_id
+
+        WHERE
+          rb.room_id = ?
+          AND rb.booking_id = ?
+
+        ORDER BY rb.id DESC
+        LIMIT 1
+      `,
       [room.id, bookingId],
     );
 
@@ -174,11 +180,30 @@ export async function POST(request: Request) {
       );
     }
 
-    if (Number(booking.is_checked_out) !== 1) {
+    if (booking.booking_status !== "Checked Out") {
       return NextResponse.json(
         {
           success: false,
-          error: "This room has not been checked out yet.",
+          error:
+            "The booking must be marked as Checked Out before the room can be inspected.",
+        },
+        { status: 409 },
+      );
+    }
+
+    if (Number(booking.is_checked_out) !== 1) {
+      console.error("Housekeeping booking status mismatch:", {
+        bookingId,
+        roomId: room.id,
+        bookingStatus: booking.booking_status,
+        isCheckedOut: booking.is_checked_out,
+      });
+
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "The room checkout information is inconsistent. Refresh the page and try again.",
         },
         { status: 409 },
       );
@@ -186,14 +211,14 @@ export async function POST(request: Request) {
 
     const [inspectionRows] = await pool.execute<InspectionRow[]>(
       `
-          SELECT id
-          FROM room_inspections
-          WHERE
-            room_id = ?
-            AND booking_id = ?
-          ORDER BY id DESC
-          LIMIT 1
-        `,
+        SELECT id
+        FROM room_inspections
+        WHERE
+          room_id = ?
+          AND booking_id = ?
+        ORDER BY id DESC
+        LIMIT 1
+      `,
       [room.id, bookingId],
     );
 
@@ -275,18 +300,18 @@ export async function POST(request: Request) {
 
     const [insertResult] = await pool.execute<ResultSetHeader>(
       `
-          INSERT INTO room_inspections
-          (
-            room_id,
-            room_no,
-            booking_id,
-            overall_condition,
-            issues_data,
-            remarks,
-            image_paths
-          )
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-        `,
+        INSERT INTO room_inspections
+        (
+          room_id,
+          room_no,
+          booking_id,
+          overall_condition,
+          issues_data,
+          remarks,
+          image_paths
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `,
       [
         room.id,
         room.room_no,

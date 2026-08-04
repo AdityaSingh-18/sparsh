@@ -2,19 +2,19 @@
 
 import { AlertTriangle, Loader2 } from "lucide-react";
 
-type BookingDeleteModalProps = {
+type DeleteBookingModalProps = {
   bookingToDelete: any;
   setIsDeleteModalOpen: (value: boolean) => void;
   handleDeleteBooking: () => void | Promise<void>;
   isDeleting?: boolean;
 };
 
-export default function BookingDeleteModal({
+export default function DeleteBookingModal({
   bookingToDelete,
   setIsDeleteModalOpen,
   handleDeleteBooking,
   isDeleting = false,
-}: BookingDeleteModalProps) {
+}: DeleteBookingModalProps) {
   const bookingReference =
     bookingToDelete?.id ||
     bookingToDelete?.rawData?.booking_id ||

@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 
+import { 
+  requirePermissionApi 
+} from "@/lib/auth/requirePermission";
+
 export const dynamic = "force-dynamic";
 
 type RouteContext = {
@@ -9,12 +13,46 @@ type RouteContext = {
   }>;
 };
 
+type EmployeeDetailsRow = {
+  id: number | string;
+  employee_code: string;
+  full_name: string;
+  email: string | null;
+  dob: string | null;
+  phone_number: string | null;
+  gender: string | null;
+  emergency_contact: string | null;
+  marital_status: string | null;
+  address: string | null;
+  permanent_address: string | null;
+  department: string | null;
+  designation: string | null;
+  employment_type: string | null;
+  shift: string | null;
+  reporting_to: string | null;
+  joining_date: string | null;
+  notes: string | null;
+  monthly_salary: number | string | null;
+  profile_photo: string | null;
+};
+
+type IdRow = {
+  id: number | string;
+};
+
+type DeleteResult = {
+  affectedRows: number;
+};
+
 const getEmployeeId = async (context: RouteContext) => {
   const { employeeId: rawEmployeeId } = await context.params;
   return Number(rawEmployeeId);
 };
 
-const formatEmployee = (row: any) => ({
+const getErrorMessage = (error: unknown, fallback: string) =>
+  error instanceof Error ? error.message : fallback;
+
+const formatEmployee = (row: EmployeeDetailsRow) => ({
   id: Number(row.id),
   employeeCode: row.employee_code,
   fullName: row.full_name,
@@ -38,6 +76,16 @@ const formatEmployee = (row: any) => ({
 });
 
 export async function GET(_request: NextRequest, context: RouteContext) {
+  const authorization =
+    await requirePermissionApi(
+      "staff",
+      "view",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const employeeId = await getEmployeeId(context);
 
@@ -48,7 +96,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       );
     }
 
-    const [rows]: any = await pool.query(
+    const [employeeResult] = await pool.query(
       `
         SELECT
           id,
@@ -78,6 +126,8 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       [employeeId],
     );
 
+    const rows = employeeResult as EmployeeDetailsRow[];
+
     if (rows.length === 0) {
       return NextResponse.json(
         { success: false, error: "Employee not found." },
@@ -89,13 +139,13 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       success: true,
       employee: formatEmployee(rows[0]),
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("GET Employee Details Error:", error);
 
     return NextResponse.json(
       {
         success: false,
-        error: error.message || "Failed to fetch employee details.",
+        error: getErrorMessage(error, "Failed to fetch employee details."),
       },
       { status: 500 },
     );
@@ -103,6 +153,16 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 }
 
 export async function PUT(request: NextRequest, context: RouteContext) {
+  const authorization =
+    await requirePermissionApi(
+      "staff",
+      "edit",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const employeeId = await getEmployeeId(context);
 
@@ -162,7 +222,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const [existingRows]: any = await pool.query(
+    const [existingResult] = await pool.query(
       `
         SELECT id
         FROM employees
@@ -172,6 +232,8 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       [employeeId],
     );
 
+    const existingRows = existingResult as IdRow[];
+
     if (existingRows.length === 0) {
       return NextResponse.json(
         { success: false, error: "Employee not found." },
@@ -179,7 +241,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const [duplicateRows]: any = await pool.query(
+    const [duplicateResult] = await pool.query(
       `
         SELECT id
         FROM employees
@@ -192,6 +254,8 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       `,
       [employeeId, email, phoneNumber],
     );
+
+    const duplicateRows = duplicateResult as IdRow[];
 
     if (duplicateRows.length > 0) {
       return NextResponse.json(
@@ -252,13 +316,68 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       success: true,
       message: "Employee updated successfully.",
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("PUT Employee Error:", error);
 
     return NextResponse.json(
       {
         success: false,
-        error: error.message || "Failed to update employee.",
+        error: getErrorMessage(error, "Failed to update employee."),
+      },
+      { status: 500 },
+    );
+  }
+}
+
+export async function DELETE(_request: NextRequest, context: RouteContext) {
+  const authorization =
+    await requirePermissionApi(
+      "staff",
+      "delete",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
+  try {
+    const employeeId = await getEmployeeId(context);
+
+    if (!Number.isInteger(employeeId) || employeeId <= 0) {
+      return NextResponse.json(
+        { success: false, error: "Invalid employee ID." },
+        { status: 400 },
+      );
+    }
+
+    const [deleteResult] = await pool.query(
+      `
+        DELETE FROM employees
+        WHERE id = ?
+      `,
+      [employeeId],
+    );
+
+    const result = deleteResult as DeleteResult;
+
+    if (result.affectedRows === 0) {
+      return NextResponse.json(
+        { success: false, error: "Employee not found." },
+        { status: 404 },
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: "Employee deleted successfully.",
+    });
+  } catch (error: unknown) {
+    console.error("DELETE Employee Error:", error);
+
+    return NextResponse.json(
+      {
+        success: false,
+        error: getErrorMessage(error, "Failed to delete employee."),
       },
       { status: 500 },
     );

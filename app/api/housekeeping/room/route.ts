@@ -15,6 +15,7 @@ type RoomRow = RowDataPacket & {
   check_in_date: string;
   check_out_date: string;
   is_checked_out: number | boolean;
+  booking_status: string | null;
   inspection_id: number | null;
   overall_condition: string | null;
   issues_data: unknown;
@@ -25,6 +26,13 @@ type RoomRow = RowDataPacket & {
 type InspectionStatus = "Good" | "Issue" | "Damaged";
 
 type InspectionSelections = Record<string, InspectionStatus | null>;
+
+const ROOM_STATUSES = ["Booked", "Checked In", "Checked Out"] as const;
+
+type RoomStatus = (typeof ROOM_STATUSES)[number];
+
+const isRoomStatus = (value: unknown): value is RoomStatus =>
+  ROOM_STATUSES.includes(String(value) as RoomStatus);
 
 const isInspectionStatus = (value: unknown): value is InspectionStatus =>
   value === "Good" || value === "Issue" || value === "Damaged";
@@ -120,74 +128,91 @@ export async function GET(request: NextRequest) {
 
     const [rows] = await pool.execute<RoomRow[]>(
       `
-          SELECT
-            r.id AS room_id,
-            r.room_no,
-            r.room_type,
+        SELECT
+          r.id AS room_id,
+          r.room_no,
+          r.room_type,
 
-            rb.id AS room_booking_id,
-            rb.booking_id,
-            DATE_FORMAT(
-              rb.check_in_date,
-              '%Y-%m-%d'
-            ) AS check_in_date,
-            DATE_FORMAT(
-              rb.check_out_date,
-              '%Y-%m-%d'
-            ) AS check_out_date,
-            rb.is_checked_out,
+          rb.id AS room_booking_id,
+          rb.booking_id,
+          DATE_FORMAT(
+            rb.check_in_date,
+            '%Y-%m-%d'
+          ) AS check_in_date,
+          DATE_FORMAT(
+            rb.check_out_date,
+            '%Y-%m-%d'
+          ) AS check_out_date,
+          rb.is_checked_out,
+          b.booking_status,
 
-            ri.id AS inspection_id,
-            ri.overall_condition,
-            ri.issues_data,
-            ri.remarks,
-            ri.image_paths
+          ri.id AS inspection_id,
+          ri.overall_condition,
+          ri.issues_data,
+          ri.remarks,
+          ri.image_paths
 
-          FROM room_bookings rb
+        FROM room_bookings rb
 
-          INNER JOIN rooms r
-            ON r.id = rb.room_id
+        INNER JOIN rooms r
+          ON r.id = rb.room_id
 
-          LEFT JOIN room_inspections ri
-            ON ri.id = (
-              SELECT ri2.id
-              FROM room_inspections ri2
-              WHERE
-                ri2.room_id = rb.room_id
-                AND ri2.booking_id = rb.booking_id
-              ORDER BY ri2.id DESC
-              LIMIT 1
-            )
+        INNER JOIN bookings b
+          ON b.id = rb.booking_id
 
-          WHERE
+        LEFT JOIN room_inspections ri
+          ON ri.id = (
+            SELECT ri2.id
+            FROM room_inspections ri2
+            WHERE
+              ri2.room_id = rb.room_id
+              AND ri2.booking_id = rb.booking_id
+            ORDER BY ri2.id DESC
+            LIMIT 1
+          )
+
+        WHERE
+          b.booking_status IN (
+            'Booked',
+            'Checked In',
+            'Checked Out'
+          )
+          AND (
             (
               DATE(rb.check_in_date) <= ?
               AND DATE(rb.check_out_date) >= ?
             )
             OR (
-              rb.is_checked_out = 1
+              b.booking_status = 'Checked Out'
               AND DATE(rb.check_out_date) <= ?
               AND ri.id IS NULL
             )
+          )
 
-          ORDER BY
-            CASE
-              WHEN rb.is_checked_out = 1
-                AND ri.id IS NULL
-                THEN 0
-              ELSE 1
-            END,
-            CAST(r.room_no AS UNSIGNED),
-            r.room_no
-        `,
+        ORDER BY
+          CASE
+            WHEN
+              b.booking_status = 'Checked Out'
+              AND ri.id IS NULL
+            THEN 0
+            WHEN b.booking_status = 'Checked In'
+            THEN 1
+            WHEN b.booking_status = 'Booked'
+            THEN 2
+            ELSE 3
+          END,
+          CAST(r.room_no AS UNSIGNED),
+          r.room_no
+      `,
       [selectedDate, selectedDate, selectedDate],
     );
 
     const data = rows.map((row) => {
-      const isCheckedOut =
-        Number(row.is_checked_out) === 1 && row.check_out_date <= selectedDate;
-
-      const roomStatus = isCheckedOut ? "Checked Out" : "Booked";
+      const roomStatus: RoomStatus = isRoomStatus(row.booking_status)
+        ? row.booking_status
+        : Number(row.is_checked_out) === 1
+          ? "Checked Out"
+          : "Booked";
 
       const report = row.inspection_id
         ? {
@@ -200,7 +225,11 @@ export async function GET(request: NextRequest) {
         : null;
 
       const cleaningStatus =
-        roomStatus === "Booked" ? "-" : report ? "Cleaned" : "Pending";
+        roomStatus !== "Checked Out"
+          ? "-"
+          : report
+            ? "Cleaned"
+            : "Pending";
 
       return {
         roomId: Number(row.room_id),

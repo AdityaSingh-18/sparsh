@@ -100,6 +100,11 @@ const menuItems = [
   },
 ];
 
+const ADMIN_ONLY_MENU_PATHS = new Set([
+  "/dashboard/users",
+  "/dashboard/permissions",
+]);
+
 export default function DashboardLayout({
   children,
 }: {
@@ -116,6 +121,18 @@ export default function DashboardLayout({
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const normalizedRole = String(user?.role || "")
+    .trim()
+    .toLowerCase();
+
+  const isAdmin = (normalizedRole === "admin");
+
+  const visibleMenuItems = menuItems.filter(
+    (item) =>
+      !ADMIN_ONLY_MENU_PATHS.has(item.path) ||
+      isAdmin,
+  );
 
   useEffect(() => {
     let isCancelled = false;
@@ -283,7 +300,7 @@ export default function DashboardLayout({
       </div>
 
       <nav className="[&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 hover:[&::-webkit-scrollbar-thumb]:bg-gray-400 min-h-0 flex-1 space-y-1 overflow-y-auto px-4 py-3">
-        {menuItems.map((item) => {
+        {visibleMenuItems.map((item) => {
           const isActive = isMenuItemActive(item.path);
 
           return (

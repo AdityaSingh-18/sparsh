@@ -12,19 +12,21 @@ import {
 } from "react";
 import toast from "react-hot-toast";
 
-type GalleryUploadModalProps = {
+type UploadGalleryModalProps = {
   isOpen: boolean;
+  canAdd: boolean;
   onClose: () => void;
   onUploaded: () => void;
 };
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
-export default function GalleryUploadModal({
+export default function UploadGalleryModal({
   isOpen,
+  canAdd,
   onClose,
   onUploaded,
-}: GalleryUploadModalProps) {
+}: UploadGalleryModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [file, setFile] = useState<File | null>(null);
@@ -142,6 +144,10 @@ export default function GalleryUploadModal({
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
 
+    if (!canAdd || isUploading) {
+      return;
+    }
+
     if (!file) {
       toast.error("Please select an image to upload.");
       return;
@@ -209,7 +215,7 @@ export default function GalleryUploadModal({
     }
   };
 
-  if (!isOpen) return null;
+  if (!isOpen || !canAdd) return null;
 
   return (
     <div

@@ -6,6 +6,11 @@ import React, {
   useEffect,
   useState,
 } from "react";
+
+import {
+  useDashboardAccess,
+} from "@/lib/auth/DashboardAccessContext";
+
 import {
   Coffee,
   Cookie,
@@ -16,10 +21,11 @@ import {
 } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
 
-import AddFoodItem from "../../Component/admin/food/AddFoodItem";
-import FoodItemDeleteModal from "../../Component/admin/food/FoodItemDeleteModal";
 import FoodItemsTable from "../../Component/admin/food/FoodItemsTable";
-import FoodItemViewModal from "../../Component/admin/food/FoodItemViewModal";
+import AddFoodItemModal from "../../Component/admin/food/AddFoodItemModal";
+import EditFoodItemModal from "../../Component/admin/food/EditFoodItemModal";
+import ViewFoodItemModal from "../../Component/admin/food/ViewFoodItemModal";
+import DeleteFoodItemModal from "../../Component/admin/food/DeleteFoodItemModal";
 
 type FoodVariantKey =
   | "full_plate"
@@ -121,16 +127,25 @@ const variantLabels: Record<
   piece: "1 Piece / Item",
 };
 
-const emptyPagination: FoodPagination = {
-  currentPage: 1,
-  pageSize: 10,
-  totalItems: 0,
-  totalPages: 0,
-};
-
 export default function FoodMenuPage() {
-  const [foodItems, setFoodItems] =
-    useState<FoodItem[]>([]);
+  const { can } = useDashboardAccess();
+  
+  const canAdd = can(
+    "food_menu",
+    "add",
+  );
+
+  const canEdit = can(
+    "food_menu",
+    "edit",
+  );
+
+  const canDelete = can(
+    "food_menu",
+    "delete",
+  );
+
+  const [foodItems, setFoodItems] = useState<FoodItem[]>([]);
 
   const [stats, setStats] = useState({
     total: 0,
@@ -140,66 +155,35 @@ export default function FoodMenuPage() {
     snacks: 0,
   });
 
-  const [categories, setCategories] =
-    useState<string[]>([]);
-
   const [pagination, setPagination] =
-    useState<FoodPagination>(
-      emptyPagination,
-    );
+    useState<FoodPagination>({
+      currentPage: 1,
+      pageSize: 10,
+      totalItems: 0,
+      totalPages: 0,
+    });
 
-  const [isLoading, setIsLoading] =
-    useState(true);
-  const [isSaving, setIsSaving] =
-    useState(false);
-  const [
-    isUploadingImage,
-    setIsUploadingImage,
-  ] = useState(false);
-  const [isDeleting, setIsDeleting] =
-    useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [filterCategory, setFilterCategory] = useState("All");
+  const [currentPage, setCurrentPage] = useState(1);
 
-  const [searchTerm, setSearchTerm] =
-    useState("");
-  const [
-    debouncedSearch,
-    setDebouncedSearch,
-  ] = useState("");
-  const [
-    filterCategory,
-    setFilterCategory,
-  ] = useState("All");
-  const [currentPage, setCurrentPage] =
-    useState(1);
-
-  const [
-    isFormModalOpen,
-    setIsFormModalOpen,
-  ] = useState(false);
-  const [modalMode, setModalMode] =
-    useState<"add" | "edit">("add");
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [formData, setFormData] =
     useState<FoodItemFormData>(
       createEmptyFormData,
     );
 
-  const [
-    isViewModalOpen,
-    setIsViewModalOpen,
-  ] = useState(false);
-  const [
-    selectedFoodItem,
-    setSelectedFoodItem,
-  ] = useState<FoodItem | null>(null);
+  const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+  const [selectedFoodItem, setSelectedFoodItem] = useState<FoodItem | null>(null);
 
-  const [
-    isDeleteModalOpen,
-    setIsDeleteModalOpen,
-  ] = useState(false);
-  const [
-    foodItemToDelete,
-    setFoodItemToDelete,
-  ] = useState<FoodItem | null>(null);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [foodItemToDelete, setFoodItemToDelete] = useState<FoodItem | null>(null);
 
   const fetchFoodItems = useCallback(
     async () => {
@@ -255,14 +239,6 @@ export default function FoodMenuPage() {
           ),
         });
 
-        setCategories(
-          Array.isArray(
-            result.filters?.categories,
-          )
-            ? result.filters.categories
-            : [],
-        );
-
         const nextPagination = {
           currentPage: Number(
             result.pagination?.currentPage ||
@@ -312,9 +288,12 @@ export default function FoodMenuPage() {
           beverages: 0,
           snacks: 0,
         });
-        setPagination(
-          emptyPagination,
-        );
+        setPagination({
+          currentPage: 1,
+          pageSize: 10,
+          totalItems: 0,
+          totalPages: 0,
+        });
       } finally {
         setIsLoading(false);
       }
@@ -357,25 +336,35 @@ export default function FoodMenuPage() {
   );
 
   const openAddModal = () => {
-    setModalMode("add");
+    if (!canAdd) return;
+
     setFormData(createEmptyFormData());
-    setIsFormModalOpen(true);
+    setIsEditModalOpen(false);
+    setIsAddModalOpen(true);
   };
 
   const openEditModal = (
     foodItem: FoodItem,
   ) => {
-    setModalMode("edit");
+    if (!canEdit) return;
+
     const toVariantValue = (
-      value: number | string | null | undefined,
+      value:
+        | number
+        | string
+        | null
+        | undefined,
     ): FoodVariantValue => {
       const price = Number(value);
       const enabled =
-        Number.isFinite(price) && price > 0;
+        Number.isFinite(price) &&
+        price > 0;
 
       return {
         enabled,
-        price: enabled ? String(price) : "",
+        price: enabled
+          ? String(price)
+          : "",
       };
     };
 
@@ -415,7 +404,20 @@ export default function FoodMenuPage() {
         foodItem.image_url || "",
       ),
     });
-    setIsFormModalOpen(true);
+
+    setIsAddModalOpen(false);
+    setIsEditModalOpen(true);
+  };
+
+  const openDeleteModal = (
+    foodItem: FoodItem,
+  ) => {
+    if (!canDelete || isDeleting) {
+      return;
+    }
+
+    setFoodItemToDelete(foodItem);
+    setIsDeleteModalOpen(true);
   };
 
   const openViewModal = (
@@ -427,7 +429,21 @@ export default function FoodMenuPage() {
 
   const handleImageUpload = async (
     event: React.ChangeEvent<HTMLInputElement>,
+    action: "add" | "edit",
   ) => {
+    const hasPermission =
+      action === "add"
+        ? canAdd
+        : canEdit;
+
+    if (!hasPermission) {
+      toast.error(
+        `You do not have permission to ${action} food items.`,
+      );
+      event.target.value = "";
+      return;
+    }
+
     const file =
       event.target.files?.[0];
 
@@ -473,7 +489,7 @@ export default function FoodMenuPage() {
 
     try {
       const response = await fetch(
-        "/api/food/upload",
+        `/api/food/upload?action=${action}`,
         {
           method: "POST",
           body: uploadData,
@@ -501,9 +517,7 @@ export default function FoodMenuPage() {
 
       toast.success(
         "Image uploaded successfully.",
-        {
-          id: toastId,
-        },
+        { id: toastId },
       );
     } catch (error) {
       console.error(
@@ -515,9 +529,7 @@ export default function FoodMenuPage() {
         error instanceof Error
           ? error.message
           : "Image upload failed.",
-        {
-          id: toastId,
-        },
+        { id: toastId },
       );
     } finally {
       setIsUploadingImage(false);
@@ -525,120 +537,152 @@ export default function FoodMenuPage() {
     }
   };
 
-  const handleSaveFoodItem =
-    async () => {
-      const itemName =
-        formData.item_name.trim();
-      const category =
-        formData.category.trim();
+  const handleAddImageUpload = (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) =>
+    handleImageUpload(
+      event,
+      "add",
+    );
 
-      if (
-        !itemName ||
-        !category ||
-        !formData.image_url.trim()
-      ) {
-        toast.error(
-          "Image, item name and category are required.",
-        );
-        return;
-      }
+  const handleEditImageUpload = (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) =>
+    handleImageUpload(
+      event,
+      "edit",
+    );
 
-      const variantEntries = Object.entries(
+  const getFoodItemPayload = () => {
+    const itemName =
+      formData.item_name.trim();
+    const category =
+      formData.category.trim();
+    const imageUrl =
+      formData.image_url.trim();
+
+    if (
+      !itemName ||
+      !category ||
+      !imageUrl
+    ) {
+      toast.error(
+        "Image, item name and category are required.",
+      );
+      return null;
+    }
+
+    const variantEntries =
+      Object.entries(
         formData.variants,
       ) as Array<
-        [FoodVariantKey, FoodVariantValue]
+        [
+          FoodVariantKey,
+          FoodVariantValue,
+        ]
       >;
 
-      const selectedVariants =
-        variantEntries.filter(
-          ([, variant]) => variant.enabled,
-        );
+    const selectedVariants =
+      variantEntries.filter(
+        ([, variant]) =>
+          variant.enabled,
+      );
 
-      if (selectedVariants.length === 0) {
-        toast.error(
-          "Select at least one food variant.",
-        );
+    if (
+      selectedVariants.length === 0
+    ) {
+      toast.error(
+        "Select at least one food variant.",
+      );
+      return null;
+    }
+
+    const invalidVariant =
+      selectedVariants.find(
+        ([, variant]) => {
+          const price = Number(
+            variant.price,
+          );
+
+          return (
+            !Number.isFinite(price) ||
+            price <= 0
+          );
+        },
+      );
+
+    if (invalidVariant) {
+      toast.error(
+        `Enter a valid price for ${variantLabels[invalidVariant[0]]}.`,
+      );
+      return null;
+    }
+
+    const getVariantPrice = (
+      key: FoodVariantKey,
+    ) => {
+      const variant =
+        formData.variants[key];
+
+      return variant.enabled
+        ? Number(variant.price)
+        : null;
+    };
+
+    return {
+      item_name: itemName,
+      category,
+      full_plate_price:
+        getVariantPrice(
+          "full_plate",
+        ),
+      half_plate_price:
+        getVariantPrice(
+          "half_plate",
+        ),
+      large_price:
+        getVariantPrice("large"),
+      medium_price:
+        getVariantPrice("medium"),
+      small_price:
+        getVariantPrice("small"),
+      piece_price:
+        getVariantPrice("piece"),
+      description:
+        formData.description.trim(),
+      image_url: imageUrl,
+    };
+  };
+
+  const handleAddFoodItem =
+    async () => {
+      if (!canAdd || isSaving) {
         return;
       }
 
-      const invalidVariant =
-        selectedVariants.find(
-          ([, variant]) => {
-            const price = Number(
-              variant.price,
-            );
+      const payload =
+        getFoodItemPayload();
 
-            return (
-              !Number.isFinite(price) ||
-              price <= 0
-            );
-          },
-        );
-
-      if (invalidVariant) {
-        toast.error(
-          `Enter a valid price for ${variantLabels[invalidVariant[0]]}.`,
-        );
-        return;
-      }
-
-      const getVariantPrice = (
-        key: FoodVariantKey,
-      ) => {
-        const variant =
-          formData.variants[key];
-
-        return variant.enabled
-          ? Number(variant.price)
-          : null;
-      };
-
-      const variantPrices = {
-        full_plate_price:
-          getVariantPrice("full_plate"),
-        half_plate_price:
-          getVariantPrice("half_plate"),
-        large_price:
-          getVariantPrice("large"),
-        medium_price:
-          getVariantPrice("medium"),
-        small_price:
-          getVariantPrice("small"),
-        piece_price:
-          getVariantPrice("piece"),
-      };
+      if (!payload) return;
 
       setIsSaving(true);
 
       const toastId = toast.loading(
-        modalMode === "add"
-          ? "Adding food item..."
-          : "Updating food item...",
+        "Adding food item...",
       );
 
       try {
         const response = await fetch(
-          modalMode === "add"
-            ? "/api/food"
-            : `/api/food/${formData.id}`,
+          "/api/food",
           {
-            method:
-              modalMode === "add"
-                ? "POST"
-                : "PUT",
+            method: "POST",
             headers: {
               "Content-Type":
                 "application/json",
             },
-            body: JSON.stringify({
-              item_name: itemName,
-              category,
-              ...variantPrices,
-              description:
-                formData.description.trim(),
-              image_url:
-                formData.image_url.trim(),
-            }),
+            body: JSON.stringify(
+              payload,
+            ),
           },
         );
 
@@ -651,45 +695,124 @@ export default function FoodMenuPage() {
         ) {
           throw new Error(
             result.error ||
-              "Failed to save food item.",
+              "Failed to add food item.",
           );
         }
 
         toast.success(
-          modalMode === "add"
-            ? "Food item added successfully."
-            : "Food item updated successfully.",
-          {
-            id: toastId,
-          },
+          "Food item added successfully.",
+          { id: toastId },
         );
 
-        setIsFormModalOpen(false);
+        setIsAddModalOpen(false);
         setFormData(
           createEmptyFormData(),
         );
 
-        if (
-          modalMode === "add" &&
-          currentPage !== 1
-        ) {
+        if (currentPage !== 1) {
           setCurrentPage(1);
         } else {
           await fetchFoodItems();
         }
       } catch (error) {
         console.error(
-          "Food item save error:",
+          "Add food item error:",
           error,
         );
 
         toast.error(
           error instanceof Error
             ? error.message
-            : "Failed to save food item.",
+            : "Failed to add food item.",
+          { id: toastId },
+        );
+      } finally {
+        setIsSaving(false);
+      }
+    };
+
+  const handleEditFoodItem =
+    async () => {
+      if (!canEdit || isSaving) {
+        return;
+      }
+
+      const foodItemId = Number(
+        formData.id,
+      );
+
+      if (
+        !Number.isInteger(
+          foodItemId,
+        ) ||
+        foodItemId <= 0
+      ) {
+        toast.error(
+          "Invalid food item ID.",
+        );
+        return;
+      }
+
+      const payload =
+        getFoodItemPayload();
+
+      if (!payload) return;
+
+      setIsSaving(true);
+
+      const toastId = toast.loading(
+        "Updating food item...",
+      );
+
+      try {
+        const response = await fetch(
+          `/api/food/${foodItemId}`,
           {
-            id: toastId,
+            method: "PUT",
+            headers: {
+              "Content-Type":
+                "application/json",
+            },
+            body: JSON.stringify(
+              payload,
+            ),
           },
+        );
+
+        const result =
+          await response.json();
+
+        if (
+          !response.ok ||
+          !result.success
+        ) {
+          throw new Error(
+            result.error ||
+              "Failed to update food item.",
+          );
+        }
+
+        toast.success(
+          "Food item updated successfully.",
+          { id: toastId },
+        );
+
+        setIsEditModalOpen(false);
+        setFormData(
+          createEmptyFormData(),
+        );
+        await fetchFoodItems();
+      } catch (error) {
+        console.error(
+          "Edit food item error:",
+          error,
+        );
+
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Failed to update food item.",
+          { id: toastId },
         );
       } finally {
         setIsSaving(false);
@@ -698,7 +821,13 @@ export default function FoodMenuPage() {
 
   const handleDeleteFoodItem =
     async () => {
-      if (!foodItemToDelete) return;
+      if (
+        !canDelete ||
+        !foodItemToDelete ||
+        isDeleting
+      ) {
+        return;
+      }
 
       setIsDeleting(true);
 
@@ -814,14 +943,16 @@ export default function FoodMenuPage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={openAddModal}
-          className="flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-5 py-2.5 text-sm font-medium text-white shadow-md transition-colors hover:bg-[#1a4034] md:w-auto"
-        >
-          <Plus size={18} />
-          Add Food Item
-        </button>
+        {canAdd && (
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-5 py-2.5 text-sm font-medium text-white shadow-md transition-colors hover:bg-[#1a4034] md:w-auto"
+          >
+            <Plus size={18} />
+            Add Food Item
+          </button>
+        )}
       </div>
 
       <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -851,6 +982,8 @@ export default function FoodMenuPage() {
       </div>
 
       <FoodItemsTable
+        canEdit={canEdit}
+        canDelete={canDelete}
         searchTerm={searchTerm}
         setSearchTerm={setSearchTerm}
         filterCategory={
@@ -891,17 +1024,14 @@ export default function FoodMenuPage() {
         }
         openViewModal={openViewModal}
         openEditModal={openEditModal}
-        setFoodItemToDelete={
-          setFoodItemToDelete
-        }
-        setIsDeleteModalOpen={
-          setIsDeleteModalOpen
+        openDeleteModal={
+          openDeleteModal
         }
       />
 
-      {isFormModalOpen && (
-        <AddFoodItem
-          modalMode={modalMode}
+      {canAdd && isAddModalOpen && (
+        <AddFoodItemModal
+          canAdd={canAdd}
           formData={formData}
           setFormData={setFormData}
           isSaving={isSaving}
@@ -909,20 +1039,41 @@ export default function FoodMenuPage() {
             isUploadingImage
           }
           setIsModalOpen={
-            setIsFormModalOpen
+            setIsAddModalOpen
           }
           handleImageUpload={
-            handleImageUpload
+            handleAddImageUpload
           }
           handleSaveFoodItem={
-            handleSaveFoodItem
+            handleAddFoodItem
+          }
+        />
+      )}
+
+      {canEdit && isEditModalOpen && (
+        <EditFoodItemModal
+          canEdit={canEdit}
+          formData={formData}
+          setFormData={setFormData}
+          isSaving={isSaving}
+          isUploadingImage={
+            isUploadingImage
+          }
+          setIsModalOpen={
+            setIsEditModalOpen
+          }
+          handleImageUpload={
+            handleEditImageUpload
+          }
+          handleSaveFoodItem={
+            handleEditFoodItem
           }
         />
       )}
 
       {isViewModalOpen &&
         selectedFoodItem && (
-          <FoodItemViewModal
+          <ViewFoodItemModal
             selectedFoodItem={
               selectedFoodItem
             }
@@ -933,9 +1084,9 @@ export default function FoodMenuPage() {
           />
         )}
 
-      {isDeleteModalOpen &&
+      {canDelete && isDeleteModalOpen &&
         foodItemToDelete && (
-          <FoodItemDeleteModal
+          <DeleteFoodItemModal
             foodItemToDelete={
               foodItemToDelete
             }

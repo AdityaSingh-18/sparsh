@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { ResultSetHeader } from "mysql2";
 
 import { pool } from "@/lib/db";
+import { requireAdminApi } from "@/lib/auth/requireAdmin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +15,13 @@ type RouteContext = {
 };
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
+  const authorization =
+    await requireAdminApi();
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const { userId: rawUserId } = await context.params;
     const userId = Number(rawUserId);

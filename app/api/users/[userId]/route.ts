@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 
 import { pool } from "@/lib/db";
+import { requireAdminApi } from "@/lib/auth/requireAdmin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +31,13 @@ const isValidEmail = (value: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
 export async function GET(_request: NextRequest, context: RouteContext) {
+  const authorization =
+    await requireAdminApi();
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const userId = await getUserId(context);
 
@@ -109,6 +117,13 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 }
 
 export async function PUT(request: NextRequest, context: RouteContext) {
+  const authorization =
+    await requireAdminApi();
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const userId = await getUserId(context);
 
@@ -267,6 +282,13 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 }
 
 export async function DELETE(_request: NextRequest, context: RouteContext) {
+  const authorization =
+    await requireAdminApi();
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+  
   try {
     const userId = await getUserId(context);
 

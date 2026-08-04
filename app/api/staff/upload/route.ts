@@ -4,14 +4,17 @@ import {
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
+import { 
+  requirePermissionApi 
+} from "@/lib/auth/requirePermission";
+
 import { s3Client } from "@/lib/aws";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const MAX_PROFILE_PHOTO_SIZE =
-  2 * 1024 * 1024;
+const MAX_PROFILE_PHOTO_SIZE = 5 * 1024 * 1024;
 
 const ALLOWED_IMAGE_TYPES =
   new Map<string, string>([
@@ -37,6 +40,16 @@ const sanitizeFileName = (
 export async function POST(
   request: Request,
 ) {
+  const authorization =
+    await requirePermissionApi(
+      "staff",
+      "add",
+    );
+
+  if (!authorization.authorized) {
+    return authorization.response;
+  }
+
   try {
     const formData =
       await request.formData();
@@ -90,7 +103,7 @@ export async function POST(
         {
           success: false,
           error:
-            "Employee profile photo must be smaller than 2 MB.",
+            "Employee profile photo must be smaller than 5 MB.",
         },
         { status: 400 },
       );
@@ -143,11 +156,9 @@ export async function POST(
       key;
 
     /*
-     * This endpoint uploads only.
-     * The returned URL is passed to
-     * POST /api/employees and saved in
-     * employees.profile_photo.
-     */
+      This endpoint uploads only. The returned URL is passed to 
+      POST /api/staff and saved in employees.profile_photo.
+    */
     return NextResponse.json({
       success: true,
       url: fileUrl,

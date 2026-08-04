@@ -76,7 +76,7 @@ type FoodOrderResponse = {
   error?: string;
 };
 
-type FoodOrderEditModalProps = {
+type EditFoodOrderModalProps = {
   orderId: number | null;
   onClose: () => void;
   onSaved: () => void;
@@ -104,11 +104,11 @@ const toMoney = (value: unknown) => {
   return Number.isFinite(amount) ? Number(amount.toFixed(2)) : 0;
 };
 
-export default function FoodOrderEditModal({
+export default function EditFoodOrderModal({
   orderId,
   onClose,
   onSaved,
-}: FoodOrderEditModalProps) {
+}: EditFoodOrderModalProps) {
   const [isLoading, setIsLoading] = useState(false);
 
   const [isSaving, setIsSaving] = useState(false);

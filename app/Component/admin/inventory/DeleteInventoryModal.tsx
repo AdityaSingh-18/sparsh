@@ -7,19 +7,19 @@ import {
   X,
 } from "lucide-react";
 
-type InventoryDeleteModalProps = {
+type DeleteInventoryModalProps = {
   item: any | null;
   isDeleting: boolean;
   onClose: () => void;
   onConfirm: () => void;
 };
 
-export default function InventoryDeleteModal({
+export default function DeleteInventoryModal({
   item,
   isDeleting,
   onClose,
   onConfirm,
-}: InventoryDeleteModalProps) {
+}: DeleteInventoryModalProps) {
   if (!item) return null;
 
   return (
