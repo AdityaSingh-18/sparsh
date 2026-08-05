@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  CreditCard,
   Edit2,
   Eye,
   FileSpreadsheet,
@@ -99,6 +100,7 @@ type Props = {
 
   onView: (order: FoodOrderListItem) => void;
   onEdit?: (order: FoodOrderListItem) => void;
+  onUpdatePayment?: (order: FoodOrderListItem) => void;
   onDelete?: (order: FoodOrderListItem) => void;
   onTransition?: (
     order: FoodOrderListItem,
@@ -500,6 +502,7 @@ export default function FoodOrdersTable({
   onRefresh,
   onView,
   onEdit,
+  onUpdatePayment,
   onDelete,
   onTransition,
   updatingOrderId = null,
@@ -880,6 +883,18 @@ export default function FoodOrdersTable({
                               <Edit2 size={16} />
                             </button>
                           )}
+
+                        {mode === "manager" && canEdit && onUpdatePayment && (
+                          <button
+                            type="button"
+                            onClick={() => onUpdatePayment(order)}
+                            className="cursor-pointer rounded-lg border border-gray-200 bg-white p-2 transition-all hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-600"
+                            title="Update payment"
+                            aria-label={`Update payment for ${order.orderNumber}`}
+                          >
+                            <CreditCard size={16} />
+                          </button>
+                        )}
 
                         {mode === "manager" &&
                           canEdit &&

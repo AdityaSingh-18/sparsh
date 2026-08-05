@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  User,
   Users,
 } from "lucide-react";
 
@@ -20,6 +21,7 @@ export type PanelUser = {
   email: string;
   phoneNumber: string;
   role: PanelUserRole;
+  password: string;
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;
@@ -287,17 +289,12 @@ export default function UsersTable({
                         className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-sm font-extrabold tracking-wide shadow-sm ring-2 ring-white ${avatarClass[user.role]}`}
                         aria-hidden="true"
                       >
-                        {getInitials(user.name)}
+                        <User size={30} />
                       </div>
 
-                      <div className="min-w-0">
-                        <p className="max-w-[220px] truncate text-sm font-bold text-[#047857]">
-                          {user.name}
-                        </p>
-                        <p className="mt-0.5 text-[11px] font-semibold text-gray-400">
-                          {roleLabel[user.role]}
-                        </p>
-                      </div>
+                      <p className="max-w-[220px] text-[15px] truncate font-bold text-[#047857]">
+                        {user.name}
+                      </p>
                     </div>
                   </td>
 

@@ -129,18 +129,11 @@ const toMoney = (value: unknown) => {
 
 const createOrderNumber = () => {
   const now = new Date();
+  const year = String(now.getFullYear()).slice(-2);
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const datePart = `${year}${month}`;
 
-  const datePart = [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0"),
-  ].join("");
-
-  const uniquePart = `${Date.now().toString().slice(-6)}${Math.floor(
-    100 + Math.random() * 900,
-  )}`;
-
-  return `FO-${datePart}-${uniquePart}`;
+  return `FO-${datePart}-${Math.floor(1000 + Math.random() * 9000)}`;
 };
 
 const calculateFinancials = (subtotal: number, discountValue: unknown) => {

@@ -1,15 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { CheckCircle2, Clock3, ShoppingBag, XCircle } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import toast, { Toaster } from "react-hot-toast";
+import {
+  CheckCircle2,
+  Clock3,
+  ShoppingBag,
+  XCircle,
+} from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import toast, {
+  Toaster,
+} from "react-hot-toast";
 
 import FoodOrdersTable, {
   type FoodOrder,
   type FoodOrderPagination,
 } from "../../Component/kitchen/FoodOrdersTable";
-
 import FoodOrderViewModal from "../../Component/kitchen/FoodOrderViewModal";
 import FoodOrderStatusModal from "../../Component/kitchen/FoodOrderStatusModal";
 
@@ -43,117 +54,284 @@ const emptyPagination: FoodOrderPagination = {
 };
 
 const getIndiaDate = () => {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
+  const parts =
+    new Intl.DateTimeFormat(
+      "en-CA",
+      {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      },
+    ).formatToParts(new Date());
 
-  const values = Object.fromEntries(
-    parts.map((part) => [part.type, part.value]),
-  );
+  const values =
+    Object.fromEntries(
+      parts.map((part) => [
+        part.type,
+        part.value,
+      ]),
+    );
 
   return `${values.year}-${values.month}-${values.day}`;
 };
 
+const readJsonResponse = async <T,>(
+  response: Response,
+): Promise<T> => {
+  const responseText =
+    await response.text();
+
+  if (!responseText) {
+    throw new Error(
+      `The server returned an empty response (${response.status}).`,
+    );
+  }
+
+  try {
+    return JSON.parse(
+      responseText,
+    ) as T;
+  } catch {
+    console.error(
+      "Non-JSON kitchen response:",
+      responseText.slice(0, 500),
+    );
+
+    throw new Error(
+      `The kitchen API returned an invalid response (${response.status}).`,
+    );
+  }
+};
+
 export default function FoodOrdersPage() {
   const today = getIndiaDate();
-  const [orders, setOrders] = useState<FoodOrder[]>([]);
-  const [stats, setStats] = useState<OrderStats>(emptyStats);
-  const [pagination, setPagination] = useState<FoodOrderPagination>(emptyPagination);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [status, setStatus] = useState("All");
-  const [sortBy, setSortBy] = useState("latestOrder");
-  const [selectedDate, setSelectedDate] = useState(today);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const [viewOrderId, setViewOrderId] = useState<number | null>(null);
-  const [statusOrder, setStatusOrder] = useState<FoodOrder | null>(null);
+
+  const [
+    orders,
+    setOrders,
+  ] = useState<FoodOrder[]>([]);
+
+  const [
+    stats,
+    setStats,
+  ] = useState<OrderStats>(
+    emptyStats,
+  );
+
+  const [
+    pagination,
+    setPagination,
+  ] =
+    useState<FoodOrderPagination>(
+      emptyPagination,
+    );
+
+  const [
+    loading,
+    setLoading,
+  ] = useState(true);
+
+  const [
+    searchTerm,
+    setSearchTerm,
+  ] = useState("");
+
+  const [
+    debouncedSearch,
+    setDebouncedSearch,
+  ] = useState("");
+
+  const [
+    status,
+    setStatus,
+  ] = useState("All");
+
+  const [
+    sortBy,
+    setSortBy,
+  ] = useState("latestOrder");
+
+  const [
+    selectedDate,
+    setSelectedDate,
+  ] = useState(today);
+
+  const [
+    currentPage,
+    setCurrentPage,
+  ] = useState(1);
+
+  const [
+    refreshKey,
+    setRefreshKey,
+  ] = useState(0);
+
+  const [
+    viewOrderId,
+    setViewOrderId,
+  ] = useState<number | null>(
+    null,
+  );
+
+  const [
+    statusOrder,
+    setStatusOrder,
+  ] = useState<FoodOrder | null>(
+    null,
+  );
 
   useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
-      setDebouncedSearch(searchTerm.trim());
+    const timeoutId =
+      window.setTimeout(() => {
+        setDebouncedSearch(
+          searchTerm.trim(),
+        );
 
-      setCurrentPage(1);
-    }, 400);
+        setCurrentPage(1);
+      }, 400);
 
     return () => {
-      window.clearTimeout(timeoutId);
+      window.clearTimeout(
+        timeoutId,
+      );
     };
   }, [searchTerm]);
 
-  const fetchOrders = useCallback(async () => {
-    setLoading(true);
+  const fetchOrders =
+    useCallback(async () => {
+      setLoading(true);
 
-    try {
-      const params = new URLSearchParams({
-        page: String(currentPage),
-        date: selectedDate,
-        status,
-        paymentStatus: "All",
-        sortBy,
-      });
+      try {
+        const params =
+          new URLSearchParams({
+            page: String(
+              currentPage,
+            ),
+            date: selectedDate,
+            status,
+            sortBy,
+          });
 
-      if (debouncedSearch) {
-        params.set("search", debouncedSearch);
+        if (debouncedSearch) {
+          params.set(
+            "search",
+            debouncedSearch,
+          );
+        }
+
+        const response =
+          await fetch(
+            `/api/kitchen/orders?${params.toString()}`,
+            {
+              cache: "no-store",
+              credentials:
+                "same-origin",
+            },
+          );
+
+        const result =
+          await readJsonResponse<ListResponse>(
+            response,
+          );
+
+        if (
+          !response.ok ||
+          !result.success
+        ) {
+          throw new Error(
+            result.error ||
+              "Failed to fetch kitchen orders.",
+          );
+        }
+
+        setOrders(
+          Array.isArray(
+            result.data,
+          )
+            ? result.data
+            : [],
+        );
+
+        setStats({
+          totalOrders: Number(
+            result.stats
+              ?.totalOrders ?? 0,
+          ),
+          totalApproved: Number(
+            result.stats
+              ?.totalApproved ?? 0,
+          ),
+          totalRejected: Number(
+            result.stats
+              ?.totalRejected ?? 0,
+          ),
+          pendingOrders: Number(
+            result.stats
+              ?.pendingOrders ?? 0,
+          ),
+        });
+
+        const nextPagination =
+          result.pagination ||
+          emptyPagination;
+
+        setPagination(
+          nextPagination,
+        );
+
+        if (
+          nextPagination.currentPage !==
+          currentPage
+        ) {
+          setCurrentPage(
+            nextPagination.currentPage,
+          );
+        }
+      } catch (error: unknown) {
+        console.error(
+          "Kitchen orders fetch error:",
+          error,
+        );
+
+        setOrders([]);
+        setStats(emptyStats);
+        setPagination(
+          emptyPagination,
+        );
+
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Failed to fetch kitchen orders.",
+        );
+      } finally {
+        setLoading(false);
       }
-
-      const response = await fetch(`/api/food-orders?${params.toString()}`, {
-        cache: "no-store",
-      });
-
-      const result = (await response.json()) as ListResponse;
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.error || "Failed to fetch kitchen orders.");
-      }
-
-      setOrders(Array.isArray(result.data) ? result.data : []);
-
-      setStats({
-        totalOrders: Number(result.stats?.totalOrders ?? 0),
-        totalApproved: Number(result.stats?.totalApproved ?? 0),
-        totalRejected: Number(result.stats?.totalRejected ?? 0),
-        pendingOrders: Number(result.stats?.pendingOrders ?? 0),
-      });
-
-      const nextPagination = result.pagination || emptyPagination;
-
-      setPagination(nextPagination);
-
-      if (nextPagination.currentPage !== currentPage) {
-        setCurrentPage(nextPagination.currentPage);
-      }
-    } catch (error: unknown) {
-      console.error("Kitchen orders fetch error:", error);
-
-      setOrders([]);
-      setStats(emptyStats);
-      setPagination(emptyPagination);
-
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Failed to fetch kitchen orders.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [currentPage, debouncedSearch, refreshKey, selectedDate, sortBy, status]);
+    }, [
+      currentPage,
+      debouncedSearch,
+      refreshKey,
+      selectedDate,
+      sortBy,
+      status,
+    ]);
 
   useEffect(() => {
     void fetchOrders();
   }, [fetchOrders]);
 
-  const handleDateChange = (value: string) => {
+  const handleDateChange = (
+    value: string,
+  ) => {
     if (!value) {
       return;
     }
 
-    const safeDate = value > today ? today : value;
+    const safeDate =
+      value > today
+        ? today
+        : value;
 
     setSelectedDate(safeDate);
     setCurrentPage(1);
@@ -163,22 +341,26 @@ export default function FoodOrdersPage() {
     () => [
       {
         title: "Total Orders",
-        value: stats.totalOrders,
+        value:
+          stats.totalOrders,
         icon: ShoppingBag,
       },
       {
         title: "Total Approved",
-        value: stats.totalApproved,
+        value:
+          stats.totalApproved,
         icon: CheckCircle2,
       },
       {
         title: "Total Rejected",
-        value: stats.totalRejected,
+        value:
+          stats.totalRejected,
         icon: XCircle,
       },
       {
         title: "Orders Pending",
-        value: stats.pendingOrders,
+        value:
+          stats.pendingOrders,
         icon: Clock3,
       },
     ],
@@ -187,9 +369,11 @@ export default function FoodOrdersPage() {
 
   return (
     <div className="relative grid w-full min-w-0 max-w-full grid-cols-1 gap-6">
-      <Toaster position="top-right" reverseOrder={false} />
+      <Toaster
+        position="top-right"
+        reverseOrder={false}
+      />
 
-      {/* Header */}
       <div className="flex w-full flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="font-serif text-3xl font-bold text-[#0F2C23]">
@@ -203,13 +387,16 @@ export default function FoodOrdersPage() {
             >
               Dashboard
             </Link>
+
             <span>›</span>
-            <span className="font-medium text-gray-700">Food Orders</span>
+
+            <span className="font-medium text-gray-700">
+              Food Orders
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Statistics */}
       <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((card) => (
           <div
@@ -217,7 +404,10 @@ export default function FoodOrdersPage() {
             className="flex w-full items-center gap-4 overflow-hidden rounded-2xl border border-gray-100 bg-white p-4 shadow-sm"
           >
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-[#b89565]">
-              <card.icon size={20} strokeWidth={2} />
+              <card.icon
+                size={20}
+                strokeWidth={2}
+              />
             </div>
 
             <div className="w-full min-w-0">
@@ -233,51 +423,98 @@ export default function FoodOrdersPage() {
         ))}
       </div>
 
-      {/* Orders table */}
       <FoodOrdersTable
         orders={orders}
         loading={loading}
-        searchTerm={searchTerm}
-        onSearchChange={setSearchTerm}
+        searchTerm={
+          searchTerm
+        }
+        onSearchChange={
+          setSearchTerm
+        }
         status={status}
-        onStatusChange={(value) => {
+        onStatusChange={(
+          value,
+        ) => {
           setStatus(value);
           setCurrentPage(1);
         }}
         sortBy={sortBy}
-        onSortByChange={(value) => {
+        onSortByChange={(
+          value,
+        ) => {
           setSortBy(value);
           setCurrentPage(1);
         }}
-        selectedDate={selectedDate}
+        selectedDate={
+          selectedDate
+        }
         maxDate={today}
-        onDateChange={handleDateChange}
-        pagination={pagination}
-        currentPage={currentPage}
-        onPreviousPage={() => setCurrentPage((value) => Math.max(value - 1, 1))}
-        onNextPage={() =>
-          setCurrentPage((value) =>
-            Math.min(value + 1, Math.max(pagination.totalPages, 1)),
+        onDateChange={
+          handleDateChange
+        }
+        pagination={
+          pagination
+        }
+        currentPage={
+          currentPage
+        }
+        onPreviousPage={() =>
+          setCurrentPage(
+            (value) =>
+              Math.max(
+                value - 1,
+                1,
+              ),
           )
         }
-        onRefresh={() => setRefreshKey((value) => value + 1)}
-        onView={(order) => setViewOrderId(order.id)}
-        onStatusUpdate={setStatusOrder}
+        onNextPage={() =>
+          setCurrentPage(
+            (value) =>
+              Math.min(
+                value + 1,
+                Math.max(
+                  pagination.totalPages,
+                  1,
+                ),
+              ),
+          )
+        }
+        onRefresh={() =>
+          setRefreshKey(
+            (value) =>
+              value + 1,
+          )
+        }
+        onView={(order) =>
+          setViewOrderId(
+            order.id,
+          )
+        }
+        onStatusUpdate={
+          setStatusOrder
+        }
       />
 
-      {/* View order modal */}
       <FoodOrderViewModal
         orderId={viewOrderId}
-        onClose={() => setViewOrderId(null)}
+        onClose={() =>
+          setViewOrderId(null)
+        }
       />
 
-      {/* Status update modal */}
       <FoodOrderStatusModal
         order={statusOrder}
-        onClose={() => setStatusOrder(null)}
+        onClose={() =>
+          setStatusOrder(null)
+        }
         onUpdated={() => {
           setStatusOrder(null);
-          setRefreshKey((value) => value + 1);
+
+          setRefreshKey(
+            (value) =>
+              value + 1,
+          );
         }}
       />
     </div>

@@ -11,6 +11,7 @@ import {
   Menu,
   TreePine,
   X,
+  SprayCan,
 } from "lucide-react";
 
 import { getRoleHome, type AuthenticatedUser } from "@/lib/auth/authTypes";
@@ -58,7 +59,7 @@ export default function HousekeepingLayout({
 }) {
   const pathname = usePathname();
   const [user, setUser] = useState<AuthenticatedUser | null>(null);
-  const [isAccessLoading, setIsAccessLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -98,7 +99,7 @@ export default function HousekeepingLayout({
         window.location.replace("/login");
       } finally {
         if (!isCancelled) {
-          setIsAccessLoading(false);
+          setLoading(false);
         }
       }
     };
@@ -206,12 +207,10 @@ export default function HousekeepingLayout({
 
   const userInitial = user?.name?.trim().charAt(0).toUpperCase() || "H";
 
-  if (isAccessLoading || !user) {
+  if (loading || !user) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#FAF8F6]">
-        <p className="text-sm font-medium text-gray-500">
-          Loading housekeeping...
-        </p>
+        <SprayCan size={40} className="animate-pulse text-[#0F2C23]" />
       </div>
     );
   }

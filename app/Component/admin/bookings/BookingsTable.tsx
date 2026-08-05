@@ -102,7 +102,6 @@ const formatFilterDate = (date: string | null) => {
   if (!date) return "—";
 
   const [year, month, day] = String(date).slice(0, 10).split("-").map(Number);
-
   if (!year || !month || !day) return "—";
 
   return new Date(year, month - 1, day).toLocaleDateString("en-GB", {
@@ -113,12 +112,9 @@ const formatFilterDate = (date: string | null) => {
 };
 
 const parseDate = (value: string) => {
-  if (!value) return null;
-
+  if (!value)   return null;
   const [year, month, day] = value.split("-").map(Number);
-
-  if (!year || !month || !day) return null;
-
+  if (!year || !month || !day)   return null;
   return new Date(year, month - 1, day);
 };
 
@@ -131,8 +127,7 @@ const toDateValue = (date: Date) => {
 };
 
 const toIndiaDateValue = (value: unknown) => {
-  if (!value) return "";
-
+  if (!value)   return "";
   const parsedDate = value instanceof Date ? value : new Date(String(value));
 
   if (Number.isNaN(parsedDate.getTime())) {
@@ -442,14 +437,10 @@ export default function BookingsTable({
   onStatusUpdate,
 }: BookingsTableProps) {
   const totalPages = pagination.totalPages;
-
   const [openStatusMenuId, setOpenStatusMenuId] = useState<number | null>(null);
-
   const statusMenuRef = useRef<HTMLDivElement>(null);
-
-  const [statusMenuPosition, setStatusMenuPosition] =
-    useState<StatusMenuPosition | null>(null);
-
+  const [statusMenuPosition, setStatusMenuPosition] = useState<StatusMenuPosition | null>(null);
+  
   const toggleStatusMenu = (
     event: React.MouseEvent<HTMLButtonElement>,
     bookingId: number,

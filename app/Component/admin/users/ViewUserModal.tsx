@@ -6,6 +6,8 @@ import {
   Mail,
   Phone,
   ShieldCheck,
+  User,
+  UserKey,
   UserRound,
   X,
 } from "lucide-react";
@@ -45,7 +47,7 @@ const getInitials = (name: string) => {
   }
 
   if (words.length === 1) {
-    return words[0].slice(0, 2).toUpperCase();
+    return words[0].slice(0, 1).toUpperCase();
   }
 
   return `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase();
@@ -57,7 +59,6 @@ const formatDate = (value: string) => {
   }
 
   const date = new Date(`${value}T00:00:00`);
-
   if (Number.isNaN(date.getTime())) {
     return "—";
   }
@@ -106,7 +107,6 @@ export default function ViewUserModal({
         onClose();
       }
     };
-
     document.addEventListener("keydown", handleKeyDown);
 
     return () => {
@@ -139,6 +139,11 @@ export default function ViewUserModal({
       value: formatDate(user.createdAt),
       icon: CalendarDays,
     },
+    {
+      label: "Curren Password",
+      value: user.password || "—",
+      icon: UserKey,
+    },
   ];
 
   return (
@@ -149,14 +154,19 @@ export default function ViewUserModal({
           onClose();
         }
       }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Panel user details"
     >
-      <div className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl sm:rounded-3xl">
-        <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4 sm:px-7">
-          <div>
+      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:rounded-3xl">
+        {/* Header */}
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-gray-100 bg-white px-5 py-4 sm:px-7">
+          <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#b89565]">
               User Details
             </p>
-            <h2 className="mt-0.5 font-serif text-lg font-bold text-[#0F2C23] sm:text-xl">
+
+            <h2 className="mt-0.5 truncate font-serif text-lg font-bold text-[#0F2C23] sm:text-xl">
               Panel User Profile
             </h2>
           </div>
@@ -164,92 +174,117 @@ export default function ViewUserModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034]"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034]"
             aria-label="Close user details"
           >
             <X size={18} strokeWidth={2.5} />
           </button>
         </div>
 
-        <div className="bg-[#f8faf9] p-4 sm:p-6">
-          <section className="relative overflow-hidden rounded-2xl bg-[#0F2C23] p-5 shadow-sm sm:p-6">
-            <div className="pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full border-[28px] border-white/5" />
+        {/* Scrollable Content */}
+        <div className="min-h-0 flex-1 overflow-y-auto bg-[#f8faf9]">
+          <div className="space-y-5 p-4 sm:space-y-6 sm:p-6 lg:p-7">
+            {/* Profile Banner */}
+            <section className="relative overflow-hidden rounded-2xl bg-[#0F2C23] p-5 shadow-sm sm:p-7">
+              <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full border-[35px] border-white/5" />
 
-            <div className="relative z-10 flex flex-col gap-5 sm:flex-row sm:items-center">
-              <div
-                className={`flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border-2 text-2xl font-extrabold tracking-wide shadow-lg ring-4 ring-white/10 ${avatarClass[user.role]}`}
-                aria-hidden="true"
-              >
-                {getInitials(user.name)}
-              </div>
+              <div className="pointer-events-none absolute -bottom-24 right-20 h-48 w-48 rounded-full bg-[#b89565]/10" />
 
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="truncate font-serif text-2xl font-bold text-white">
-                    {user.name}
-                  </h3>
-
-                  <span
-                    className={`inline-flex rounded-full border px-3 py-1 text-[11px] font-bold uppercase ${roleBadgeClass[user.role]}`}
+              <div className="relative z-10 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+                  <div
+                    className={`flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border-2 text-6xl font-extrabold tracking-wide shadow-lg ring-4 ring-white/10 sm:h-24 sm:w-24 ${avatarClass[user.role]}`}
+                    aria-hidden="true"
                   >
-                    {roleLabel[user.role]}
-                  </span>
-                </div>
-
-                <div className="mt-3 flex flex-wrap items-center gap-3">
-                  <span
-                    className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ${
-                      user.isActive
-                        ? "bg-emerald-400/15 text-emerald-200"
-                        : "bg-white/10 text-white/60"
-                    }`}
-                  >
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        user.isActive ? "bg-emerald-300" : "bg-white/40"
-                      }`}
-                    />
-                    {user.isActive ? "Active" : "Inactive"}
-                  </span>
-
-                  <span className="inline-flex items-center gap-2 text-sm text-white/60">
-                    <ShieldCheck size={16} />
-                    Panel access
-                  </span>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section className="mt-5 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
-            <div className="mb-4 flex items-center gap-2">
-              <UserRound size={18} className="text-[#0F2C23]" />
-              <h4 className="font-bold text-[#334155]">Account information</h4>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {details.map(({ label, value, icon: Icon }) => (
-                <div
-                  key={label}
-                  className="rounded-xl border border-gray-100 bg-[#f8faf9] p-4"
-                >
-                  <div className="flex items-center gap-2 text-gray-400">
-                    <Icon size={16} />
-                    <p className="text-[10px] font-bold uppercase tracking-[0.14em]">
-                      {label}
-                    </p>
+                    <User size={60} />
                   </div>
 
-                  <p className="mt-2 break-words text-sm font-semibold text-[#334155]">
-                    {value}
+                  <div className="min-w-0">
+                    <p className="mb-1.5 text-xs font-bold uppercase tracking-[0.18em] text-[#d6bd93]">
+                      {roleLabel[user.role]}
+                    </p>
+
+                    <h3 className="truncate font-serif text-2xl font-bold text-white sm:text-3xl">
+                      {user.name}
+                    </h3>
+
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <span
+                        className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wide ${
+                          user.isActive
+                            ? "border-emerald-300/25 bg-emerald-400/15 text-emerald-100"
+                            : "border-red-300/25 bg-red-400/15 text-red-100"
+                        }`}
+                      >
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            user.isActive ? "bg-emerald-300" : "bg-red-300"
+                          }`}
+                        />
+
+                        {user.isActive ? "Active" : "Inactive"}
+                      </span>
+
+                      <span
+                        className={`inline-flex rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wide ${roleBadgeClass[user.role]}`}
+                      >
+                        {roleLabel[user.role]}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Account Information */}
+            <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+              <div className="flex items-center gap-3 border-b border-gray-100 px-5 py-4">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f8f3eb] text-[#b89565]">
+                  <UserRound size={18} />
+                </div>
+
+                <div className="min-w-0">
+                  <h4 className="font-bold text-[#0F2C23]">
+                    Account Information
+                  </h4>
+
+                  <p className="mt-0.5 text-xs text-gray-400">
+                    Contact, activity and account details
                   </p>
                 </div>
-              ))}
-            </div>
-          </section>
+              </div>
+
+              <div className="p-5 sm:p-6">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {details.map(({ label, value, icon: Icon }) => (
+                    <div
+                      key={label}
+                      className="rounded-xl border border-gray-100 bg-[#f8faf9] p-4 transition-colors hover:border-[#b89565]/30"
+                    >
+                      <div className="flex items-center gap-2 text-gray-400">
+                        <Icon
+                          size={16}
+                          className="shrink-0 text-[#b89565]"
+                        />
+
+                        <p className="text-[10px] font-bold uppercase tracking-[0.14em]">
+                          {label}
+                        </p>
+                      </div>
+
+                      <p className="mt-2 break-words text-sm font-semibold text-[#334155]">
+                        {value}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
 
-        <div className="flex justify-end border-t border-gray-100 bg-white px-5 py-4 sm:px-7">
+        {/* Footer */}
+        <div className="flex shrink-0 justify-end border-t border-gray-100 bg-white px-5 py-4 sm:px-7">
           <button
             type="button"
             onClick={onClose}

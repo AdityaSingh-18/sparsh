@@ -1052,12 +1052,13 @@ export async function POST(req: Request) {
     const initialBookingStatus: BookingStatus | null =
       paymentStatus.toLowerCase() === "paid" ? "Booked" : null;
 
-    const datePart = new Date()
-      .toLocaleDateString("en-GB")
-      .replace(/\//g, "")
-      .slice(0, 4);
+    const now = new Date();
+    const year = String(now.getFullYear()).slice(-2);
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const datePart = `${year}${month}`;
+
     const bookingId = `BK-${datePart}-${Math.floor(1000 + Math.random() * 9000)}`;
-    const billNumber = `BILL-${datePart}-${Math.floor(10000 + Math.random() * 90000)}`;
+    const billNumber = `BILL-${datePart}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     const [bookingResult]: any = await connection.query(
       `

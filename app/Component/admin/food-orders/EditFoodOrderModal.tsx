@@ -1,6 +1,15 @@
 "use client";
 
-import { Loader2, Save, X } from "lucide-react";
+import {
+  BadgeIndianRupee,
+  CreditCard,
+  Loader2,
+  ReceiptText,
+  Save,
+  ShoppingBag,
+  User,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
@@ -342,7 +351,7 @@ export default function EditFoodOrderModal({
 
   return (
     <div
-      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/55 p-3 backdrop-blur-sm sm:p-5"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           handleClose();
@@ -352,15 +361,15 @@ export default function EditFoodOrderModal({
       aria-modal="true"
       aria-label="Edit food order"
     >
-      <div className="flex max-h-[96vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl bg-[#f8faf9] shadow-2xl sm:rounded-3xl">
+      <div className="flex max-h-[92vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:rounded-3xl">
         <div className="flex shrink-0 items-center justify-between gap-4 border-b border-gray-100 bg-white px-5 py-4 sm:px-7">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#b89565]">
-              Food Order
+              Food order management
             </p>
 
-            <h2 className="mt-0.5 truncate font-serif text-xl font-bold text-[#0F2C23]">
-              Edit {orderNumber || "Order"}
+            <h2 className="mt-0.5 truncate font-serif text-lg font-bold text-[#0F2C23] sm:text-xl">
+              Edit Order
             </h2>
 
             <p className="mt-1 text-xs text-gray-400">
@@ -372,89 +381,195 @@ export default function EditFoodOrderModal({
             type="button"
             onClick={handleClose}
             disabled={isLoading || isSaving}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034] disabled:opacity-50"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-50"
             aria-label="Close edit food order"
           >
-            <X size={18} />
+            <X size={18} strokeWidth={2.5} />
           </button>
         </div>
 
         {isLoading ? (
-          <div className="flex min-h-[520px] flex-col items-center justify-center gap-3">
+          <div className="flex min-h-[520px] flex-col items-center justify-center gap-3 bg-[#f8faf9]">
             <Loader2 size={34} className="animate-spin text-[#0F2C23]" />
+
             <p className="font-semibold text-gray-500">Loading food order...</p>
           </div>
         ) : errorMessage ? (
-          <div className="flex min-h-[420px] flex-col items-center justify-center px-6 text-center">
+          <div className="flex min-h-[420px] flex-col items-center justify-center bg-[#f8faf9] px-6 text-center">
             <p className="font-bold text-red-600">
               Food order could not be loaded
             </p>
+
             <p className="mt-2 max-w-xl text-sm text-gray-500">
               {errorMessage}
             </p>
           </div>
         ) : (
           <>
-            <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-              {orderStatus !== "requested" && (
-                <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
-                  This order can no longer be edited because its current status
-                  is <strong>{orderStatus}</strong>.
-                </div>
-              )}
+            <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto bg-[#f8faf9]">
+              <div className="space-y-6 p-4 sm:p-6 lg:p-7">
+                <section className="relative overflow-hidden rounded-2xl bg-[#0F2C23] p-5 shadow-sm sm:p-7">
+                  <div className="absolute -right-16 -top-20 h-56 w-56 rounded-full border-[35px] border-white/5" />
+                  <div className="absolute -bottom-24 right-20 h-48 w-48 rounded-full bg-[#b89565]/10" />
 
-              <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_390px]">
-                <div className="min-w-0">
-                  <FoodOrderGuestInformation
-                    guestName={guestName}
-                    setGuestName={setGuestName}
-                    email={email}
-                    setEmail={setEmail}
-                    phoneCode={phoneCode}
-                    setPhoneCode={setPhoneCode}
-                    phoneNumber={phoneNumber}
-                    setPhoneNumber={setPhoneNumber}
-                    address={address}
-                    setAddress={setAddress}
-                  />
+                  <div className="relative flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+                    <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+                      <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border-2 border-white/15 bg-white/10 text-[#d6bd93] shadow-lg sm:h-24 sm:w-24">
+                        <ReceiptText size={38} />
+                      </div>
 
-                  <FoodOrderItemsSelector
-                    items={items}
-                    setItems={setItems}
-                    specialInstructions={specialInstructions}
-                    setSpecialInstructions={setSpecialInstructions}
-                  />
+                      <div className="min-w-0">
+                        <p className="mb-1.5 text-xs font-bold uppercase tracking-[0.18em] text-[#d6bd93]">
+                          Requested order
+                        </p>
 
-                  <FoodOrderPaymentInformation
-                    discountAmount={discountAmount}
-                    setDiscountAmount={setDiscountAmount}
-                    paymentMethod={paymentMethod}
-                    setPaymentMethod={setPaymentMethod}
-                    paymentStatus={paymentStatus}
-                    setPaymentStatus={(value) =>
-                      setPaymentStatus(
-                        value as "Pending" | "Paid" | "Refunded" | "Cancelled",
-                      )
-                    }
-                    transactionId={transactionId}
-                    setTransactionId={setTransactionId}
-                  />
-                </div>
+                        <h3 className="truncate font-serif text-2xl font-bold text-white sm:text-3xl">
+                          {orderNumber || "Food Order"}
+                        </h3>
 
-                <div className="w-full self-start lg:sticky lg:top-0">
-                  <FoodOrderSummary
-                    guestName={guestName}
-                    phoneCode={phoneCode}
-                    phoneNumber={phoneNumber}
-                    items={items}
-                    subtotal={financials.subtotal}
-                    discount={financials.discount}
-                    taxableAmount={financials.taxableAmount}
-                    taxDetails={financials.taxDetails}
-                    grandTotal={financials.grandTotal}
-                    paymentMethod={paymentMethod}
-                    paymentStatus={paymentStatus}
-                  />
+                        <p className="mt-1.5 text-sm text-white/65">
+                          Editing order for{" "}
+                          <span className="font-semibold text-white/90">
+                            {guestName || "Guest"}
+                          </span>
+                        </p>
+
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <span className="rounded-full border border-amber-300/25 bg-amber-400/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-100">
+                            {orderStatus}
+                          </span>
+
+                          <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-white/85">
+                            {paymentStatus}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 md:min-w-[470px]">
+                      <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3.5 py-3">
+                        <User size={17} className="shrink-0 text-[#d6bd93]" />
+
+                        <div className="min-w-0">
+                          <p className="text-[10px] uppercase tracking-wider text-white/45">
+                            Guest
+                          </p>
+
+                          <p className="mt-0.5 truncate text-xs font-semibold text-white">
+                            {guestName || "Not provided"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3.5 py-3">
+                        <ShoppingBag
+                          size={17}
+                          className="shrink-0 text-[#d6bd93]"
+                        />
+
+                        <div className="min-w-0">
+                          <p className="text-[10px] uppercase tracking-wider text-white/45">
+                            Items
+                          </p>
+
+                          <p className="mt-0.5 truncate text-xs font-semibold text-white">
+                            {items.reduce(
+                              (total, item) => total + item.quantity,
+                              0,
+                            )}{" "}
+                            selected
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3.5 py-3">
+                        <BadgeIndianRupee
+                          size={17}
+                          className="shrink-0 text-[#d6bd93]"
+                        />
+
+                        <div className="min-w-0">
+                          <p className="text-[10px] uppercase tracking-wider text-white/45">
+                            Grand total
+                          </p>
+
+                          <p className="mt-0.5 truncate text-xs font-semibold text-white">
+                            {new Intl.NumberFormat("en-IN", {
+                              style: "currency",
+                              currency: "INR",
+                              maximumFractionDigits: 2,
+                            }).format(financials.grandTotal)}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {orderStatus !== "requested" ? (
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-medium text-amber-800">
+                    This order can no longer be edited because its current
+                    status is <strong>{orderStatus}</strong>.
+                  </div>
+                ) : null}
+
+                <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_390px]">
+                  <div className="min-w-0 space-y-6">
+                    <FoodOrderGuestInformation
+                      guestName={guestName}
+                      setGuestName={setGuestName}
+                      email={email}
+                      setEmail={setEmail}
+                      phoneCode={phoneCode}
+                      setPhoneCode={setPhoneCode}
+                      phoneNumber={phoneNumber}
+                      setPhoneNumber={setPhoneNumber}
+                      address={address}
+                      setAddress={setAddress}
+                    />
+
+                    <FoodOrderItemsSelector
+                      items={items}
+                      setItems={setItems}
+                      specialInstructions={specialInstructions}
+                      setSpecialInstructions={setSpecialInstructions}
+                    />
+
+                    <FoodOrderPaymentInformation
+                      discountAmount={discountAmount}
+                      setDiscountAmount={setDiscountAmount}
+                      paymentMethod={paymentMethod}
+                      setPaymentMethod={setPaymentMethod}
+                      paymentStatus={paymentStatus}
+                      setPaymentStatus={(value) =>
+                        setPaymentStatus(
+                          value as
+                            | "Pending"
+                            | "Paid"
+                            | "Refunded"
+                            | "Cancelled",
+                        )
+                      }
+                      transactionId={transactionId}
+                      setTransactionId={setTransactionId}
+                    />
+                  </div>
+
+                  <div className="w-full self-start xl:sticky xl:top-6">
+                    <FoodOrderSummary
+                      guestName={guestName}
+                      phoneCode={phoneCode}
+                      phoneNumber={phoneNumber}
+                      items={items}
+                      subtotal={financials.subtotal}
+                      discount={financials.discount}
+                      taxableAmount={financials.taxableAmount}
+                      taxDetails={financials.taxDetails}
+                      grandTotal={financials.grandTotal}
+                      paymentMethod={paymentMethod}
+                      paymentStatus={paymentStatus}
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -464,7 +579,7 @@ export default function EditFoodOrderModal({
                 type="button"
                 onClick={handleClose}
                 disabled={isSaving}
-                className="rounded-xl border border-gray-200 bg-white px-6 py-3 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50"
+                className="rounded-xl border border-gray-200 bg-white px-6 py-3 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Cancel
               </button>

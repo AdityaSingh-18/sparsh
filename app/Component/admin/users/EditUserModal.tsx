@@ -1,6 +1,15 @@
 "use client";
 
-import { Loader2, Save, ShieldCheck, User, X } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  Save,
+  ShieldCheck,
+  User,
+  X,
+} from "lucide-react";
 import React, { useEffect, useState } from "react";
 
 import { showToast } from "../../ui/Toast";
@@ -22,6 +31,8 @@ type FormData = {
   phoneNumber: string;
   role: PanelUserRole;
   isActive: boolean;
+  newPassword: string;
+  confirmPassword: string;
 };
 
 type UserResponse = {
@@ -65,6 +76,8 @@ const emptyForm: FormData = {
   phoneNumber: "",
   role: "manager",
   isActive: true,
+  newPassword: "",
+  confirmPassword: "",
 };
 
 const parseStoredPhone = (
@@ -127,12 +140,11 @@ export default function EditUserModal({
   onSaved,
 }: EditUserModalProps) {
   const [formData, setFormData] = useState<FormData>(emptyForm);
-
   const [isFetching, setIsFetching] = useState(false);
-
   const [isSaving, setIsSaving] = useState(false);
-
   const [errorMessage, setErrorMessage] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const inputClass =
     "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/15";
@@ -164,6 +176,8 @@ export default function EditUserModal({
           phoneNumber: parsedPhone.phoneNumber,
           role: result.user.role,
           isActive: result.user.isActive ?? true,
+          newPassword: "",
+          confirmPassword: "",
         });
       } catch (error) {
         console.error("Edit user fetch error:", error);
@@ -185,6 +199,8 @@ export default function EditUserModal({
     if (isSaving) return;
 
     setFormData(emptyForm);
+    setShowNewPassword(false);
+    setShowConfirmPassword(false);
     setErrorMessage("");
     onClose();
   };
@@ -235,6 +251,26 @@ export default function EditUserModal({
       return;
     }
 
+    const isChangingPassword =
+      formData.newPassword.length > 0 || formData.confirmPassword.length > 0;
+
+    if (isChangingPassword) {
+      if (!formData.newPassword || !formData.confirmPassword) {
+        showToast("Enter both the new password and confirmation.", "error");
+        return;
+      }
+
+      if (formData.newPassword.length < 8) {
+        showToast("The new password must be at least 8 characters.", "error");
+        return;
+      }
+
+      if (formData.newPassword !== formData.confirmPassword) {
+        showToast("The password confirmation does not match.", "error");
+        return;
+      }
+    }
+
     setIsSaving(true);
 
     try {
@@ -249,6 +285,7 @@ export default function EditUserModal({
           phoneNumber: `${formData.phoneCode}${normalizedPhone}`,
           role: formData.role,
           isActive: formData.isActive,
+          password: isChangingPassword ? formData.newPassword : undefined,
         }),
       });
 
@@ -346,7 +383,7 @@ export default function EditUserModal({
                       {formData.name || "Panel User"}
                     </h3>
                     <p className="mt-1 text-sm text-white/60">
-                      Update user details, role and account status.
+                      Update user details, role, password and account status.
                     </p>
                   </div>
                 </div>
@@ -418,6 +455,105 @@ export default function EditUserModal({
                       <option value="housekeeper">Housekeeper</option>
                       <option value="chef">Chef</option>
                     </select>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <div className="overflow-hidden rounded-2xl border border-emerald-100 bg-emerald-50/50">
+                      <div className="flex items-start gap-3 border-b border-emerald-100 px-4 py-4 sm:px-5">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-sm">
+                          <KeyRound size={18} />
+                        </div>
+
+                        <div>
+                          <p className="text-sm font-bold text-emerald-900">
+                            Change password
+                          </p>
+
+                          <p className="mt-1 text-xs leading-5 text-emerald-800/70">
+                            Leave both fields blank to keep the current
+                            password.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-5 p-4 sm:grid-cols-2 sm:p-5">
+                        <div>
+                          <label className="mb-2 block text-sm font-semibold text-gray-700">
+                            New Password
+                          </label>
+
+                          <div className="relative">
+                            <input
+                              type={showNewPassword ? "text" : "password"}
+                              name="newPassword"
+                              value={formData.newPassword}
+                              onChange={handleChange}
+                              minLength={8}
+                              autoComplete="new-password"
+                              placeholder="Minimum 8 characters"
+                              className={`${inputClass} pr-11`}
+                            />
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setShowNewPassword((previous) => !previous)
+                              }
+                              className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center justify-center text-gray-400 transition-colors hover:text-[#0F2C23]"
+                              aria-label={
+                                showNewPassword
+                                  ? "Hide new password"
+                                  : "Show new password"
+                              }
+                            >
+                              {showNewPassword ? (
+                                <EyeOff size={18} />
+                              ) : (
+                                <Eye size={18} />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="mb-2 block text-sm font-semibold text-gray-700">
+                            Confirm New Password
+                          </label>
+
+                          <div className="relative">
+                            <input
+                              type={showConfirmPassword ? "text" : "password"}
+                              name="confirmPassword"
+                              value={formData.confirmPassword}
+                              onChange={handleChange}
+                              minLength={8}
+                              autoComplete="new-password"
+                              placeholder="Re-enter new password"
+                              className={`${inputClass} pr-11`}
+                            />
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setShowConfirmPassword((previous) => !previous)
+                              }
+                              className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center justify-center text-gray-400 transition-colors hover:text-[#0F2C23]"
+                              aria-label={
+                                showConfirmPassword
+                                  ? "Hide password confirmation"
+                                  : "Show password confirmation"
+                              }
+                            >
+                              {showConfirmPassword ? (
+                                <EyeOff size={18} />
+                              ) : (
+                                <Eye size={18} />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
                   <div className="sm:col-span-2">

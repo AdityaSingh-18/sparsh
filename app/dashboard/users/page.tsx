@@ -26,6 +26,7 @@ type PanelUser = {
   email: string;
   phoneNumber: string;
   role: PanelUserRole;
+  password: string;
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;

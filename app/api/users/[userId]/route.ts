@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 
-import { pool } from "@/lib/db";
 import { requireAdminApi } from "@/lib/auth/requireAdmin";
+import { pool } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,8 +31,7 @@ const isValidEmail = (value: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
 export async function GET(_request: NextRequest, context: RouteContext) {
-  const authorization =
-    await requireAdminApi();
+  const authorization = await requireAdminApi();
 
   if (!authorization.authorized) {
     return authorization.response;
@@ -59,6 +58,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
           email,
           phone,
           role,
+          password,
           status,
           DATE_FORMAT(
             created_at,
@@ -96,11 +96,12 @@ export async function GET(_request: NextRequest, context: RouteContext) {
         email: String(row.email || ""),
         phoneNumber: String(row.phone || ""),
         role: row.role as EditableRole,
+        password: String(row.password || ""),
         isActive: String(row.status || "").toLowerCase() === "active",
         createdAt: String(row.created_at || ""),
       },
     });
-  } catch (error) {
+  } catch (error: unknown) {
     console.error("GET Panel User Details Error:", error);
 
     return NextResponse.json(
@@ -117,8 +118,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 }
 
 export async function PUT(request: NextRequest, context: RouteContext) {
-  const authorization =
-    await requireAdminApi();
+  const authorization = await requireAdminApi();
 
   if (!authorization.authorized) {
     return authorization.response;
@@ -137,7 +137,20 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const data = await request.json();
+    let data: Record<string, unknown>;
+
+    try {
+      data = (await request.json()) as Record<string, unknown>;
+    } catch {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Invalid JSON request body.",
+        },
+        { status: 400 },
+      );
+    }
+
     const name = String(data.name || "").trim();
     const email = String(data.email || "")
       .trim()
@@ -145,6 +158,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     const phoneNumber = String(data.phoneNumber || "").trim();
     const role = data.role;
     const isActive = Boolean(data.isActive);
+    const password = typeof data.password === "string" ? data.password : "";
 
     if (!name || !email || !phoneNumber || !isEditableRole(role)) {
       return NextResponse.json(
@@ -176,18 +190,28 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       );
     }
 
+    if (password && password.length < 8) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Password must be at least 8 characters.",
+        },
+        { status: 400 },
+      );
+    }
+
     const [existingRows] = await pool.query<RowDataPacket[]>(
       `
-        SELECT id
-        FROM users
-        WHERE id = ?
-          AND role IN (
-            'manager',
-            'housekeeper',
-            'chef'
-          )
-        LIMIT 1
-      `,
+          SELECT id
+          FROM users
+          WHERE id = ?
+            AND role IN (
+              'manager',
+              'housekeeper',
+              'chef'
+            )
+          LIMIT 1
+        `,
       [userId],
     );
 
@@ -203,15 +227,16 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
     const [duplicateRows] = await pool.query<RowDataPacket[]>(
       `
-        SELECT id
-        FROM users
-        WHERE id != ?
-          AND (
-            LOWER(email) = LOWER(?)
-            OR phone = ?
-          )
-        LIMIT 1
-      `,
+          SELECT id
+          FROM users
+          WHERE id != ?
+            AND (
+              LOWER(email) =
+                LOWER(?)
+              OR phone = ?
+            )
+          LIMIT 1
+        `,
       [userId, email, phoneNumber],
     );
 
@@ -225,31 +250,65 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const [result] = await pool.query<ResultSetHeader>(
-      `
-        UPDATE users
-        SET
-          name = ?,
-          email = ?,
-          phone = ?,
-          role = ?,
-          status = ?
-        WHERE id = ?
-          AND role IN (
-            'manager',
-            'housekeeper',
-            'chef'
-          )
-      `,
-      [
-        name,
-        email,
-        phoneNumber,
-        role,
-        isActive ? "active" : "inactive",
-        userId,
-      ],
-    );
+    let result: ResultSetHeader;
+
+    if (password) {
+      [result] = await pool.query<ResultSetHeader>(
+        `
+            UPDATE users
+            SET
+              name = ?,
+              email = ?,
+              phone = ?,
+              role = ?,
+              status = ?,
+              password = ?,
+              password_changed_at =
+                NOW()
+            WHERE id = ?
+              AND role IN (
+                'manager',
+                'housekeeper',
+                'chef'
+              )
+          `,
+        [
+          name,
+          email,
+          phoneNumber,
+          role,
+          isActive ? "active" : "inactive",
+          password,
+          userId,
+        ],
+      );
+    } else {
+      [result] = await pool.query<ResultSetHeader>(
+        `
+            UPDATE users
+            SET
+              name = ?,
+              email = ?,
+              phone = ?,
+              role = ?,
+              status = ?
+            WHERE id = ?
+              AND role IN (
+                'manager',
+                'housekeeper',
+                'chef'
+              )
+          `,
+        [
+          name,
+          email,
+          phoneNumber,
+          role,
+          isActive ? "active" : "inactive",
+          userId,
+        ],
+      );
+    }
 
     if (result.affectedRows === 0) {
       return NextResponse.json(
@@ -263,9 +322,11 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
     return NextResponse.json({
       success: true,
-      message: "Panel user updated successfully.",
+      message: password
+        ? "Panel user and password updated successfully."
+        : "Panel user updated successfully.",
     });
-  } catch (error) {
+  } catch (error: unknown) {
     console.error("PUT Panel User Error:", error);
 
     return NextResponse.json(
@@ -282,13 +343,12 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 }
 
 export async function DELETE(_request: NextRequest, context: RouteContext) {
-  const authorization =
-    await requireAdminApi();
+  const authorization = await requireAdminApi();
 
   if (!authorization.authorized) {
     return authorization.response;
   }
-  
+
   try {
     const userId = await getUserId(context);
 
@@ -304,14 +364,14 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
 
     const [result] = await pool.query<ResultSetHeader>(
       `
-        DELETE FROM users
-        WHERE id = ?
-          AND role IN (
-            'manager',
-            'housekeeper',
-            'chef'
-          )
-      `,
+          DELETE FROM users
+          WHERE id = ?
+            AND role IN (
+              'manager',
+              'housekeeper',
+              'chef'
+            )
+        `,
       [userId],
     );
 
@@ -329,7 +389,7 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
       success: true,
       message: "Panel user deleted successfully.",
     });
-  } catch (error) {
+  } catch (error: unknown) {
     console.error("DELETE Panel User Error:", error);
 
     return NextResponse.json(

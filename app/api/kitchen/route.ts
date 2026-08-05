@@ -158,8 +158,9 @@ export async function GET(request: NextRequest) {
     await connection.query("SET time_zone = '+05:30'");
 
     /*
-     * These statistics are only for
-     * the selected date.
+     * Dashboard cards use the complete
+     * food_orders table. They are not limited
+     * by the seven-day chart date range.
      */
     const [statsRows] = await connection.execute<DashboardStatsRow[]>(
       `
@@ -205,23 +206,13 @@ export async function GET(request: NextRequest) {
           ) AS pending_orders
 
         FROM food_orders
-
-        WHERE
-          created_at >=
-            CAST(? AS DATE)
-
-          AND created_at <
-            DATE_ADD(
-              CAST(? AS DATE),
-              INTERVAL 1 DAY
-            )
-        `,
-      [selectedDate, selectedDate],
+      `,
     );
 
     /*
-     * Latest active kitchen orders for
-     * the selected date only.
+     * Latest active kitchen orders across
+     * all dates. Unfinished orders must not
+     * disappear when the calendar day changes.
      */
     const [latestOrderRows] = await connection.execute<OrderQueueRow[]>(
       `
@@ -301,16 +292,7 @@ export async function GET(request: NextRequest) {
         FROM food_orders o
 
         WHERE
-          o.created_at >=
-            CAST(? AS DATE)
-
-          AND o.created_at <
-            DATE_ADD(
-              CAST(? AS DATE),
-              INTERVAL 1 DAY
-            )
-
-          AND o.status IN (
+          o.status IN (
             'requested',
             'approved',
             'processing',
@@ -323,7 +305,6 @@ export async function GET(request: NextRequest) {
 
         LIMIT 5
       `,
-      [selectedDate, selectedDate],
     );
 
     /*
@@ -464,7 +445,7 @@ export async function GET(request: NextRequest) {
       {
         status: 500,
       },
-    );
+    ); 
   } finally {
     connection?.release();
   }

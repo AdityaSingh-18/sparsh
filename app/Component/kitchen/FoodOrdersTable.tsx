@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Edit2,
   Eye,
   Loader2,
   PencilLine,
@@ -14,38 +15,20 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+export type FoodOrderStatus =
+  | "requested"
+  | "approved"
+  | "rejected"
+  | "processing"
+  | "delivering"
+  | "delivered";
+
 export type FoodOrder = {
   id: number;
   orderNumber: string;
-  guestName: string;
-  email: string;
-  phoneCode: string;
-  phoneNumber: string;
-  address: string;
+  status: FoodOrderStatus;
   specialInstructions: string;
-
-  status:
-    | "requested"
-    | "approved"
-    | "rejected"
-    | "processing"
-    | "delivering"
-    | "delivered";
-
-  subtotal: number;
-  discount: number;
-  taxableAmount: number;
-  taxPercentage: number;
-  cgstAmount: number;
-  sgstAmount: number;
-  totalTaxAmount: number;
-  grandTotal: number;
-
-  paymentMethod: string;
-  paymentStatus: string;
-  transactionId: string;
   rejectionReason: string;
-
   itemCount: number;
   totalQuantity: number;
   itemSummary: string;
@@ -77,6 +60,7 @@ type FoodOrdersTableProps = {
   onDateChange: (value: string) => void;
 
   pagination: FoodOrderPagination;
+
   currentPage: number;
 
   onPreviousPage: () => void;
@@ -98,21 +82,16 @@ const statusOptions = [
   "rejected",
 ];
 
-const statusClass: Record<FoodOrder["status"], string> = {
+const statusClass: Record<FoodOrderStatus, string> = {
   requested: "border-amber-200 bg-amber-50 text-amber-700",
-
   approved: "border-blue-200 bg-blue-50 text-blue-700",
-
   processing: "border-violet-200 bg-violet-50 text-violet-700",
-
   delivering: "border-cyan-200 bg-cyan-50 text-cyan-700",
-
   delivered: "border-emerald-200 bg-emerald-50 text-emerald-700",
-
   rejected: "border-red-200 bg-red-50 text-red-700",
 };
 
-const statusLabels: Record<FoodOrder["status"], string> = {
+const statusLabels: Record<FoodOrderStatus, string> = {
   requested: "Pending",
   approved: "Approved",
   processing: "Processing",
@@ -121,21 +100,7 @@ const statusLabels: Record<FoodOrder["status"], string> = {
   rejected: "Rejected",
 };
 
-const tableHeaders = [
-  "ORDER / GUEST",
-  "ITEMS",
-  "STATUS",
-  "ORDERED ON",
-  "ACTIONS",
-];
-
-const formatCurrency = (value: unknown) =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(Number(value || 0));
+const tableHeaders = ["ORDER", "ITEMS", "STATUS", "ORDERED ON", "ACTIONS"];
 
 const formatDateTime = (value: string) => {
   if (!value) {
@@ -342,20 +307,16 @@ function FoodOrdersDatePicker({
         aria-label="Select order date"
       >
         <CalendarDays size={17} className="shrink-0 text-[#b89565]" />
-
         <span className="min-w-0 flex-1 truncate font-medium text-gray-700">
           {formatPickerDate(value)}
         </span>
-
         <ChevronDown
           size={15}
-          className={`shrink-0 text-gray-400 transition-transform ${
-            isOpen ? "rotate-180" : ""
-          }`}
+          className={`shrink-0 text-gray-400 transition-transform ${isOpen ? "rotate-180" : ""}`}
         />
       </button>
 
-      {isOpen && (
+      {isOpen ? (
         <div className="absolute left-0 top-full z-[100] mt-2 w-[290px] max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-100 bg-white p-4 shadow-2xl">
           <div className="mb-4 flex items-center justify-between">
             <button
@@ -396,13 +357,10 @@ function FoodOrdersDatePicker({
           <div className="grid grid-cols-7 gap-1">
             {calendarDays.map((date) => {
               const dateValue = toDateValue(date);
-
               const selected = selectedDate
                 ? isSameDate(date, selectedDate)
                 : false;
-
               const outsideMonth = date.getMonth() !== viewDate.getMonth();
-
               const disabled = isDisabled(date);
 
               return (
@@ -412,7 +370,6 @@ function FoodOrdersDatePicker({
                   disabled={disabled}
                   onClick={() => {
                     onChange(dateValue);
-
                     setIsOpen(false);
                   }}
                   className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold transition-colors ${
@@ -434,9 +391,7 @@ function FoodOrdersDatePicker({
               type="button"
               onClick={() => {
                 const todayValue = max || toDateValue(new Date());
-
                 onChange(todayValue);
-
                 setIsOpen(false);
               }}
               className="text-xs font-bold text-[#0F2C23] transition-colors hover:text-[#b89565]"
@@ -445,15 +400,15 @@ function FoodOrdersDatePicker({
             </button>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
 
-const canFoodUpdateStatus = (status: FoodOrder["status"]) =>
+const canFoodUpdateStatus = (status: FoodOrderStatus) =>
   status === "requested" || status === "approved" || status === "processing";
 
-const getStatusActionTitle = (status: FoodOrder["status"]) => {
+const getStatusActionTitle = (status: FoodOrderStatus) => {
   if (status === "delivering") {
     return "Waiting for manager to mark this order delivered";
   }
@@ -503,9 +458,7 @@ export default function FoodOrdersTable({
 
   return (
     <div className="relative flex w-full min-w-0 flex-col rounded-2xl border border-gray-100 bg-white shadow-sm">
-      {/* Filters */}
       <div className="relative z-30 grid w-full grid-cols-1 gap-4 rounded-t-2xl border-b border-gray-100 bg-white p-4 sm:p-5 xl:grid-cols-[minmax(260px,1.2fr)_minmax(0,2fr)_auto] xl:items-end">
-        {/* Search */}
         <div>
           <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
             Search
@@ -521,13 +474,12 @@ export default function FoodOrdersTable({
               type="text"
               value={searchTerm}
               onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Search order, guest, phone or item..."
+              placeholder="Search order number or food item..."
               className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2.5 pl-9 pr-4 text-sm outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
             />
           </div>
         </div>
 
-        {/* Date, status and sorting */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
@@ -555,8 +507,8 @@ export default function FoodOrdersTable({
               {statusOptions.map((option) => (
                 <option key={option} value={option}>
                   {option === "All"
-                    ? "All Statuses"
-                    : statusLabels[option as FoodOrder["status"]]}
+                    ? "All Status"
+                    : statusLabels[option as FoodOrderStatus]}
                 </option>
               ))}
             </select>
@@ -574,17 +526,11 @@ export default function FoodOrdersTable({
               aria-label="Sort food orders"
             >
               <option value="latestOrder">Latest Orders</option>
-
               <option value="oldestOrder">Oldest Orders</option>
-
-              <option value="highestAmount">Highest Amount</option>
-
-              <option value="lowestAmount">Lowest Amount</option>
             </select>
           </div>
         </div>
 
-        {/* Refresh */}
         <div className="flex items-center justify-end">
           <button
             type="button"
@@ -600,13 +546,11 @@ export default function FoodOrdersTable({
         </div>
       </div>
 
-      {/* Count and pagination */}
       <div className="flex w-full shrink-0 items-center justify-between gap-4 border-b border-gray-100 p-4 text-sm text-gray-500 sm:p-5">
         <div>
           {!loading && pagination.totalItems > 0 ? (
             <p className="whitespace-nowrap">
-              Showing {startEntry} to {endEntry} of {pagination.totalItems}{" "}
-              orders
+              Showing {startEntry} to {endEntry} of {pagination.totalItems}{" "} orders
             </p>
           ) : null}
         </div>
@@ -638,7 +582,6 @@ export default function FoodOrdersTable({
         </div>
       </div>
 
-      {/* Table */}
       <div className="relative w-full overflow-auto rounded-b-2xl bg-white [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 hover:[&::-webkit-scrollbar-thumb]:bg-gray-400 [&::-webkit-scrollbar-track]:bg-gray-50">
         {loading ? (
           <div className="flex min-h-80 flex-col items-center justify-center text-gray-400">
@@ -647,14 +590,14 @@ export default function FoodOrdersTable({
             <p className="font-bold">Loading kitchen orders...</p>
           </div>
         ) : (
-          <table className="w-full border-collapse">
+          <table className="w-full min-w-[820px] border-collapse">
             <thead className="sticky top-0 z-20 bg-white shadow-sm">
               <tr>
                 {tableHeaders.map((header) => (
                   <th
                     key={header}
                     className={`whitespace-nowrap border-b border-gray-100 bg-white/95 p-4 text-[11px] font-bold uppercase tracking-wider text-[#64748b] backdrop-blur-sm ${
-                      header === "ORDER / GUEST" || header === "ITEMS"
+                      header === "ORDER" || header === "ITEMS"
                         ? "text-left"
                         : "text-center"
                     } ${
@@ -688,19 +631,11 @@ export default function FoodOrdersTable({
                           <p className="font-bold text-[#0F2C23]">
                             {order.orderNumber}
                           </p>
-
-                          <p className="mt-1 max-w-48 truncate text-sm font-medium text-gray-600">
-                            {order.guestName}
-                          </p>
-
-                          <p className="mt-1 text-xs text-gray-400">
-                            Order #{order.id}
-                          </p>
                         </div>
                       </div>
                     </td>
 
-                    <td className="max-w-[330px] p-4 text-left align-middle">
+                    <td className="max-w-[390px] p-4 text-left align-middle">
                       <p className="line-clamp-2 text-sm font-medium leading-6 text-gray-600">
                         {order.itemSummary || "No items"}
                       </p>
@@ -711,18 +646,26 @@ export default function FoodOrdersTable({
                         {" · "}
                         {order.totalQuantity} total quantity
                       </p>
+
+                      {order.specialInstructions && (
+                        <p className="mt-1 line-clamp-1 text-xs font-medium text-amber-600">
+                          Note: {order.specialInstructions}
+                        </p>
+                      )}
                     </td>
 
                     <td className="p-4 text-center align-middle">
                       <span
-                        className={`inline-flex whitespace-nowrap rounded-full border px-4 py-1.5 text-[11px] font-bold uppercase tracking-wider ${statusClass[order.status]}`}
+                        className={`inline-flex whitespace-nowrap rounded-full border px-4 py-1.5 text-[11px] font-bold uppercase tracking-wider ${
+                          statusClass[order.status]
+                        }`}
                       >
                         {statusLabels[order.status]}
                       </span>
 
                       {order.status === "rejected" && order.rejectionReason && (
                         <p
-                          className="mx-auto mt-2 max-w-40 truncate text-xs text-red-500"
+                          className="mx-auto mt-2 max-w-44 truncate text-xs text-red-500"
                           title={order.rejectionReason}
                         >
                           {order.rejectionReason}
@@ -736,44 +679,30 @@ export default function FoodOrdersTable({
                       </span>
                     </td>
 
-                    <td className="p-4 text-center align-middle">
-                      <p className="whitespace-nowrap text-sm font-medium text-slate-600">
-                        {order.phoneCode} {order.phoneNumber}
-                      </p>
-
-                      <p className="mx-auto mt-1 max-w-48 truncate text-xs text-gray-400">
-                        {order.email || "—"}
-                      </p>
-                    </td>
-
-                    <td className="p-4 text-center align-middle">
-                      <span className="whitespace-nowrap font-bold text-[#0F2C23]">
-                        {formatCurrency(order.grandTotal)}
-                      </span>
-                    </td>
-
                     <td className="sticky right-0 z-20 bg-white p-4 text-center align-middle shadow-[-4px_0_10px_rgba(0,0,0,0.03)] transition-colors group-hover:bg-slate-50">
                       <div className="flex items-center justify-center gap-2">
                         <button
                           type="button"
                           onClick={() => onView(order)}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 transition-colors hover:border-[#b89565] hover:text-[#0F2C23]"
+                          className="cursor-pointer text-gray-500 rounded-lg border border-gray-200 bg-white p-2 transition-all hover:border-blue-300 hover:text-blue-600"
                           aria-label={`View ${order.orderNumber}`}
                           title="View order"
                         >
                           <Eye size={16} />
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => onStatusUpdate(order)}
-                          disabled={!canUpdate}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#0F2C23]/15 bg-[#f8faf9] text-[#0F2C23] transition-colors hover:border-[#b89565] hover:bg-[#f8f3eb] disabled:cursor-not-allowed disabled:border-gray-100 disabled:bg-gray-50 disabled:text-gray-300"
-                          aria-label={`Update status for ${order.orderNumber}`}
-                          title={getStatusActionTitle(order.status)}
-                        >
-                          <PencilLine size={16} />
-                        </button>
+                        {order.status != "delivering" && (
+                          <button
+                            type="button"
+                            onClick={() => onStatusUpdate(order)}
+                            disabled={!canUpdate}
+                            className="cursor-pointer text-gray-500 rounded-lg border border-gray-200 bg-white p-2 transition-all hover:border-yellow-300 hover:text-yellow-600"
+                            aria-label={`Update status for ${order.orderNumber}`}
+                            title={getStatusActionTitle(order.status)}
+                          >
+                            <Edit2 size={16} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -782,7 +711,7 @@ export default function FoodOrdersTable({
 
               {orders.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="bg-white py-16 text-center">
+                  <td colSpan={5} className="bg-white py-16 text-center">
                     <ChefHat size={34} className="mx-auto mb-3 text-gray-300" />
 
                     <p className="font-bold text-gray-500">

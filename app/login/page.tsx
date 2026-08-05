@@ -175,15 +175,6 @@ export default function Login() {
             </button>
           </div>
 
-          <div className="flex justify-end pt-2">
-            <button
-              type="button"
-              className="text-sm font-semibold text-[#b89565] transition-colors hover:text-[#0f2c23]"
-            >
-              Forgot Password?
-            </button>
-          </div>
-
           <button
             type="submit"
             disabled={loading}

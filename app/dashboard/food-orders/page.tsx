@@ -4,23 +4,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import * as XLSX from "xlsx";
 
-import {
-  useDashboardAccess,
-} from "@/lib/auth/DashboardAccessContext";
+import { useDashboardAccess } from "@/lib/auth/DashboardAccessContext";
 
 import toast, { Toaster } from "react-hot-toast";
-import { 
-  ChefHat,
-  Clock3,
-  IndianRupee,
-  ListOrdered,
-  Plus 
-} from "lucide-react";
+import { ChefHat, Clock3, IndianRupee, ListOrdered, Plus } from "lucide-react";
 
 import FoodOrdersTable from "../../Component/admin/food-orders/FoodOrdersTable";
 import ViewFoodOrderModal from "../../Component/admin/food-orders/ViewFoodOrderModal";
 import EditFoodOrderModal from "../../Component/admin/food-orders/EditFoodOrderModal";
 import DeleteFoodOrderModal from "../../Component/admin/food-orders/DeleteFoodOrderModal";
+import UpdatePaymentFoodOrderModal from "../../Component/admin/food-orders/UpdatePaymentFoodOrderModal";
 
 type FoodOrderStatus =
   | "requested"
@@ -135,25 +128,18 @@ const readJson = async <T,>(response: Response): Promise<T> => {
 export default function FoodOrdersPage() {
   const { can } = useDashboardAccess();
 
-  const canAdd = can(
-    "food_orders",
-    "add",
-  );
+  const canAdd = can("food_orders", "add");
 
-  const canEdit = can(
-    "food_orders",
-    "edit",
-  );
+  const canEdit = can("food_orders", "edit");
 
-  const canDelete = can(
-    "food_orders",
-    "delete",
-  );
+  const canDelete = can("food_orders", "delete");
 
   const today = getToday();
 
   const [orders, setOrders] = useState<FoodOrder[]>([]);
-  const [actorRole, setActorRole] = useState<"admin" | "manager" | "chef">("manager");
+  const [actorRole, setActorRole] = useState<"admin" | "manager" | "chef">(
+    "manager",
+  );
   const [stats, setStats] = useState(emptyStats);
   const [pagination, setPagination] = useState(emptyPagination);
   const [loading, setLoading] = useState(true);
@@ -171,6 +157,7 @@ export default function FoodOrdersPage() {
   const [viewOrderId, setViewOrderId] = useState<number | null>(null);
 
   const [editOrderId, setEditOrderId] = useState<number | null>(null);
+  const [paymentOrder, setPaymentOrder] = useState<FoodOrder | null>(null);
   const [deleteOrder, setDeleteOrder] = useState<FoodOrder | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [updatingOrderId, setUpdatingOrderId] = useState<number | null>(null);
@@ -274,16 +261,20 @@ export default function FoodOrdersPage() {
       if (debouncedSearch) {
         params.set("search", debouncedSearch);
       }
+
       if (fromDate) {
         params.set("fromDate", fromDate);
       }
+
       if (toDate) {
         params.set("toDate", toDate);
       }
 
       const response = await fetch(
         `/api/food-orders/export?${params.toString()}`,
-        { cache: "no-store" },
+        {
+          cache: "no-store",
+        },
       );
 
       const result = await readJson<{
@@ -301,39 +292,155 @@ export default function FoodOrdersPage() {
         return;
       }
 
+      const toNumber = (value: unknown) => {
+        const amount = Number(value);
+
+        return Number.isFinite(amount) ? amount : 0;
+      };
+
       const exportRows = result.data.map((order) => ({
-        "Order Number": order.orderNumber,
-        Guest: order.guestName,
-        Email: order.email,
-        Phone: order.phone,
-        Address: order.address,
-        Items: order.items,
-        Status: order.status,
-        "Payment Method": order.paymentMethod,
-        "Payment Status": order.paymentStatus,
-        "Transaction ID": order.transactionId,
-        Subtotal: order.subtotal,
-        Discount: order.discount,
-        "Taxable Amount": order.taxableAmount,
-        "Tax %": order.taxPercentage,
-        CGST: order.cgstAmount,
-        SGST: order.sgstAmount,
-        "Total Tax": order.totalTaxAmount,
-        "Grand Total": order.grandTotal,
-        Instructions: order.specialInstructions,
-        "Rejection Reason": order.rejectionReason,
-        "Ordered On": order.createdAt,
-        "Delivered On": order.deliveredAt,
+        "Order Number": order.orderNumber || "-",
+        Guest: order.guestName || "-",
+        Email: order.email || "-",
+        Phone: order.phone || "-",
+        Address: order.address || "-",
+        Items: order.items || "-",
+        Status: order.status || "-",
+        "Payment Method": order.paymentMethod || "-",
+        "Payment Status": order.paymentStatus || "Pending",
+        "Transaction ID": order.transactionId || "-",
+        "Subtotal (₹)": toNumber(order.subtotal),
+        "Discount (₹)": toNumber(order.discount),
+        "Taxable Amount (₹)": toNumber(order.taxableAmount),
+        "Tax %": toNumber(order.taxPercentage),
+        "CGST (₹)": toNumber(order.cgstAmount),
+        "SGST (₹)": toNumber(order.sgstAmount),
+        "Total Tax (₹)": toNumber(order.totalTaxAmount),
+        "Grand Total (₹)": toNumber(order.grandTotal),
+        "Paid Amount (₹)":
+          String(order.paymentStatus || "")
+            .trim()
+            .toLowerCase() === "paid"
+            ? toNumber(order.grandTotal)
+            : 0,
+        Instructions: order.specialInstructions || "-",
+        "Rejection Reason": order.rejectionReason || "-",
+        "Ordered On": order.createdAt || "-",
+        "Delivered On": order.deliveredAt || "-",
       }));
 
+      const totals = exportRows.reduce(
+        (sum, row) => {
+          sum.subtotal += row["Subtotal (₹)"];
+          sum.discount += row["Discount (₹)"];
+          sum.taxableAmount += row["Taxable Amount (₹)"];
+          sum.cgst += row["CGST (₹)"];
+          sum.sgst += row["SGST (₹)"];
+          sum.totalTax += row["Total Tax (₹)"];
+          sum.grandTotal += row["Grand Total (₹)"];
+          sum.paidAmount += row["Paid Amount (₹)"];
+
+          return sum;
+        },
+        {
+          subtotal: 0,
+          discount: 0,
+          taxableAmount: 0,
+          cgst: 0,
+          sgst: 0,
+          totalTax: 0,
+          grandTotal: 0,
+          paidAmount: 0,
+        },
+      );
+
+      exportRows.push({
+        "Order Number": "TOTAL",
+        Guest: "",
+        Email: "",
+        Phone: "",
+        Address: "",
+        Items: "",
+        Status: "",
+        "Payment Method": "",
+        "Payment Status": "",
+        "Transaction ID": "",
+        "Subtotal (₹)": totals.subtotal,
+        "Discount (₹)": totals.discount,
+        "Taxable Amount (₹)": totals.taxableAmount,
+        "Tax %": 0,
+        "CGST (₹)": totals.cgst,
+        "SGST (₹)": totals.sgst,
+        "Total Tax (₹)": totals.totalTax,
+        "Grand Total (₹)": totals.grandTotal,
+        "Paid Amount (₹)": totals.paidAmount,
+        Instructions: "",
+        "Rejection Reason": "",
+        "Ordered On": "",
+        "Delivered On": "",
+      });
+
       const worksheet = XLSX.utils.json_to_sheet(exportRows);
+
+      worksheet["!cols"] = [
+        { wch: 20 },
+        { wch: 22 },
+        { wch: 28 },
+        { wch: 16 },
+        { wch: 34 },
+        { wch: 45 },
+        { wch: 16 },
+        { wch: 18 },
+        { wch: 18 },
+        { wch: 24 },
+        { wch: 16 },
+        { wch: 16 },
+        { wch: 20 },
+        { wch: 10 },
+        { wch: 14 },
+        { wch: 14 },
+        { wch: 16 },
+        { wch: 18 },
+        { wch: 18 },
+        { wch: 34 },
+        { wch: 30 },
+        { wch: 22 },
+        { wch: 22 },
+      ];
+
+      worksheet["!autofilter"] = {
+        ref: worksheet["!ref"] || "A1:W1",
+      };
+
+      const currencyColumnIndexes = [10, 11, 12, 14, 15, 16, 17, 18];
+      const dataRowCount = exportRows.length;
+
+      for (let rowIndex = 2; rowIndex <= dataRowCount + 1; rowIndex += 1) {
+        currencyColumnIndexes.forEach((columnIndex) => {
+          const cellAddress = XLSX.utils.encode_cell({
+            r: rowIndex - 1,
+            c: columnIndex,
+          });
+
+          const cell = worksheet[cellAddress];
+
+          if (cell) {
+            cell.z = "₹#,##0.00";
+          }
+        });
+      }
+
       const workbook = XLSX.utils.book_new();
 
       XLSX.utils.book_append_sheet(workbook, worksheet, "Food Orders");
 
-      XLSX.writeFile(workbook, `food-orders-${today}.xlsx`);
+      const rangeSuffix =
+        fromDate || toDate ? `-${fromDate || "start"}-${toDate || "end"}` : "";
+
+      XLSX.writeFile(workbook, `food-orders${rangeSuffix}-${today}.xlsx`);
     } catch (error) {
       console.error("Food orders export error:", error);
+
       toast.error(
         error instanceof Error
           ? error.message
@@ -344,11 +451,11 @@ export default function FoodOrdersPage() {
 
   const handleDelete = async () => {
     if (!canDelete) {
-      toast.error("You do not have permission to delete food orders.",);
+      toast.error("You do not have permission to delete food orders.");
       return;
     }
 
-    if (!deleteOrder)   return;
+    if (!deleteOrder) return;
     setIsDeleting(true);
 
     try {
@@ -383,7 +490,7 @@ export default function FoodOrdersPage() {
     nextStatus: FoodOrder["status"],
   ) => {
     if (!canEdit) {
-      toast.error("You do not have permission to update food orders.",);
+      toast.error("You do not have permission to update food orders.");
       return;
     }
 
@@ -553,7 +660,21 @@ export default function FoodOrdersPage() {
         onExport={handleExport}
         onRefresh={refresh}
         onView={(order) => setViewOrderId(order.id)}
-        onEdit={(order) => setEditOrderId(order.id)}
+        onEdit={(order) => {
+          if (!canEdit) return;
+
+          setEditOrderId(order.id);
+        }}
+        onUpdatePayment={(order) => {
+          if (!canAdd) {
+            toast.error(
+              "You do not have permission to update food-order payments.",
+            );
+            return;
+          }
+
+          setPaymentOrder(order);
+        }}
         onDelete={setDeleteOrder}
         onTransition={handleTransition}
         updatingOrderId={updatingOrderId}
@@ -570,6 +691,18 @@ export default function FoodOrdersPage() {
           onClose={() => setEditOrderId(null)}
           onSaved={() => {
             setEditOrderId(null);
+            refresh();
+          }}
+        />
+      )}
+
+      {canAdd && (
+        <UpdatePaymentFoodOrderModal
+          order={paymentOrder}
+          canAdd={canAdd}
+          onClose={() => setPaymentOrder(null)}
+          onSaved={() => {
+            setPaymentOrder(null);
             refresh();
           }}
         />

@@ -16,7 +16,7 @@ const features = [
     href: "/Rooms",
   },
   {
-    name: "catering freedom",
+    name: "Catering Freedom",
     icon: Utensils,
     subtitle: "Custom Menus Allowed",
     description: "Enjoy the absolute freedom to bring your own preferred outside chefs, or collaborate with our culinary experts to design customized multi-cuisine buffet layouts.",
@@ -227,11 +227,8 @@ export default function Discover() {
                 </div>
               );
             })}
-
           </div>
-
         </div>
-
       </div>
     </section>
   );
