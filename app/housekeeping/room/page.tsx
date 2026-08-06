@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { CalendarDays, CheckCircle2, DoorOpen, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+import { showToast } from "../../Component/ui/Toast";
 
 import InspectionModal from "../../Component/housekeeping/InspectionModal";
 import RoomInspectionTable, {
@@ -71,10 +71,11 @@ export default function RoomsListPage() {
 
       setRooms([]);
 
-      toast.error(
+      showToast(
         error instanceof Error
           ? error.message
-          : "Failed to fetch room inspections.",
+          : "Failed to fetch room inspections",
+        "error"
       );
     } finally {
       setLoading(false);

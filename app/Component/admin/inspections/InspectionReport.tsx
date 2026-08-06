@@ -16,7 +16,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import toast from "react-hot-toast";
+import { showToast } from "../../ui/Toast";
 
 type InspectionStatus = "Good" | "Issue" | "Damaged";
 type InspectionSelections = Record<string, InspectionStatus>;
@@ -201,22 +201,21 @@ export default function InspectionReport({
 
   const saveReport = async () => {
     if (!canEdit) {
-      toast.error("You do not have permission to edit inspection reports.",);
+      showToast("You do not have permission to edit inspection reports", "error");
       return;
     }
 
     if (!room?.inspectionId) {
-      toast.error("Inspection ID is missing.");
+      showToast("Inspection ID is missing", "error");
       return;
     }
 
     if (counts.total === 0) {
-      toast.error("Please select at least one checklist status.");
+      showToast("Please select at least one checklist status", "error");
       return;
     }
 
     setIsSaving(true);
-
     try {
       const response = await fetch("/api/inspections", {
         method: "PUT",
@@ -236,17 +235,12 @@ export default function InspectionReport({
         throw new Error(result.error || "Failed to update inspection report.");
       }
 
-      toast.success("Inspection report updated successfully.");
+      showToast("Inspection report updated successfully");
       setIsEditing(false);
       onSaved();
     } catch (error: any) {
       console.error("Inspection update error:", error);
-
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Failed to update inspection report.",
-      );
+      showToast("Failed to update inspection report", "error");
     } finally {
       setIsSaving(false);
     }

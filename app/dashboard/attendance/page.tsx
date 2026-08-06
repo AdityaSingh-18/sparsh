@@ -18,6 +18,7 @@ import {
 
 import ViewAttendanceModal from "../../Component/admin/attendance/ViewAttendanceModal";
 import SingleAttendanceModal from "../../Component/admin/attendance/SingleAttendanceModal";
+import UploadAttendanceModal from "../../Component/admin/attendance/UploadAttendanceModal";
 import AttendanceTable, {
   type AttendanceListRow,
 } from "../../Component/admin/attendance/AttendanceTable";
@@ -31,8 +32,126 @@ const getTodayDateValue = () => {
   return `${year}-${month}-${day}`;
 };
 
+const parseTimeToMinutes = (value: string) => {
+  const normalized = value.trim().toUpperCase();
+
+  // Supports: 09:00 AM, 9:00 PM, 09:00:00 AM
+  const twelveHourMatch = normalized.match(
+    /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)$/,
+  );
+
+  if (twelveHourMatch) {
+    let hours = Number(twelveHourMatch[1]);
+    const minutes = Number(twelveHourMatch[2]);
+    const period = twelveHourMatch[4];
+
+    if (hours === 12) {
+      hours = 0;
+    }
+
+    if (period === "PM") {
+      hours += 12;
+    }
+
+    return hours * 60 + minutes;
+  }
+
+  // Supports: 09:00, 09:00:00, 18:30:00
+  const twentyFourHourMatch = normalized.match(
+    /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/,
+  );
+
+  if (twentyFourHourMatch) {
+    const hours = Number(twentyFourHourMatch[1]);
+    const minutes = Number(twentyFourHourMatch[2]);
+
+    if (hours > 23 || minutes > 59) {
+      return null;
+    }
+
+    return hours * 60 + minutes;
+  }
+
+  return null;
+};
+
+const calculateWorkingHours = (
+  checkIn: string | null,
+  checkOut: string | null,
+) => {
+  if (!checkIn || !checkOut) {
+    return "—";
+  }
+
+  const checkInMinutes = parseTimeToMinutes(checkIn);
+  let checkOutMinutes = parseTimeToMinutes(checkOut);
+
+  if (checkInMinutes === null || checkOutMinutes === null) {
+    return "—";
+  }
+
+  // Handle overnight shifts, such as 10:00 PM to 06:00 AM
+  if (checkOutMinutes < checkInMinutes) {
+    checkOutMinutes += 24 * 60;
+  }
+
+  const totalMinutes = checkOutMinutes - checkInMinutes;
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+
+  return `${String(hours).padStart(2, "0")}h ${String(minutes).padStart(2, "0",)}m`;
+};
+
+const formatTimeForDisplay = (
+  value: string | null | undefined,
+) => {
+  if (!value || value === "—") {
+    return "—";
+  }
+
+  const normalized = String(value).trim();
+
+  // Already formatted as 12-hour time
+  if (/^\d{1,2}:\d{2}(?::\d{2})?\s*(AM|PM)$/i.test(normalized)) {
+    return normalized.toUpperCase();
+  }
+
+  // MySQL TIME format: 09:00:00 or 18:00:00
+  const match = normalized.match(
+    /^(\d{1,2}):(\d{2})(?::\d{2})?$/,
+  );
+
+  if (!match) {
+    return normalized;
+  }
+
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+
+  if (
+    Number.isNaN(hours) ||
+    Number.isNaN(minutes) ||
+    hours > 23 ||
+    minutes > 59
+  ) {
+    return normalized;
+  }
+
+  const period = hours >= 12 ? "PM" : "AM";
+  const displayHour = hours % 12 || 12;
+
+  return `${String(displayHour).padStart(2, "0")}:${String(
+    minutes,
+  ).padStart(2, "0")} ${period}`;
+};
+
 export default function AttendanceList() {
-  const { can } = useDashboardAccess();
+  const { can, user } = useDashboardAccess();
+
+  const canUploadAttendance =
+    user.role === "admin" ||
+    (user.role === "manager" &&
+      can("attendance", "view"));
 
   const canEditPrevious = can(
     "attendance",
@@ -44,6 +163,7 @@ export default function AttendanceList() {
   const [selectedEmpId, setSelectedEmpId] = useState<string | null>(null);
   const [selectedAttendanceEmployee, setSelectedAttendanceEmployee] =
     useState<AttendanceListRow | null>(null);
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
 
   const [attendanceList, setAttendanceList] = useState<AttendanceListRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -103,18 +223,25 @@ export default function AttendanceList() {
           const currentStatus = employee.attendance_status || "Not Marked";
 
           return {
-            id: employee.employee_code,
-            dbId: String(employee.id),
-            name: employee.full_name,
-            dept: employee.department || employee.designation || "—",
-            checkIn: employee.check_in || "—",
-            checkOut: employee.check_out || "—",
-            hours:
-              currentStatus === "Present" && employee.check_in
-                ? "09h 00m"
-                : "—",
-            status: currentStatus,
-          };
+  id: employee.employee_code,
+  dbId: String(employee.id),
+  name: employee.full_name,
+  dept: employee.department || employee.designation || "—",
+
+  checkIn: formatTimeForDisplay(employee.check_in),
+  checkOut: formatTimeForDisplay(employee.check_out),
+
+  hours:
+    currentStatus === "Present" ||
+    currentStatus === "Half Day"
+      ? calculateWorkingHours(
+          employee.check_in,
+          employee.check_out,
+        )
+      : "—",
+
+  status: currentStatus,
+};
         },
       );
 
@@ -278,6 +405,8 @@ export default function AttendanceList() {
 
       <AttendanceTable
         canMarkAttendance={canMarkSelectedDate}
+        canUploadAttendance={canUploadAttendance}
+        onUploadAttendance={() => setIsUploadModalOpen(true)}
         attendanceList={attendanceList}
         isLoading={isLoading}
         searchTerm={searchTerm}
@@ -320,6 +449,20 @@ export default function AttendanceList() {
             />
           </div>
         </div>
+      )}
+
+      {canUploadAttendance && isUploadModalOpen && (
+        <UploadAttendanceModal
+          onClose={() => setIsUploadModalOpen(false)}
+          onUploaded={({ previousDateIgnored }) => {
+            if (previousDateIgnored) {
+              setSelectedDate(today);
+            }
+
+            setCurrentPage(1);
+            setRefreshKey((previous) => previous + 1);
+          }}
+        />
       )}
 
       {canMarkSelectedDate && selectedAttendanceEmployee && (

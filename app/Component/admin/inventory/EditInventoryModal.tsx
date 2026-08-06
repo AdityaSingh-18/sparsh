@@ -647,22 +647,12 @@ export default function EditInventoryModal({
         throw new Error(result.error || "Failed to update item.");
       }
 
-      showToast(
-        "Inventory item and latest stock-up transaction updated.",
-        "success",
-      );
-
+      showToast("Inventory item and latest stock-up transaction updated");
       await loadItem();
       onSaved();
     } catch (error) {
       console.error("Edit item error:", error);
-
-      showToast(
-        error instanceof Error
-          ? error.message
-          : "Failed to update item.",
-        "error",
-      );
+      showToast("Failed to update item.", "error");
     } finally {
       setIsSaving(false);
     }
@@ -695,22 +685,12 @@ export default function EditInventoryModal({
         );
       }
 
-      showToast(
-        "Transaction deleted and stock reverted.",
-        "success",
-      );
-
+      showToast("Transaction deleted and stock reverted");
       await loadItem();
       onSaved();
     } catch (error) {
       console.error("Delete transaction error:", error);
-
-      showToast(
-        error instanceof Error
-          ? error.message
-          : "Failed to delete transaction.",
-        "error",
-      );
+      showToast("Failed to delete transaction", "error");
     } finally {
       setDeletingTransactionId(null);
     }

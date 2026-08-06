@@ -197,7 +197,7 @@ export default function MarkAttendancePage() {
       });
 
       showToast(
-        error instanceof Error ? error.message : "Failed to load employees.",
+        error instanceof Error ? error.message : "Failed to load employees",
         "error",
       );
     } finally {
@@ -297,7 +297,7 @@ export default function MarkAttendancePage() {
 
   const applyBulkStatus = () => {
     if (selectedRecords.length === 0) {
-      showToast("Select at least one employee first.", "error");
+      showToast("Select at least one employee first", "error");
       return;
     }
 
@@ -366,13 +366,13 @@ export default function MarkAttendancePage() {
 
   const handleSave = async () => {
     if (selectedDate > today) {
-      showToast("Future attendance cannot be updated.");
+      showToast("Future attendance cannot be updated");
       return;
     }
 
     if (selectedDate < today && !canEditPrevious) {
       showToast(
-        "You do not have permission to edit previous attendance.",
+        "You do not have permission to edit previous attendance",
         "error",
       );
 
@@ -380,7 +380,7 @@ export default function MarkAttendancePage() {
     }
 
     if (selectedRecords.length === 0) {
-      showToast("Select at least one employee to save attendance.", "error");
+      showToast("Select at least one employee to save attendance", "error");
       return;
     }
 
@@ -390,7 +390,7 @@ export default function MarkAttendancePage() {
 
     if (invalidRecord) {
       showToast(
-        `Choose an attendance status for ${invalidRecord.name}.`,
+        `Choose an attendance status for ${invalidRecord.name}`,
         "error",
       );
       return;
@@ -437,7 +437,7 @@ export default function MarkAttendancePage() {
       console.error("Save attendance error:", error);
 
       showToast(
-        error instanceof Error ? error.message : "Failed to save attendance.",
+        error instanceof Error ? error.message : "Failed to save attendance",
         "error",
       );
     } finally {

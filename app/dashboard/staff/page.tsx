@@ -364,14 +364,14 @@ export default function StaffManagementPage() {
         setRefreshKey((previous) => previous + 1);
       }
 
-      showToast("Employee deleted successfully.","success");
+      showToast("Employee deleted successfully");
     } catch (error) {
       console.error("Delete employee error:", error);
 
       showToast(
         error instanceof Error
           ? error.message
-          : "Failed to delete employee.",
+          : "Failed to delete employee",
         "error",
       );
     } finally {

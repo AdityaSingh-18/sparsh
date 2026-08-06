@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
-import toast, { Toaster } from "react-hot-toast";
+import { showToast } from "../../../Component/ui/Toast";
 
 import GuestInformation from "../../../Component/admin/bookings/GuestInformation";
 import BookingDetails from "../../../Component/admin/bookings/BookingDetails";
@@ -226,10 +226,10 @@ export default function NewBookingPage() {
           console.error("Error fetching rooms:", error);
           setRoomOptions([]);
           setRoomIds([]);
-          toast.error(
+          showToast(
             error instanceof Error
               ? error.message
-              : "Unable to load available rooms.",
+              : "Unable to load available rooms",
           );
         }
       } finally {
@@ -318,13 +318,13 @@ export default function NewBookingPage() {
     ];
 
     if (!allowedTypes.includes(file.type)) {
-      toast.error("Upload a JPG, PNG, WEBP or PDF document.");
+      showToast("Upload a JPG, PNG, WEBP or PDF document", "error");
       event.target.value = "";
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      toast.error("Identity document must be smaller than 5 MB.");
+      showToast("Identity document must be smaller than 5 MB", "error");
       event.target.value = "";
       return;
     }
@@ -445,7 +445,7 @@ export default function NewBookingPage() {
     const validationError = validateForm();
 
     if (validationError) {
-      toast.error(validationError);
+      showToast(validationError);
       return;
     }
 
@@ -523,27 +523,16 @@ export default function NewBookingPage() {
         throw new Error(result.error || "Failed to create booking.");
       }
 
-      toast.success(
-        `Booking ${result.bookingId || ""} created successfully.`,
-        {
-        duration: 3500,
-        position: "top-right",
-        style: {
-          background: "#0F2C23",
-          color: "#fff",
-          fontWeight: "bold",
-        },
-      },
-    );
-
+      showToast(`Booking ${result.bookingId || ""} created successfully.`);
       router.push("/dashboard/bookings");
       router.refresh();
     } catch (error: any) {
       console.error(error);
-      toast.error(
+      showToast(
         error instanceof Error
           ? error.message
-          : "Something went wrong while creating the booking.",
+          : "Something went wrong while creating the booking",
+          "error"
       );
     } finally {
       setIsSubmitting(false);
@@ -552,8 +541,6 @@ export default function NewBookingPage() {
 
   return (
     <div className="space-y-6">
-      <Toaster position="top-right" reverseOrder={false} />
-
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4">
           <Link

@@ -66,19 +66,11 @@ export default function DeleteUserModal({
         throw new Error(result.error || "Failed to delete panel user.");
       }
 
-      showToast(
-        result.message || "Panel user deleted successfully.",
-        "success",
-      );
-
+      showToast(result.message || "Panel user deleted successfully");
       onDeleted();
     } catch (error) {
       console.error("Delete panel user error:", error);
-
-      showToast(
-        error instanceof Error ? error.message : "Failed to delete panel user.",
-        "error",
-      );
+      showToast("Failed to delete panel user", "error");
     } finally {
       setIsDeleting(false);
     }

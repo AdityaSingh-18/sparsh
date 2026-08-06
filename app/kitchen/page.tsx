@@ -12,7 +12,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import toast, { Toaster } from "react-hot-toast";
+import { showToast } from "../Component/ui/Toast";
 
 import FoodOrderViewModal from "../Component/kitchen/FoodOrderViewModal";
 
@@ -149,10 +149,11 @@ export default function KitchenDashboard() {
     } catch (error: unknown) {
       console.error("Kitchen dashboard error:", error);
 
-      toast.error(
+      showToast(
         error instanceof Error
           ? error.message
-          : "Failed to load kitchen dashboard.",
+          : "Failed to load kitchen dashboard",
+        "error"
       );
     } finally {
       setLoading(false);
@@ -175,7 +176,7 @@ export default function KitchenDashboard() {
         window.prompt("Reason for rejecting this order:", "")?.trim() || "";
 
       if (!rejectionReason) {
-        toast.error("A rejection reason is required.");
+        showToast("A rejection reason is required", "error");
         return;
       }
 
@@ -229,14 +230,14 @@ export default function KitchenDashboard() {
         throw new Error(result.error || "Failed to update order status.");
       }
 
-      toast.success(result.message || "Order status updated.");
-
+      showToast(result.message || "Order status updated");
       await fetchDashboard(true);
     } catch (error: unknown) {
-      toast.error(
+      showToast(
         error instanceof Error
           ? error.message
-          : "Failed to update order status.",
+          : "Failed to update order status",
+        "error"
       );
     } finally {
       setUpdatingId(null);
@@ -313,8 +314,6 @@ export default function KitchenDashboard() {
 
   return (
     <div className="space-y-6">
-      <Toaster position="top-right" reverseOrder={false} />
-
       <section className="relative flex min-h-64 w-full items-center overflow-hidden rounded-2xl bg-[#0F2C23] p-6 shadow-md sm:p-8 lg:p-10">
         <div
           className="absolute inset-0 bg-cover bg-center opacity-50"

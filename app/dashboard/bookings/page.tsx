@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import * as XLSX from "xlsx";
-import toast, { Toaster } from "react-hot-toast";
+import { showToast } from "../../Component/ui/Toast";
 
 import {
   CalendarDays,
@@ -183,7 +183,7 @@ export default function BookingsPage() {
       }
 
       if (!Array.isArray(result.data) || result.data.length === 0) {
-        toast.error("No bookings found for the selected filters.");
+        showToast("No bookings found for the selected filters", "error");
         return;
       }
 
@@ -358,7 +358,7 @@ export default function BookingsPage() {
       XLSX.writeFile(workbook, fileName);
     } catch (error) {
       console.error("Export error:", error);
-      toast.error("Failed to export bookings.");
+      showToast("Failed to export bookings", "error");
     }
   };
 
@@ -547,7 +547,7 @@ export default function BookingsPage() {
             setCurrentPage(result.pagination.currentPage);
           }
         } else {
-          toast.error(result.error || "Failed to fetch bookings.");
+          showToast(result.error || "Failed to fetch bookings", "error");
           setDbBookings([]);
         }
       } catch (error) {
@@ -599,10 +599,7 @@ export default function BookingsPage() {
     status: BookingStatus,
   ): Promise<boolean> => {
     if (!canEdit) {
-      toast.error(
-        "You do not have permission to update bookings.",
-      );
-
+      showToast("You do not have permission to update bookings", "error");
       return false;
     }
 
@@ -623,19 +620,18 @@ export default function BookingsPage() {
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        toast.error(result.error || "Failed to update booking status.");
-
+        showToast(result.error || "Failed to update booking status", "error");
         return false;
       }
 
-      toast.success(result.message || "Booking status updated successfully.");
+      showToast(result.message || "Booking status updated successfully");
       setRefreshKey((previous) => previous + 1);
 
       return true;
     } catch (error) {
       console.warn("Booking status request failed:", error);
 
-      toast.error("Unable to update booking status. Please try again.");
+      showToast("Unable to update booking status. Please try again.");
 
       return false;
     } finally {
@@ -648,10 +644,7 @@ export default function BookingsPage() {
     status: BookingStatus,
   ) => {
     if (!canEdit) {
-      toast.error(
-        "You do not have permission to update bookings.",
-      );
-
+      showToast("You do not have permission to update bookings", "error");
       return;
     }
 
@@ -681,23 +674,18 @@ export default function BookingsPage() {
 
   const handleDeleteBooking = async () => {
     if (!canDelete) {
-      toast.error(
-        "You do not have permission to delete bookings.",
-      );
-
+      showToast("You do not have permission to delete bookings", "error");
       return;
     }
 
     const bookingDbId = Number(bookingToDelete?.dbId);
 
     if (!Number.isInteger(bookingDbId) || bookingDbId <= 0) {
-      toast.error("Invalid booking ID.");
+      showToast("Invalid booking ID", "error");
       return;
     }
 
     setIsDeletingBooking(true);
-    const toastId = toast.loading("Deleting booking...");
-
     try {
       const res = await fetch("/api/bookings", {
         method: "DELETE",
@@ -715,10 +703,7 @@ export default function BookingsPage() {
         throw new Error(data.error || "Failed to delete booking.");
       }
 
-      toast.success("Booking deleted successfully!", {
-        id: toastId,
-      });
-
+      showToast("Booking deleted successfully!");
       setIsDeleteModalOpen(false);
       setBookingToDelete(null);
       setSelectedBooking(null);
@@ -726,10 +711,7 @@ export default function BookingsPage() {
       setIsViewModalOpen(false);
       setRefreshKey((previous) => previous + 1);
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to delete booking.",
-        { id: toastId },
-      );
+      showToast(error instanceof Error ? error.message : "Failed to delete booking", "error");
     } finally {
       setIsDeletingBooking(false);
     }
@@ -818,7 +800,6 @@ export default function BookingsPage() {
 
   return (
     <div className="grid grid-cols-1 gap-6 w-full min-w-0 max-w-full relative">
-      <Toaster position="top-right" reverseOrder={false} />
       <div className="w-full flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-serif font-bold text-[#0F2C23]">

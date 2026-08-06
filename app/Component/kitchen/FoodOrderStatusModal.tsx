@@ -10,7 +10,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+import { showToast } from "../ui/Toast";
 
 type FoodOrderStatus =
   | "requested"
@@ -52,35 +52,24 @@ const nextStatusLabels: Record<NextFoodStatus, string> = {
 
 const nextStatusDescriptions: Record<NextFoodStatus, string> = {
   approved: "Accept the request and add it to the Food preparation queue.",
-
   rejected: "Reject the order and provide a reason for the manager.",
-
   processing: "Confirm that preparation of this order has started.",
-
   delivering: "Confirm that the order has left the kitchen for serving.",
 };
 
 const nextStatusClasses: Record<NextFoodStatus, string> = {
   approved: "border-blue-200 bg-blue-50 text-blue-700",
-
   rejected: "border-red-200 bg-red-50 text-red-700",
-
   processing: "border-violet-200 bg-violet-50 text-violet-700",
-
   delivering: "border-cyan-200 bg-cyan-50 text-cyan-700",
 };
 
 const transitionMap: Record<FoodOrderStatus, NextFoodStatus[]> = {
   requested: ["approved", "rejected"],
-
   approved: ["processing"],
-
   processing: ["delivering"],
-
   delivering: [],
-
   delivered: [],
-
   rejected: [],
 };
 
@@ -110,7 +99,6 @@ export default function FoodOrderStatusModal({
   );
 
   const [rejectionReason, setRejectionReason] = useState("");
-
   const [isUpdating, setIsUpdating] = useState(false);
 
   const availableStatuses = useMemo(
@@ -130,7 +118,6 @@ export default function FoodOrderStatusModal({
     }
 
     const previousOverflow = document.body.style.overflow;
-
     document.body.style.overflow = "hidden";
 
     return () => {
@@ -156,8 +143,7 @@ export default function FoodOrderStatusModal({
     }
 
     if (selectedStatus === "rejected" && !rejectionReason.trim()) {
-      toast.error("Please enter a rejection reason.");
-
+      showToast("Please enter a rejection reason", "error");
       return;
     }
 
@@ -214,16 +200,16 @@ export default function FoodOrderStatusModal({
         );
       }
 
-      toast.success(result.message || "Order status updated successfully.");
-
+      showToast(result.message || "Order status updated successfully");
       onUpdated();
     } catch (error: unknown) {
       console.error("Food order status error:", error);
 
-      toast.error(
+      showToast(
         error instanceof Error
           ? error.message
           : "Failed to update order status.",
+          "error"
       );
     } finally {
       setIsUpdating(false);

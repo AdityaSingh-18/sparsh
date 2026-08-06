@@ -8,10 +8,11 @@ import {
   ChevronRight,
   Clock,
   Eye,
+  FileSpreadsheet,
   Loader2,
   RefreshCw,
   Search,
-  Users,
+  User,
 } from "lucide-react";
 
 export type AttendanceListRow = {
@@ -34,6 +35,8 @@ export type AttendancePagination = {
 
 type AttendanceTableProps = {
   canMarkAttendance: boolean;
+  canUploadAttendance: boolean;
+  onUploadAttendance: () => void;
 
   attendanceList: AttendanceListRow[];
   isLoading: boolean;
@@ -360,6 +363,8 @@ const tableHeaders = [
 
 export default function AttendanceTable({
   canMarkAttendance,
+  canUploadAttendance,
+  onUploadAttendance,
   attendanceList,
   isLoading,
   searchTerm,
@@ -395,108 +400,127 @@ export default function AttendanceTable({
   return (
     <div className="relative flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
       {/* Filters */}
-      <div className="grid w-full grid-cols-1 gap-4 border-b border-gray-100 bg-white p-4 sm:p-5 xl:grid-cols-[minmax(260px,1.2fr)_minmax(0,2fr)_auto] xl:items-end">
-        <div>
-          <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
-            Search
-          </span>
-
-          <div className="relative w-full">
-            <Search
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-              size={16}
-            />
-
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(event) =>
-                onSearchChange(event.target.value)
-              }
-              placeholder="Search employee, ID, department..."
-              className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2.5 pl-9 pr-4 text-sm outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div>
+      <div className="flex w-full flex-col gap-4 border-b border-gray-100 bg-white p-4 sm:p-5">
+        {/* Search + filters */}
+        <div className="grid w-full grid-cols-1 gap-4 lg:grid-cols-[minmax(260px,1.2fr)_minmax(0,2fr)] lg:items-end">
+          {/* Search container */}
+          <div className="w-full">
             <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
-              Date
+              Search
             </span>
 
-            <AttendanceDatePicker
-              value={selectedDate}
-              max={maxDate}
-              onChange={onDateChange}
-            />
+            <div className="relative w-full">
+              <Search
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                size={16}
+              />
+
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(event) =>
+                  onSearchChange(event.target.value)
+                }
+                placeholder="Search employee, ID, department..."
+                className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2.5 pl-9 pr-4 text-sm outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+              />
+            </div>
           </div>
 
-          <div>
-            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
-              Department
-            </span>
+          {/* Date, department and status filters */}
+          <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="w-full min-w-0">
+              <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+                Date
+              </span>
 
-            <select
-              value={departmentFilter}
-              onChange={(event) =>
-                onDepartmentChange(event.target.value)
-              }
-              className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
-              aria-label="Filter department"
-            >
-              <option value="All Departments">
-                All Departments
-              </option>
+              <AttendanceDatePicker
+                value={selectedDate}
+                max={maxDate}
+                onChange={onDateChange}
+              />
+            </div>
 
-              {departments.map((department) => (
-                <option
-                  key={department}
-                  value={department}
-                >
-                  {department}
+            <div className="w-full min-w-0">
+              <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+                Department
+              </span>
+
+              <select
+                value={departmentFilter}
+                onChange={(event) =>
+                  onDepartmentChange(event.target.value)
+                }
+                className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+                aria-label="Filter department"
+              >
+                <option value="All Departments">
+                  All Departments
                 </option>
-              ))}
-            </select>
-          </div>
 
-          <div>
-            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
-              Attendance Status
-            </span>
+                {departments.map((department) => (
+                  <option
+                    key={department}
+                    value={department}
+                  >
+                    {department}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-            <select
-              value={statusFilter}
-              onChange={(event) =>
-                onStatusChange(event.target.value)
-              }
-              className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
-              aria-label="Filter attendance status"
-            >
-              <option value="All">All Status</option>
-              <option value="Not Marked">Not Marked</option>
-              <option value="Present">Present</option>
-              <option value="Absent">Absent</option>
-              <option value="Half Day">Half Day</option>
-              <option value="Leave">Leave</option>
-            </select>
+            <div className="w-full min-w-0">
+              <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+                Attendance Status
+              </span>
+
+              <select
+                value={statusFilter}
+                onChange={(event) =>
+                  onStatusChange(event.target.value)
+                }
+                className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+                aria-label="Filter attendance status"
+              >
+                <option value="All">All Status</option>
+                <option value="Not Marked">Not Marked</option>
+                <option value="Present">Present</option>
+                <option value="Absent">Absent</option>
+                <option value="Half Day">Half Day</option>
+                <option value="Leave">Leave</option>
+              </select>
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center justify-end">
+        {/* Upload and refresh actions */}
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:items-center sm:justify-end">
+          {canUploadAttendance && (
+            <button
+              type="button"
+              onClick={onUploadAttendance}
+              className="flex h-10 items-center justify-center gap-2 rounded-lg bg-green-600 px-4 text-sm font-medium text-white shadow-md transition-colors hover:bg-green-700"
+              aria-label="Upload attendance"
+              title="Upload attendance"
+            >
+              <FileSpreadsheet size={18} />
+              Upload Attendance
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onRefresh}
             disabled={isLoading}
-            className="flex h-10 flex-1 mb-0.5 items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-5 text-sm font-medium text-white shadow-md transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
+            className={`flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0F2C23] px-5 text-sm font-medium text-white shadow-md transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto ${
+              !canUploadAttendance ? "col-span-2" : ""
+            }`}
             aria-label="Refresh attendance"
             title="Refresh attendance"
           >
             <RefreshCw
               size={18}
-              className={
-                isLoading ? "animate-spin" : ""
-              }
+              className={isLoading ? "animate-spin" : ""}
             />
             Refresh
           </button>
@@ -583,7 +607,7 @@ export default function AttendanceTable({
                   <td className="whitespace-nowrap p-4 text-left align-middle">
                     <div className="flex items-center gap-3">
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E6F0ED]">
-                        <Users size={15} className="text-[#0F2C23]" />
+                        <User size={18} className="text-[#0F2C23]" />
                       </div>
                       <span className="text-[13px] font-semibold text-[#475569]">
                         {employee.id || "—"}

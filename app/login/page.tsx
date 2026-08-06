@@ -2,7 +2,7 @@
 
 import { Eye, EyeOff, Lock, ShieldCheck, TreePine, User } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import toast, { Toaster } from "react-hot-toast";
+import { showToast } from "../Component/ui/Toast";
 
 import { loginAdminAPI } from "../../app/services/auth";
 import { getRoleHome, normalizeUserRole } from "@/lib/auth/authTypes";
@@ -24,14 +24,14 @@ export default function Login() {
       const data = await loginAdminAPI(phone, password);
 
       if (data.status !== "Success" || !data.user) {
-        toast.error(data.message || "Invalid phone number or password.");
+        showToast(data.message || "Invalid phone number or password", "error");
         return;
       }
 
       const role = normalizeUserRole(data.user.role);
 
       if (!role) {
-        toast.error("Invalid user role.");
+        showToast("Invalid user role", "error");
         return;
       }
 
@@ -43,15 +43,13 @@ export default function Login() {
       };
 
       localStorage.setItem("user", JSON.stringify(loggedInUser));
-
       localStorage.setItem("role", role);
-
-      toast.success("Login successful!");
+      showToast("Login successful!");
 
       window.location.replace(getRoleHome(role));
     } catch (error: unknown) {
       console.error("Login failed:", error);
-      toast.error("Unable to complete login.");
+      showToast("Unable to complete login", "error");
     } finally {
       setLoading(false);
     }
@@ -59,27 +57,6 @@ export default function Login() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center font-sans selection:bg-[#b89565] selection:text-white">
-      <Toaster
-        position="top-right"
-        toastOptions={{
-          style: {
-            background: "#ffffff",
-            color: "#0f2c23",
-            fontWeight: "600",
-            border: "1px solid #e5e7eb",
-            borderRadius: "12px",
-            padding: "16px",
-            boxShadow: "0 10px 15px -3px rgba(0, 0, 0, 0.1)",
-          },
-          success: {
-            iconTheme: {
-              primary: "#0f2c23",
-              secondary: "#ffffff",
-            },
-          },
-        }}
-      />
-
       <div
         className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat"
         style={{

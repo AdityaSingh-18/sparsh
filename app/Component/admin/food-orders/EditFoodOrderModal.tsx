@@ -11,7 +11,8 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+
+import { showToast } from "../../ui/Toast";
 
 import FoodOrderGuestInformation from "./FoodOrderGuestInformation";
 import FoodOrderItemsSelector from "./FoodOrderItemsSelector";
@@ -277,24 +278,21 @@ export default function EditFoodOrderModal({
 
   const handleSave = async () => {
     if (orderStatus !== "requested") {
-      toast.error("Only requested orders can be edited.");
+      showToast("Only requested orders can be edited", "error");
       return;
     }
 
     if (!guestName.trim() || !email.trim() || !phoneNumber.trim()) {
-      toast.error("Guest name, email and phone number are required.");
+      showToast("Guest name, email and phone number are required", "error");
       return;
     }
 
     if (items.length === 0) {
-      toast.error("Add at least one food item.");
+      showToast("Add at least one food item", "error");
       return;
     }
 
     setIsSaving(true);
-
-    const toastId = toast.loading("Updating food order...");
-
     try {
       const response = await fetch(`/api/food-orders/${orderId}`, {
         method: "PUT",
@@ -326,29 +324,18 @@ export default function EditFoodOrderModal({
         throw new Error(result.error || "Failed to update food order.");
       }
 
-      toast.success(result.message || "Food order updated successfully.", {
-        id: toastId,
-      });
-
+      showToast(result.message || "Food order updated successfully");
       onSaved();
     } catch (error) {
       console.error("Food order update error:", error);
 
-      toast.error(
-        error instanceof Error ? error.message : "Failed to update food order.",
-        {
-          id: toastId,
-        },
-      );
+      showToast("Failed to update food order", "error");
     } finally {
       setIsSaving(false);
     }
   };
 
-  if (!orderId) {
-    return null;
-  }
-
+  if (!orderId)   return null;
   return (
     <div
       className="fixed inset-0 z-[130] flex items-center justify-center bg-black/55 p-3 backdrop-blur-sm sm:p-5"

@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+import { showToast } from "../../ui/Toast";
 
 type PaymentStatus = "Pending" | "Paid" | "Refunded" | "Cancelled";
 
@@ -230,41 +230,33 @@ export default function UpdateFoodOrderPaymentModal({
   const handleSave = async () => {
     if (!canAdd || isSaving || !order) {
       if (!canAdd) {
-        toast.error(
-          "You do not have permission to update food-order payments.",
-        );
+        showToast("You do not have permission to update food-order payments", "error");
       }
-
       return;
     }
 
     const discount = Number(discountAmount);
-
     if (
       discountAmount.trim() === "" ||
       !Number.isFinite(discount) ||
       discount < 0
     ) {
-      toast.error("Enter a valid approved discount.");
+      showToast("Enter a valid approved discount", "error");
       return;
     }
 
     if (!paymentMethod) {
-      toast.error("Select a payment method.");
+      showToast("Select a payment method", "error");
       return;
     }
 
     if (paymentMethod === "Pay Later" && paymentStatus !== "Pending") {
-      toast.error(
-        "Pay Later orders must remain Pending until payment is collected.",
-      );
+      showToast("Pay Later orders must remain Pending until payment is collected", "error");
       return;
     }
 
     if (paymentStatus === "Paid" && paymentMethod === "Pay Later") {
-      toast.error(
-        "Choose the actual payment method before marking the payment as Paid.",
-      );
+      showToast("Choose the actual payment method before marking the payment as Paid", "error");
       return;
     }
 
@@ -273,16 +265,11 @@ export default function UpdateFoodOrderPaymentModal({
       ONLINE_PAYMENT_METHODS.has(paymentMethod as PaymentMethod) &&
       !transactionId.trim()
     ) {
-      toast.error(
-        "Enter the transaction or reference number for this payment.",
-      );
+      showToast("Enter the transaction or reference number for this payment", "error");
       return;
     }
 
     setIsSaving(true);
-
-    const toastId = toast.loading("Updating payment...");
-
     try {
       const response = await fetch(`/api/food-orders/${order.id}/payment`, {
         method: "PATCH",
@@ -303,26 +290,16 @@ export default function UpdateFoodOrderPaymentModal({
         throw new Error(result.error || "Failed to update payment.");
       }
 
-      toast.success(result.message || "Payment updated successfully.", {
-        id: toastId,
-      });
-
+      showToast("Payment updated successfully");
       onSaved();
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to update payment.",
-        {
-          id: toastId,
-        },
-      );
+      showToast("Failed to update payment", "error");
     } finally {
       setIsSaving(false);
     }
   };
 
-  if (!order || !canAdd) {
-    return null;
-  }
+  if (!order || !canAdd)  return null;
 
   return (
     <div

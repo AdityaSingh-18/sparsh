@@ -8,7 +8,7 @@ import {
   CheckCircle,
   ClipboardList,
 } from "lucide-react";
-import toast from "react-hot-toast";
+import { showToast } from "../Component/ui/Toast";
 
 type DashboardStats = {
   roomsToClean: number;
@@ -89,10 +89,11 @@ export default function HousekeepingDashboard() {
     } catch (error: unknown) {
       console.error("Housekeeping dashboard fetch error:", error);
 
-      toast.error(
+      showToast(
         error instanceof Error
           ? error.message
-          : "Failed to fetch housekeeping dashboard.",
+          : "Failed to fetch housekeeping dashboard",
+        "error"
       );
     } finally {
       setLoading(false);
@@ -154,16 +155,17 @@ export default function HousekeepingDashboard() {
         throw new Error(result.error || "Failed to complete service request.");
       }
 
-      toast.success(result.message || "Service request completed.");
+      showToast(result.message || "Service request completed");
 
       await fetchDashboard(true);
     } catch (error: unknown) {
       console.error("Service request update error:", error);
 
-      toast.error(
+      showToast(
         error instanceof Error
           ? error.message
-          : "Failed to complete service request.",
+          : "Failed to complete service request",
+          "error"
       );
     } finally {
       setCompletingId(null);

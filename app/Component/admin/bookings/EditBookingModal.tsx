@@ -2,7 +2,7 @@
 
 import { useState, useEffect, type ChangeEvent } from "react";
 import { X, Save } from "lucide-react";
-import toast from "react-hot-toast";
+import { showToast } from "../../ui/Toast";
 
 import GuestInformation from "./GuestInformation";
 
@@ -457,7 +457,7 @@ export default function EditBookingModal({
       !bookingType ||
       !checkInDate
     ) {
-      toast.error("Please fill all required guest and booking fields.");
+      showToast("Please fill all required guest and booking fields", "error");
       return;
     }
 
@@ -467,12 +467,12 @@ export default function EditBookingModal({
       needRoom;
 
     if (needsEndDate && !checkOutDate) {
-      toast.error("Please select the checkout or event end date.");
+      showToast("Please select the checkout or event end date", "error");
       return;
     }
 
     if ((bookingType === "Room Booking" || needRoom) && roomIds.length === 0) {
-      toast.error("Please select at least one room.");
+      showToast("Please select at least one room", "error");
       return;
     }
 
@@ -480,7 +480,7 @@ export default function EditBookingModal({
       bookingType === "Wedding & Event Booking" &&
       (!totalGuests || !occasion)
     ) {
-      toast.error("Please enter expected guests and select a venue.");
+      showToast("Please enter expected guests and select a venue", "error");
       return;
     }
 
@@ -489,7 +489,7 @@ export default function EditBookingModal({
     //   bookingType === "Dining Reservation" &&
     //   (!reservationTime || !totalGuests)
     // ) {
-    //   toast.error("Please enter reservation time and guest count.");
+    //   showToast("Please enter reservation time and guest count", "error");
     //   return;
     // }
 
@@ -498,7 +498,7 @@ export default function EditBookingModal({
     //   bookingType === "Pool Booking" &&
     //   (!poolSlot || !totalGuests)
     // ) {
-    //   toast.error("Please select a pool slot and guest count.");
+    //   showToast("Please select a pool slot and guest count", "error");
     //   return;
     // }
 
@@ -560,24 +560,18 @@ export default function EditBookingModal({
         throw new Error(result.error || "Failed to update booking.");
       }
 
-      toast.success("Booking updated successfully.", {
-        style: {
-          background: "#0F2C23",
-          color: "#fff",
-        },
-      });
-
+      showToast("Booking updated successfully");
       if (typeof onSaved === "function") {
         onSaved();
       } else {
         onClose();
       }
     } catch (error: any) {
-      toast.error(getErrorMessage(error, "Failed to update booking."));
+      showToast(getErrorMessage(error, "Failed to update booking"), "error");
     }
   };
 
-  if (!booking) return null;
+  if (!booking)   return null;
 
   return (
     <div

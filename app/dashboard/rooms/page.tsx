@@ -14,8 +14,7 @@ import {
   Plus,
   Wrench,
 } from "lucide-react";
-
-import { toast, Toaster } from "react-hot-toast";
+import { showToast } from "@/app/Component/ui/Toast";
 
 import RoomsTable from "../../Component/admin/rooms/RoomsTable";
 import AddRoomModal from "../../Component/admin/rooms/AddRoomModal";
@@ -181,7 +180,7 @@ export default function RoomsDashboard() {
         );
       }
     } catch (error) {
-      toast.error("Failed to load rooms!");
+      showToast("Failed to load rooms!", "error");
       console.error(error);
 
       setRooms([]);
@@ -299,17 +298,15 @@ export default function RoomsDashboard() {
     if (!file) return;
 
     setIsUploadingCover(true);
-    const toastId = toast.loading("Uploading Cover Image...");
-
     try {
       const s3Url = await handleFileUpload(file, "cover");
       setFormData((previous) => ({
         ...previous,
         cover_image: s3Url,
       }));
-      toast.success("Cover Image Uploaded!", { id: toastId });
+      showToast("Cover Image Uploaded!");
     } catch (error) {
-      toast.error("Cover Upload Failed", { id: toastId });
+      showToast("Cover Upload Failed", "error");
       console.error(error);
     } finally {
       setIsUploadingCover(false);
@@ -321,10 +318,8 @@ export default function RoomsDashboard() {
   ) => {
     const file = event.target.files?.[0];
 
-    if (!file) return;
-
+    if (!file)   return;
     setIsUploadingGallery(true);
-    const toastId = toast.loading("Uploading Gallery Image...");
 
     try {
       const s3Url = await handleFileUpload(file, "gallery");
@@ -332,9 +327,9 @@ export default function RoomsDashboard() {
         ...previous,
         gallery: [...previous.gallery, s3Url],
       }));
-      toast.success("Gallery Image Uploaded!", { id: toastId });
+      showToast("Gallery Image Uploaded!");
     } catch (error) {
-      toast.error("Gallery Upload Failed", { id: toastId });
+      showToast("Gallery Upload Failed", "error");
       console.error(error);
     } finally {
       setIsUploadingGallery(false);
@@ -363,7 +358,7 @@ export default function RoomsDashboard() {
 
   const openAddModal = () => {
     if (!canAdd) {
-      toast.error("You do not have permission to add rooms.");
+      showToast("You do not have permission to add rooms", "error");
       return;
     }
 
@@ -400,7 +395,7 @@ export default function RoomsDashboard() {
 
   const openEditModal = (room: any) => {
     if (!canEdit) {
-      toast.error("You do not have permission to edit rooms.");
+      showToast("You do not have permission to edit rooms", "error");
       return;
     }
 
@@ -433,30 +428,24 @@ export default function RoomsDashboard() {
         : canEdit;
 
     if (!hasPermission) {
-      toast.error(
+      showToast(
         modalMode === "add"
-          ? "You do not have permission to add rooms."
-          : "You do not have permission to edit rooms.",
+          ? "You do not have permission to add rooms"
+          : "You do not have permission to edit rooms",
+          "error"
       );
 
       return;
     }
     
     if (!formData.room_name || !formData.room_no || !formData.price) {
-      toast.error("Room Name, Room Number and Price are required!");
+      showToast("Room Name, Room Number and Price are required!", "error");
       return;
     }
 
     setIsSaving(true);
-
-    const toastId = toast.loading(
-      modalMode === "add" ? "Saving new room..." : "Updating room...",
-    );
-
     try {
-      const url =
-        modalMode === "add" ? "/api/rooms" : `/api/rooms/${formData.id}`;
-
+      const url = modalMode === "add" ? "/api/rooms" : `/api/rooms/${formData.id}`;
       const method = modalMode === "add" ? "POST" : "PUT";
 
       const payload = {
@@ -480,15 +469,11 @@ export default function RoomsDashboard() {
         throw new Error(result.error || "Something went wrong!");
       }
 
-      toast.success(
-        `Room successfully ${modalMode === "add" ? "added" : "updated"}!`,
-        { id: toastId },
-      );
-
+      showToast(`Room successfully ${modalMode === "add" ? "added" : "updated"}!`);
       setIsModalOpen(false);
       await fetchRooms();
     } catch (error: any) {
-      toast.error(error.message || "Network Error!", { id: toastId });
+      showToast(error.message || "Network Error!", "error");
       console.error(error);
     } finally {
       setIsSaving(false);
@@ -497,15 +482,13 @@ export default function RoomsDashboard() {
 
   const handleDeleteRoom = async () => {
     if (!canDelete) {
-      toast.error("You do not have permission to delete rooms.");
+      showToast("You do not have permission to delete rooms", "error");
       return;
     }
 
     if (!roomToDelete)   return;
 
     setIsDeletingRoom(true);
-    const toastId = toast.loading("Deleting room...");
-
     try {
       const res = await fetch(`/api/rooms/${roomToDelete.id}`, {
         method: "DELETE",
@@ -517,12 +500,12 @@ export default function RoomsDashboard() {
         throw new Error(result.error || "Failed to delete room");
       }
 
-      toast.success("Room deleted successfully!", { id: toastId });
+      showToast("Room deleted successfully!");
       setIsDeleteModalOpen(false);
       setRoomToDelete(null);
       await fetchRooms();
     } catch (error: any) {
-      toast.error(error.message || "Network Error!", { id: toastId });
+      showToast(error.message || "Network Error!", "error");
       console.error(error);
     }
     finally{
@@ -546,8 +529,6 @@ export default function RoomsDashboard() {
 
   return (
     <div className="grid grid-cols-1 gap-6 w-full min-w-0 max-w-full relative">
-      <Toaster position="top-right" reverseOrder={false} />
-
       <div className="w-full flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-serif font-bold text-[#0F2C23]">

@@ -19,7 +19,7 @@ import {
   Sun,
   UtensilsCrossed,
 } from "lucide-react";
-import toast, { Toaster } from "react-hot-toast";
+import { showToast } from "../../Component/ui/Toast";
 
 import FoodItemsTable from "../../Component/admin/food/FoodItemsTable";
 import AddFoodItemModal from "../../Component/admin/food/AddFoodItemModal";
@@ -274,10 +274,11 @@ export default function FoodMenuPage() {
           error,
         );
 
-        toast.error(
+        showToast(
           error instanceof Error
             ? error.message
-            : "Failed to load food items.",
+            : "Failed to load food items",
+            "error"
         );
 
         setFoodItems([]);
@@ -346,7 +347,7 @@ export default function FoodMenuPage() {
   const openEditModal = (
     foodItem: FoodItem,
   ) => {
-    if (!canEdit) return;
+    if (!canEdit)   return;
 
     const toVariantValue = (
       value:
@@ -356,9 +357,7 @@ export default function FoodMenuPage() {
         | undefined,
     ): FoodVariantValue => {
       const price = Number(value);
-      const enabled =
-        Number.isFinite(price) &&
-        price > 0;
+      const enabled = Number.isFinite(price) && price > 0;
 
       return {
         enabled,
@@ -437,17 +436,13 @@ export default function FoodMenuPage() {
         : canEdit;
 
     if (!hasPermission) {
-      toast.error(
-        `You do not have permission to ${action} food items.`,
-      );
+      showToast(`You do not have permission to ${action} food items`, "error");
       event.target.value = "";
       return;
     }
 
-    const file =
-      event.target.files?.[0];
-
-    if (!file) return;
+    const file = event.target.files?.[0];
+    if (!file)   return;
 
     const allowedTypes = [
       "image/jpeg",
@@ -455,38 +450,22 @@ export default function FoodMenuPage() {
       "image/webp",
     ];
 
-    if (
-      !allowedTypes.includes(file.type)
-    ) {
-      toast.error(
-        "Please select a JPG, PNG or WEBP image.",
-      );
+    if (!allowedTypes.includes(file.type)) {
+      showToast("Please select a JPG, PNG or WEBP image", "error");
       event.target.value = "";
       return;
     }
 
-    if (
-      file.size >
-      5 * 1024 * 1024
-    ) {
-      toast.error(
-        "Food image must be smaller than 5 MB.",
-      );
+    if (file.size > 5 * 1024 * 1024) {
+      showToast("Food image must be smaller than 5 MB", "error");
       event.target.value = "";
       return;
     }
 
-    const uploadData =
-      new FormData();
-
+    const uploadData = new FormData();
     uploadData.append("file", file);
 
     setIsUploadingImage(true);
-
-    const toastId = toast.loading(
-      "Uploading food image...",
-    );
-
     try {
       const response = await fetch(
         `/api/food/upload?action=${action}`,
@@ -515,21 +494,18 @@ export default function FoodMenuPage() {
         image_url: result.url,
       }));
 
-      toast.success(
-        "Image uploaded successfully.",
-        { id: toastId },
-      );
+      showToast("Image uploaded successfully");
     } catch (error) {
       console.error(
         "Food image upload error:",
         error,
       );
 
-      toast.error(
+      showToast(
         error instanceof Error
           ? error.message
-          : "Image upload failed.",
-        { id: toastId },
+          : "Image upload failed",
+          "error"
       );
     } finally {
       setIsUploadingImage(false);
@@ -554,21 +530,12 @@ export default function FoodMenuPage() {
     );
 
   const getFoodItemPayload = () => {
-    const itemName =
-      formData.item_name.trim();
-    const category =
-      formData.category.trim();
-    const imageUrl =
-      formData.image_url.trim();
+    const itemName = formData.item_name.trim();
+    const category = formData.category.trim();
+    const imageUrl = formData.image_url.trim();
 
-    if (
-      !itemName ||
-      !category ||
-      !imageUrl
-    ) {
-      toast.error(
-        "Image, item name and category are required.",
-      );
+    if (!itemName || !category || !imageUrl) {
+      showToast("Image, item name and category are required", "error");
       return null;
     }
 
@@ -588,12 +555,8 @@ export default function FoodMenuPage() {
           variant.enabled,
       );
 
-    if (
-      selectedVariants.length === 0
-    ) {
-      toast.error(
-        "Select at least one food variant.",
-      );
+    if (selectedVariants.length === 0) {
+      showToast("Select at least one food variant", "error");
       return null;
     }
 
@@ -612,18 +575,12 @@ export default function FoodMenuPage() {
       );
 
     if (invalidVariant) {
-      toast.error(
-        `Enter a valid price for ${variantLabels[invalidVariant[0]]}.`,
-      );
+      showToast(`Enter a valid price for ${variantLabels[invalidVariant[0]]}.`, "error");
       return null;
     }
 
-    const getVariantPrice = (
-      key: FoodVariantKey,
-    ) => {
-      const variant =
-        formData.variants[key];
-
+    const getVariantPrice = (key: FoodVariantKey) => {
+      const variant = formData.variants[key];
       return variant.enabled
         ? Number(variant.price)
         : null;
@@ -632,45 +589,25 @@ export default function FoodMenuPage() {
     return {
       item_name: itemName,
       category,
-      full_plate_price:
-        getVariantPrice(
-          "full_plate",
-        ),
-      half_plate_price:
-        getVariantPrice(
-          "half_plate",
-        ),
-      large_price:
-        getVariantPrice("large"),
-      medium_price:
-        getVariantPrice("medium"),
-      small_price:
-        getVariantPrice("small"),
-      piece_price:
-        getVariantPrice("piece"),
-      description:
-        formData.description.trim(),
+      full_plate_price: getVariantPrice("full_plate"),
+      half_plate_price: getVariantPrice("half_plate"),
+      large_price: getVariantPrice("large"),
+      medium_price: getVariantPrice("medium"),
+      small_price: getVariantPrice("small"),
+      piece_price: getVariantPrice("piece"),
+      description: formData.description.trim(),
       image_url: imageUrl,
     };
   };
 
-  const handleAddFoodItem =
-    async () => {
+  const handleAddFoodItem = async () => {
       if (!canAdd || isSaving) {
         return;
       }
 
-      const payload =
-        getFoodItemPayload();
-
-      if (!payload) return;
-
+      const payload = getFoodItemPayload();
+      if (!payload)   return;
       setIsSaving(true);
-
-      const toastId = toast.loading(
-        "Adding food item...",
-      );
-
       try {
         const response = await fetch(
           "/api/food",
@@ -699,15 +636,9 @@ export default function FoodMenuPage() {
           );
         }
 
-        toast.success(
-          "Food item added successfully.",
-          { id: toastId },
-        );
-
+        showToast("Food item added successfully");
         setIsAddModalOpen(false);
-        setFormData(
-          createEmptyFormData(),
-        );
+        setFormData(createEmptyFormData());
 
         if (currentPage !== 1) {
           setCurrentPage(1);
@@ -715,16 +646,13 @@ export default function FoodMenuPage() {
           await fetchFoodItems();
         }
       } catch (error) {
-        console.error(
-          "Add food item error:",
-          error,
-        );
+        console.error("Add food item error:", error);
 
-        toast.error(
+        showToast(
           error instanceof Error
             ? error.message
-            : "Failed to add food item.",
-          { id: toastId },
+            : "Failed to add food item",
+            "error"
         );
       } finally {
         setIsSaving(false);
@@ -747,24 +675,17 @@ export default function FoodMenuPage() {
         ) ||
         foodItemId <= 0
       ) {
-        toast.error(
-          "Invalid food item ID.",
-        );
+        showToast("Invalid food item ID", "error");
         return;
       }
 
       const payload =
         getFoodItemPayload();
 
-      if (!payload) return;
-
+      if (!payload)   return;
       setIsSaving(true);
 
-      const toastId = toast.loading(
-        "Updating food item...",
-      );
-
-      try {
+      try{
         const response = await fetch(
           `/api/food/${foodItemId}`,
           {
@@ -792,11 +713,7 @@ export default function FoodMenuPage() {
           );
         }
 
-        toast.success(
-          "Food item updated successfully.",
-          { id: toastId },
-        );
-
+        showToast("Food item updated successfully");
         setIsEditModalOpen(false);
         setFormData(
           createEmptyFormData(),
@@ -808,11 +725,11 @@ export default function FoodMenuPage() {
           error,
         );
 
-        toast.error(
+        showToast(
           error instanceof Error
             ? error.message
             : "Failed to update food item.",
-          { id: toastId },
+            "error"
         );
       } finally {
         setIsSaving(false);
@@ -821,21 +738,12 @@ export default function FoodMenuPage() {
 
   const handleDeleteFoodItem =
     async () => {
-      if (
-        !canDelete ||
-        !foodItemToDelete ||
-        isDeleting
-      ) {
+      if (!canDelete || !foodItemToDelete || isDeleting) {
         return;
       }
-
       setIsDeleting(true);
 
-      const toastId = toast.loading(
-        "Deleting food item...",
-      );
-
-      try {
+      try{
         const response = await fetch(
           `/api/food/${foodItemToDelete.id}`,
           {
@@ -856,13 +764,7 @@ export default function FoodMenuPage() {
           );
         }
 
-        toast.success(
-          "Food item deleted successfully.",
-          {
-            id: toastId,
-          },
-        );
-
+        showToast("Food item deleted successfully");
         setIsDeleteModalOpen(false);
         setFoodItemToDelete(null);
 
@@ -873,13 +775,11 @@ export default function FoodMenuPage() {
           error,
         );
 
-        toast.error(
+        showToast(
           error instanceof Error
             ? error.message
             : "Failed to delete food item.",
-          {
-            id: toastId,
-          },
+            "error"
         );
       } finally {
         setIsDeleting(false);
@@ -916,11 +816,6 @@ export default function FoodMenuPage() {
 
   return (
     <div className="relative grid w-full min-w-0 max-w-full grid-cols-1 gap-6">
-      <Toaster
-        position="top-right"
-        reverseOrder={false}
-      />
-
       <div className="flex w-full flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="font-serif text-3xl font-bold text-[#0F2C23]">

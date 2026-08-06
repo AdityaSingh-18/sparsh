@@ -6,8 +6,8 @@ import Link from "next/link";
 import {
   useDashboardAccess,
 } from "@/lib/auth/DashboardAccessContext";
+import { showToast } from "../../Component/ui/Toast";
 
-import toast, { Toaster } from "react-hot-toast";
 import {
   AlertTriangle,
   Archive,
@@ -218,20 +218,17 @@ const InventoryDashboard = () => {
 
   const handleDeleteItem = async () => {
     if (!canDelete) {
-      toast.error("You do not have permission to delete inventory items.");
+      showToast("You do not have permission to delete inventory items", "error");
       return;
     }
 
     const itemId = Number(itemToDelete?.itemId);
-
     if (!Number.isInteger(itemId) || itemId <= 0) {
-      toast.error("Invalid inventory item.");
+      showToast("Invalid inventory item", "error");
       return;
     }
 
     setIsDeleting(true);
-    const toastId = toast.loading("Deleting inventory item...");
-
     try {
       const response = await fetch(`/api/inventory/${itemId}`, {
         method: "DELETE",
@@ -243,21 +240,18 @@ const InventoryDashboard = () => {
         throw new Error(result.error || "Failed to delete inventory item.");
       }
 
-      toast.success("Inventory item deleted successfully.", {
-        id: toastId,
-      });
-
+      showToast("Inventory item deleted successfully");
       setItemToDelete(null);
       setSelectedItemId(null);
       setEditItemId(null);
       setCurrentPage(1);
       setRefreshKey((previous) => previous + 1);
     } catch (error) {
-      toast.error(
+      showToast(
         error instanceof Error
           ? error.message
-          : "Failed to delete inventory item.",
-        { id: toastId },
+          : "Failed to delete inventory item",
+          "error"
       );
     } finally {
       setIsDeleting(false);
@@ -294,8 +288,6 @@ const InventoryDashboard = () => {
 
   return (
     <div className="relative grid w-full min-w-0 max-w-full grid-cols-1 gap-6">
-      <Toaster position="top-right" reverseOrder={false} />
-
       <div className="flex w-full flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="font-serif text-3xl font-bold text-[#0F2C23]">
@@ -406,7 +398,7 @@ const InventoryDashboard = () => {
         onClose={() => setSelectedItemId(null)}
         onEdit={(itemId) => {
           if (!canEdit) {
-            toast.error("You do not have permission to edit inventory items.");
+            showToast("You do not have permission to edit inventory items", "error");
             return;
           }
 

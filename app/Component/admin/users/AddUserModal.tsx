@@ -80,19 +80,16 @@ export default function AddUserModal({
     const phoneNumber = formData.phoneNumber.trim();
 
     if (!name || !email || !phoneNumber || !formData.password) {
-      showToast("Please fill all required fields.", "error");
-
+      showToast("Please fill all required fields", "error");
       return;
     }
 
     if (!EMAIL_REGEX.test(email)) {
-      showToast("Enter a valid email address.", "error");
-
+      showToast("Enter a valid email address", "error");
       return;
     }
 
     setIsSaving(true);
-
     try {
       const response = await fetch("/api/users", {
         method: "POST",
@@ -110,26 +107,24 @@ export default function AddUserModal({
       const result = (await response.json()) as AddUserResponse;
 
       if (!response.ok || !result.success) {
-        showToast(result.error || "Failed to add panel user.", "error");
+        showToast(result.error || "Failed to add panel user", "error");
 
         return;
       }
 
-      showToast(result.message || "Panel user added successfully.", "success");
-
+      showToast(result.message || "Panel user added successfully");
       setFormData(initialFormData);
       setShowPassword(false);
       onSaved();
     } catch (error) {
       console.warn("Add panel user request failed:", error);
-
       showToast("Unable to connect to the server. Please try again.", "error");
     } finally {
       setIsSaving(false);
     }
   };
 
-  if (!isOpen) return null;
+  if (!isOpen)   return null;
 
   return (
     <div

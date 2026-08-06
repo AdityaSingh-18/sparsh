@@ -1,12 +1,15 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import * as XLSX from "xlsx";
-import toast from "react-hot-toast";
+import { showToast } from "../../ui/Toast";
 import {
   Building2,
   CalendarDays,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   FileSpreadsheet,
   Hash,
@@ -40,12 +43,370 @@ type AttendanceStats = {
   totalDays: number;
 };
 
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+const getCurrentIndiaMonthValue = () => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+
+  const values = Object.fromEntries(
+    parts.map((part) => [part.type, part.value]),
+  );
+
+  return `${values.year}-${values.month}`;
+};
+
+const parseMonthValue = (value: string) => {
+  const match = value.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+
+  if (!match) return null;
+
+  return {
+    year: Number(match[1]),
+    monthIndex: Number(match[2]) - 1,
+  };
+};
+
+const toMonthValue = (year: number, monthIndex: number) =>
+  `${year}-${String(monthIndex + 1).padStart(2, "0")}`;
+
+const formatMonthValue = (value: string) => {
+  const parsed = parseMonthValue(value);
+
+  if (!parsed) return "Select month";
+
+  return new Date(parsed.year, parsed.monthIndex, 1).toLocaleDateString(
+    "en-IN",
+    {
+      month: "long",
+      year: "numeric",
+    },
+  );
+};
+
+function AttendanceMonthPicker({
+  value,
+  max,
+  onChange,
+}: {
+  value: string;
+  max: string;
+  onChange: (value: string) => void;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const selectedMonth = parseMonthValue(value);
+  const maxMonth = parseMonthValue(max);
+  const fallbackMonth =
+    selectedMonth ||
+    maxMonth ||
+    {
+      year: new Date().getFullYear(),
+      monthIndex: new Date().getMonth(),
+    };
+
+  const [isOpen, setIsOpen] = useState(false);
+  const [viewYear, setViewYear] = useState(fallbackMonth.year);
+  const [pickerPosition, setPickerPosition] = useState({
+    top: 0,
+    left: 0,
+    width: 320,
+  });
+
+  const updatePickerPosition = () => {
+    const trigger = triggerRef.current;
+
+    if (!trigger) return;
+
+    const rect = trigger.getBoundingClientRect();
+    const viewportPadding = 16;
+    const width = Math.min(320, window.innerWidth - viewportPadding * 2);
+    const preferredLeft = rect.right - width;
+    const left = Math.min(
+      Math.max(preferredLeft, viewportPadding),
+      window.innerWidth - width - viewportPadding,
+    );
+
+    setPickerPosition({
+      top: rect.bottom + 8,
+      left,
+      width,
+    });
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    updatePickerPosition();
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      const target = event.target as Node;
+      const picker = document.getElementById("attendance-month-picker-panel");
+
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        !picker?.contains(target)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    };
+
+    const handleViewportChange = () => {
+      updatePickerPosition();
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("scroll", handleViewportChange, true);
+
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+      window.removeEventListener("resize", handleViewportChange);
+      window.removeEventListener("scroll", handleViewportChange, true);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    const parsed = parseMonthValue(value);
+
+    if (parsed) {
+      setViewYear(parsed.year);
+    }
+  }, [value]);
+
+  const isMonthDisabled = (year: number, monthIndex: number) => {
+    if (!maxMonth) return false;
+
+    return (
+      year > maxMonth.year ||
+      (year === maxMonth.year && monthIndex > maxMonth.monthIndex)
+    );
+  };
+
+  const canGoToNextYear = !maxMonth || viewYear < maxMonth.year;
+
+  const pickerPanel = isOpen ? (
+    <div
+      id="attendance-month-picker-panel"
+      style={{
+        top: pickerPosition.top,
+        left: pickerPosition.left,
+        width: pickerPosition.width,
+      }}
+      className="fixed z-[9999] rounded-2xl border border-gray-100 bg-white p-4 shadow-2xl"
+    >
+      <div className="mb-4 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => setViewYear((previous) => previous - 1)}
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-[#0F2C23]"
+          aria-label="Previous year"
+        >
+          <ChevronLeft size={17} />
+        </button>
+
+        <div className="text-center">
+          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+            Select Month
+          </p>
+          <p className="mt-0.5 text-base font-bold text-[#0F2C23]">
+            {viewYear}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          disabled={!canGoToNextYear}
+          onClick={() => setViewYear((previous) => previous + 1)}
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-[#0F2C23] disabled:cursor-not-allowed disabled:opacity-30"
+          aria-label="Next year"
+        >
+          <ChevronRight size={17} />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        {MONTHS.map((month, monthIndex) => {
+          const monthValue = toMonthValue(viewYear, monthIndex);
+          const selected = monthValue === value;
+          const current = monthValue === max;
+          const disabled = isMonthDisabled(viewYear, monthIndex);
+
+          return (
+            <button
+              key={month}
+              type="button"
+              disabled={disabled}
+              onClick={() => {
+                onChange(monthValue);
+                setIsOpen(false);
+              }}
+              className={`rounded-xl border px-2 py-3 text-xs font-semibold transition-all ${
+                selected
+                  ? "border-[#0F2C23] bg-[#0F2C23] text-white shadow-sm"
+                  : current
+                    ? "border-[#b89565]/40 bg-[#f8f3eb] text-[#8c6b3f] hover:border-[#b89565]"
+                    : "border-gray-100 bg-white text-gray-600 hover:border-[#b89565]/40 hover:bg-[#f8f3eb] hover:text-[#0F2C23]"
+              } disabled:cursor-not-allowed disabled:border-gray-100 disabled:bg-gray-50 disabled:text-gray-300`}
+            >
+              {month.slice(0, 3)}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-3">
+        <button
+          type="button"
+          onClick={() => setIsOpen(false)}
+          className="text-xs font-semibold text-gray-400 transition-colors hover:text-gray-600"
+        >
+          Close
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            onChange(max || getCurrentIndiaMonthValue());
+            setIsOpen(false);
+          }}
+          className="text-xs font-bold text-[#0F2C23] transition-colors hover:text-[#b89565]"
+        >
+          Current Month
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative min-w-0 flex-1 sm:flex-none sm:min-w-[210px]"
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setIsOpen((previous) => !previous)}
+        className={`flex w-full min-w-0 items-center gap-3 rounded-lg border bg-white px-4 py-2 text-left transition-colors ${
+          isOpen
+            ? "border-[#b89565] ring-2 ring-[#b89565]/10"
+            : "border-gray-200 hover:border-[#b89565]"
+        }`}
+        aria-expanded={isOpen}
+        aria-label="Select attendance month"
+      >
+        <CalendarDays size={17} className="shrink-0 text-[#b89565]" />
+
+        <div className="min-w-0 flex-1">
+          <span className="block text-[10px] font-semibold uppercase leading-none tracking-wide text-gray-400">
+            Month
+          </span>
+          <span className="mt-1 block truncate text-xs font-semibold text-gray-700">
+            {formatMonthValue(value)}
+          </span>
+        </div>
+
+        <ChevronDown
+          size={16}
+          className={`shrink-0 text-gray-400 transition-transform ${
+            isOpen ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {typeof document !== "undefined" && pickerPanel
+        ? createPortal(pickerPanel, document.body)
+        : null}
+    </div>
+  );
+}
+
+const formatTimeForDisplay = (
+  value: string | null | undefined,
+) => {
+  if (!value || value === "—") {
+    return "—";
+  }
+
+  const normalized = String(value)
+    .trim()
+    .toUpperCase();
+
+  // Already formatted: 09:00 AM
+  const twelveHourMatch = normalized.match(
+    /^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/,
+  );
+
+  if (twelveHourMatch) {
+    const hours = Number(twelveHourMatch[1]);
+    const minutes = Number(twelveHourMatch[2]);
+    const period = twelveHourMatch[3];
+
+    return `${String(hours).padStart(2, "0")}:${String(
+      minutes,
+    ).padStart(2, "0")} ${period}`;
+  }
+
+  // MySQL TIME: 09:00:00 or 18:00:00
+  const twentyFourHourMatch = normalized.match(
+    /^(\d{1,2}):(\d{2})(?::\d{2})?$/,
+  );
+
+  if (!twentyFourHourMatch) {
+    return normalized;
+  }
+
+  const hours = Number(twentyFourHourMatch[1]);
+  const minutes = Number(twentyFourHourMatch[2]);
+
+  if (
+    hours > 23 ||
+    minutes > 59
+  ) {
+    return normalized;
+  }
+
+  const period =
+    hours >= 12 ? "PM" : "AM";
+
+  const displayHours =
+    hours % 12 || 12;
+
+  return `${String(displayHours).padStart(2, "0")}:${String(
+    minutes,
+  ).padStart(2, "0")} ${period}`;
+};
+
 export default function ViewAttendanceModal({
   employeeId,
   onClose,
 }: ViewAttendanceModalProps) {
-  const currentMonthValue = new Date().toISOString().slice(0, 7);
-  const monthInputRef = useRef<HTMLInputElement>(null);
+  const currentMonthValue = getCurrentIndiaMonthValue();
 
   const [selectedMonth, setSelectedMonth] = useState(currentMonthValue);
   const [isLoading, setIsLoading] = useState(true);
@@ -109,8 +470,8 @@ export default function ViewAttendanceModal({
                     }),
                 status: record.status || "Not Marked",
                 shift: record.shift || data.employee.shift || "Standard Shift",
-                checkIn: record.check_in || "—",
-                checkOut: record.check_out || "—",
+                checkIn: formatTimeForDisplay(record.check_in),
+                checkOut: formatTimeForDisplay(record.check_out),
                 remarks: record.remarks || "—",
               };
             })
@@ -176,29 +537,6 @@ export default function ViewAttendanceModal({
     });
   }, [selectedMonth]);
 
-  const openMonthPicker = () => {
-    const input = monthInputRef.current;
-
-    if (!input) return;
-
-    if (typeof input.showPicker === "function") {
-      input.showPicker();
-      return;
-    }
-
-    input.click();
-  };
-
-  const handleMonthChange = (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const value = event.target.value;
-
-    if (value && value > currentMonthValue) return;
-
-    setSelectedMonth(value);
-  };
-
   const getStatusBadge = (status: string) => {
     const styles: Record<string, string> = {
       Present: "bg-green-50 text-green-700 border-green-100",
@@ -219,7 +557,7 @@ export default function ViewAttendanceModal({
 
   const handleExportExcel = async () => {
     if (!selectedMonth) {
-      toast.error("Please select a month first.");
+      showToast("Please select a month first", "error");
       return;
     }
 
@@ -244,7 +582,7 @@ export default function ViewAttendanceModal({
       const attendanceRows = Array.isArray(result.data) ? result.data : [];
 
       if (!employee || attendanceRows.length === 0) {
-        toast.error("No attendance records found for the selected month.");
+        showToast("No attendance records found for the selected month", "error");
         return;
       }
 
@@ -316,7 +654,7 @@ export default function ViewAttendanceModal({
       XLSX.writeFile(workbook, `${employeeName}_${employeeCode}.xlsx`);
     } catch (error) {
       console.error("Attendance export error:", error);
-      toast.error("Failed to export attendance history.");
+      showToast("Failed to export attendance history", "error");
     } finally {
       setIsExporting(false);
     }
@@ -349,47 +687,11 @@ export default function ViewAttendanceModal({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={openMonthPicker}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  openMonthPicker();
-                }
-              }}
-              className="relative flex-1 sm:flex-none sm:min-w-[190px] flex items-center gap-3 bg-white border border-gray-200 px-4 py-1.5 rounded-lg text-sm cursor-pointer hover:border-[#b89565] transition-colors"
-            >
-              <CalendarDays
-                size={16}
-                className="text-gray-500 shrink-0 pointer-events-none"
-              />
-
-              <div className="flex-1 min-w-0 pointer-events-none">
-                <span className="block text-[10px] uppercase tracking-wide text-gray-400 leading-none mb-0.5">
-                  Month
-                </span>
-                <span className="block font-medium text-xs text-gray-700 truncate">
-                  {selectedMonthLabel}
-                </span>
-              </div>
-
-              <ChevronDown
-                size={16}
-                className="text-gray-400 shrink-0 pointer-events-none"
-              />
-
-              <input
-                ref={monthInputRef}
-                type="month"
-                value={selectedMonth}
-                max={currentMonthValue}
-                onChange={handleMonthChange}
-                className="absolute w-px h-px opacity-0 pointer-events-none"
-                aria-label="Attendance month"
-              />
-            </div>
+            <AttendanceMonthPicker
+              value={selectedMonth}
+              max={currentMonthValue}
+              onChange={setSelectedMonth}
+            />
 
             <button
               type="button"

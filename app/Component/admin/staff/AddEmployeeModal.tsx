@@ -15,7 +15,7 @@ import {
   User,
   X,
 } from "lucide-react";
-import { showToast } from "../../../Component/ui/Toast";
+import { showToast } from "../../ui/Toast";
 
 type EmploymentType = "" | "Full Time" | "Part Time" | "Contract";
 
@@ -617,12 +617,12 @@ export default function AddEmployeeModal({
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      showToast("Please select a valid image.", "error");
+      showToast("Please select a valid image", "error");
       return;
     }
 
     if (file.size > 2 * 1024 * 1024) {
-      showToast("Profile image must be below 2 MB.", "error");
+      showToast("Profile image must be below 2 MB", "error");
       return;
     }
 
@@ -658,7 +658,7 @@ export default function AddEmployeeModal({
       !formData.shift ||
       !formData.joiningDate
     ) {
-      showToast("Please fill all required fields.", "error");
+      showToast("Please fill all required fields", "error");
       return;
     }
 
@@ -766,11 +766,9 @@ export default function AddEmployeeModal({
       showToast(
         result.employeeCode
           ? `Employee added successfully. Code: ${result.employeeCode}`
-          : "Employee added successfully.",
-        "success",
-      );
+          : "Employee added successfully.");
 
-      if (photoPreview) URL.revokeObjectURL(photoPreview);
+      if (photoPreview)    URL.revokeObjectURL(photoPreview);
 
       setFormData(initialFormData);
       setPhotoFile(null);
@@ -778,13 +776,7 @@ export default function AddEmployeeModal({
       onSaved();
     } catch (error) {
       console.error("Add employee error:", error);
-
-      showToast(
-        error instanceof Error
-          ? error.message
-          : "Failed to add employee.",
-        "error",
-      );
+      showToast("Failed to add employee", "error");
     } finally {
       setIsSaving(false);
     }

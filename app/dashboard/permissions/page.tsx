@@ -149,17 +149,14 @@ export default function PermissionsPage() {
         );
       }
 
-      showToast(
-        result.message || "Manager permissions updated successfully.",
-        "success",
-      );
+      showToast(result.message || "Manager permissions updated successfully");
     } catch (error) {
       console.error("Permission save error:", error);
 
       showToast(
         error instanceof Error
           ? error.message
-          : "Failed to save manager permissions.",
+          : "Failed to save manager permissions",
         "error",
       );
     } finally {

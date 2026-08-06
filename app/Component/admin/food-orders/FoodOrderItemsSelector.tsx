@@ -11,8 +11,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import toast from "react-hot-toast";
 
+import { showToast } from "../../ui/Toast";
 export type MenuVariant = {
   key: "full_plate" | "half_plate" | "large" | "medium" | "small" | "piece";
   label: string;
@@ -159,9 +159,7 @@ export default function FoodOrderItemsSelector({
     } catch (error) {
       console.error("Food order menu error:", error);
       setMenuItems([]);
-      toast.error(
-        error instanceof Error ? error.message : "Failed to load food menu.",
-      );
+      showToast("Failed to load food menu", "error");
     } finally {
       setLoading(false);
     }
@@ -178,7 +176,7 @@ export default function FoodOrderItemsSelector({
     );
 
     if (!variant) {
-      toast.error("Select a price variant first.");
+      showToast("Select a price variant first", "error");
       return;
     }
 
@@ -189,7 +187,7 @@ export default function FoodOrderItemsSelector({
       quantity <= 0 ||
       quantity > 100
     ) {
-      toast.error("Enter a quantity between 1 and 100.");
+      showToast("Enter a quantity between 1 and 100", "error");
       return;
     }
 
@@ -221,7 +219,7 @@ export default function FoodOrderItemsSelector({
       ];
     });
 
-    toast.success(`${foodItem.itemName} added to order.`);
+    showToast(`${foodItem.itemName} added to order`);
   };
 
   const updateSelectedQuantity = (

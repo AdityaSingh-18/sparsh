@@ -97,7 +97,7 @@ export default function SingleAttendanceModal({
 
   const handleSave = async () => {
     if (!selectedDate) {
-      showToast("Attendance date is required.", "error");
+      showToast("Attendance date is required", "error");
       return;
     }
 
@@ -129,21 +129,12 @@ export default function SingleAttendanceModal({
         throw new Error(result.message || "Failed to save attendance");
       }
 
-      showToast(
-        `${employee.name}'s attendance saved successfully.`,
-        "success",
-      );
-
+      showToast(`${employee.name}'s attendance saved successfully`);
       onSaved();
       onClose();
     } catch (error) {
       console.error("Single employee attendance error:", error);
-      showToast(
-        error instanceof Error
-          ? error.message
-          : "Failed to save employee attendance.",
-        "error",
-      );
+      showToast("Failed to save employee attendance", "error");
     } finally {
       setIsSaving(false);
     }

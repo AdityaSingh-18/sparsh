@@ -1,33 +1,24 @@
 import { NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 
-import {
-  requirePermissionApi,
-} from "@/lib/auth/requirePermission";
+import { requirePermissionApi } from "@/lib/auth/requirePermission";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const PAGE_SIZE = 10;
-
 const allowedStatuses = new Set(["Present", "Absent", "Half Day", "Leave"]);
 
 const getIndiaDate = () => {
-  const parts = new Intl.DateTimeFormat(
-    "en-CA",
-    {
-      timeZone: "Asia/Kolkata",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    },
-  ).formatToParts(new Date());
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
 
   const values = Object.fromEntries(
-    parts.map((part) => [
-      part.type,
-      part.value,
-    ]),
+    parts.map((part) => [part.type, part.value]),
   );
 
   return `${values.year}-${values.month}-${values.day}`;
@@ -54,11 +45,7 @@ const normalizeNullableTime = (value: string) => {
 };
 
 export async function GET(req: Request) {
-  const authorization =
-    await requirePermissionApi(
-      "attendance",
-      "view",
-    );
+  const authorization = await requirePermissionApi("attendance", "view");
 
   if (!authorization.authorized) {
     return authorization.response;
@@ -114,11 +101,8 @@ export async function GET(req: Request) {
       1,
     );
 
-
     const search = (searchParams.get("search") || "").trim();
-
     const status = searchParams.get("status") || "All";
-
     const department = searchParams.get("department") || "All Departments";
 
     const conditions: string[] = [];
@@ -262,12 +246,8 @@ export async function GET(req: Request) {
     );
 
     const totalItems = Number(countRows[0]?.totalItems || 0);
-
     const totalPages = Math.ceil(totalItems / PAGE_SIZE);
-
-    const currentPage =
-      totalPages === 0 ? 1 : Math.min(requestedPage, totalPages);
-
+    const currentPage = totalPages === 0 ? 1 : Math.min(requestedPage, totalPages);
     const offset = (currentPage - 1) * PAGE_SIZE;
 
     const [rows]: any = await pool.query(
@@ -307,7 +287,6 @@ export async function GET(req: Request) {
     );
 
     const stats = statsRows[0] || {};
-
     return NextResponse.json(
       {
         status: "Success",
@@ -353,11 +332,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-   const viewAuthorization =
-    await requirePermissionApi(
-      "attendance",
-      "view",
-    );
+  const viewAuthorization = await requirePermissionApi("attendance", "view");
 
   if (!viewAuthorization.authorized) {
     return viewAuthorization.response;
@@ -388,17 +363,17 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           status: "Error",
-          message:"Future attendance cannot be updated."},
+          message: "Future attendance cannot be updated.",
+        },
         { status: 400 },
       );
     }
 
     if (date < today) {
-      const editAuthorization =
-        await requirePermissionApi(
-          "attendance",
-          "edit",
-        );
+      const editAuthorization = await requirePermissionApi(
+        "attendance",
+        "edit",
+      );
 
       if (!editAuthorization.authorized) {
         return editAuthorization.response;

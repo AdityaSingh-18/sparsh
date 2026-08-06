@@ -10,7 +10,7 @@ import {
   User,
   X,
 } from "lucide-react";
-import { showToast } from "../../../Component/ui/Toast";
+import { showToast } from "../../ui/Toast";
 
 type EditEmployeeModalProps = {
   isOpen: boolean;
@@ -178,17 +178,11 @@ export default function EditEmployeeModal({
         throw new Error(result.error || "Failed to update employee.");
       }
 
-      showToast("Employee updated successfully.", "success");
+      showToast("Employee updated successfully");
       onSaved();
     } catch (error) {
       console.error("Edit employee error:", error);
-
-      showToast(
-        error instanceof Error
-          ? error.message
-          : "Failed to update employee.",
-        "error",
-      );
+      showToast("Failed to update employee", "error");
     } finally {
       setIsSaving(false);
     }

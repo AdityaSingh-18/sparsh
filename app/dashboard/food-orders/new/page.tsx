@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import toast, { Toaster } from "react-hot-toast";
+import { showToast } from "../../../Component/ui/Toast";
 
 import FoodOrderGuestInformation, {
   type FoodOrderType,
@@ -107,50 +107,46 @@ export default function TakeFoodOrderPage() {
     const normalizedPhone = phoneNumber.replace(/\D/g, "");
 
     if (!guestName.trim()) {
-      toast.error("Enter the guest name.");
+      showToast("Enter the guest name", "error");
       return;
     }
 
     if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
-      toast.error("Enter a valid email address.");
+      showToast("Enter a valid email address", "error");
       return;
     }
 
     if (normalizedPhone.length < 7 || normalizedPhone.length > 15) {
-      toast.error("Enter a valid phone number.");
+      showToast("Enter a valid phone number", "error");
       return;
     }
 
     if (selectedItems.length === 0) {
-      toast.error("Select at least one food item.");
+      showToast("Select at least one food item", "error");
       return;
     }
 
     if (orderType !== "Takeaway" && !serviceReference.trim()) {
-      toast.error(
+      showToast(
         orderType === "Room Service"
           ? "Enter the room number."
           : "Enter the table number.",
+          "error"
       );
       return;
     }
 
     if (paymentStatus === "Paid" && !paymentMethod) {
-      toast.error("Select a payment method for a paid order.");
+      showToast("Select a payment method for a paid order", "error");
       return;
     }
 
     if (Number(discountAmount || 0) > financials.subtotal) {
-      toast.error("Discount cannot be greater than the subtotal.");
+      showToast("Discount cannot be greater than the subtotal", "error");
       return;
     }
 
     setIsSubmitting(true);
-
-    const toastId = toast.loading(
-      "Sending order request to the kitchen...",
-    );
-
     try {
       const response = await fetch("/api/food-orders", {
         method: "POST",
@@ -187,21 +183,12 @@ export default function TakeFoodOrderPage() {
       const createdOrder =
         result.orderNumber || result.orderId || "successfully";
 
-      toast.success(`Order ${createdOrder} sent to the kitchen.`, {
-        id: toastId,
-      });
-
+      showToast(`Order ${createdOrder} sent to the kitchen.`);
       router.push("/dashboard/food-orders");
       router.refresh();
     } catch (error: unknown) {
       console.error("Create food order error:", error);
-
-      toast.error(
-        error instanceof Error ? error.message : "Failed to create food order.",
-        {
-          id: toastId,
-        },
-      );
+      showToast(error instanceof Error ? error.message : "Failed to create food order.", "error");
     } finally {
       setIsSubmitting(false);
     }
@@ -209,8 +196,6 @@ export default function TakeFoodOrderPage() {
 
   return (
     <div className="relative grid w-full min-w-0 grid-cols-1 gap-6">
-      <Toaster position="top-right" reverseOrder={false} />
-
       <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
           <Link

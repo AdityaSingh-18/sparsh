@@ -19,7 +19,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import toast from "react-hot-toast";
+import { showToast } from "../ui/Toast";
 
 import type {
   HousekeepingRoom,
@@ -204,9 +204,7 @@ export default function InspectionModal({
           5 * 1024 * 1024,
       )
     ) {
-      toast.error(
-        "Each image must be 5MB or smaller.",
-      );
+      showToast("Each image must be 5MB or smaller", "error");
       return;
     }
 
@@ -221,14 +219,11 @@ export default function InspectionModal({
       if (isViewOnly) return;
 
       if (totalInspected === 0) {
-        toast.error(
-          "Please inspect at least one item.",
-        );
+        showToast("Please inspect at least one item", "error");
         return;
       }
 
       setIsSubmitting(true);
-
       try {
         const formData =
           new FormData();
@@ -291,10 +286,7 @@ export default function InspectionModal({
           );
         }
 
-        toast.success(
-          "Inspection submitted successfully.",
-        );
-
+        showToast("Inspection submitted successfully");
         onClose(true);
       } catch (error: any) {
         console.error(
@@ -302,10 +294,10 @@ export default function InspectionModal({
           error,
         );
 
-        toast.error(
-          error instanceof Error
+        showToast(error instanceof Error
             ? error.message
-            : "Failed to submit inspection.",
+            : "Failed to submit inspection.", 
+            "error"
         );
       } finally {
         setIsSubmitting(false);

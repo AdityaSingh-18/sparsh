@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import toast from "react-hot-toast";
+import { showToast } from "../../Component/ui/Toast";
 
 import {
   useDashboardAccess,
@@ -108,7 +108,7 @@ export default function GalleryPage() {
               ? result.error
               : "Failed to load gallery images.";
 
-          toast.error(errorMessage);
+          showToast(errorMessage, "error");
           return;
         }
 
@@ -123,9 +123,7 @@ export default function GalleryPage() {
           error,
         );
 
-        toast.error(
-          "Unable to load gallery images. Please try again.",
-        );
+        showToast("Unable to load gallery images. Please try again", "error");
       } finally {
         setIsLoading(false);
         setIsRefreshing(false);
@@ -234,11 +232,7 @@ export default function GalleryPage() {
         !response.ok ||
         !result.success
       ) {
-        toast.error(
-          result.error ||
-            "Failed to delete the image.",
-        );
-
+        showToast(result.error || "Failed to delete the image", "error");
         return false;
       }
 
@@ -249,11 +243,7 @@ export default function GalleryPage() {
         ),
       );
 
-      toast.success(
-        result.message ||
-          "Gallery image deleted successfully.",
-      );
-
+      showToast(result.message || "Gallery image deleted successfully");
       return true;
     } catch (error) {
       console.warn(
@@ -261,10 +251,7 @@ export default function GalleryPage() {
         error,
       );
 
-      toast.error(
-        "Unable to delete the gallery image. Please try again.",
-      );
-
+      showToast("Unable to delete the gallery image. Please try again.", "error");
       return false;
     } finally {
       setDeletingId(null);
@@ -272,7 +259,7 @@ export default function GalleryPage() {
   };
 
   const handleUploaded = () => {
-    if (!canAdd) return;
+    if (!canAdd)   return;
 
     setIsUploadModalOpen(false);
     setActiveCategory("all");
@@ -294,9 +281,7 @@ export default function GalleryPage() {
             >
               Dashboard
             </Link>
-
             <span>›</span>
-
             <span className="font-medium text-gray-700">
               Gallery
             </span>

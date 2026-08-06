@@ -237,17 +237,17 @@ export default function EditUserModal({
     const normalizedPhone = formData.phoneNumber.trim();
 
     if (!normalizedName || !normalizedEmail || !normalizedPhone) {
-      showToast("Please fill all required fields.", "error");
+      showToast("Please fill all required fields", "error");
       return;
     }
 
     if (!EMAIL_REGEX.test(normalizedEmail)) {
-      showToast("Enter a valid email address.", "error");
+      showToast("Enter a valid email address", "error");
       return;
     }
 
     if (!/^\d{7,10}$/.test(normalizedPhone)) {
-      showToast("Phone number must contain between 7 and 10 digits.", "error");
+      showToast("Phone number must contain between 7 and 10 digits", "error");
       return;
     }
 
@@ -261,12 +261,12 @@ export default function EditUserModal({
       }
 
       if (formData.newPassword.length < 8) {
-        showToast("The new password must be at least 8 characters.", "error");
+        showToast("The new password must be at least 8 characters", "error");
         return;
       }
 
       if (formData.newPassword !== formData.confirmPassword) {
-        showToast("The password confirmation does not match.", "error");
+        showToast("The password confirmation does not match", "error");
         return;
       }
     }
@@ -295,19 +295,11 @@ export default function EditUserModal({
         throw new Error(result.error || "Failed to update panel user.");
       }
 
-      showToast(
-        result.message || "Panel user updated successfully.",
-        "success",
-      );
-
+      showToast("Panel user updated successfully");
       onSaved();
     } catch (error) {
       console.error("Edit panel user error:", error);
-
-      showToast(
-        error instanceof Error ? error.message : "Failed to update panel user.",
-        "error",
-      );
+      showToast("Failed to update panel user", "error");
     } finally {
       setIsSaving(false);
     }

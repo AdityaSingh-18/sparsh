@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import toast from "react-hot-toast";
+import { showToast } from "../../ui/Toast";
 
 type UploadGalleryModalProps = {
   isOpen: boolean;
@@ -114,12 +114,12 @@ export default function UploadGalleryModal({
     if (!selectedFile) return;
 
     if (!selectedFile.type.startsWith("image/")) {
-      toast.error("Please select a valid image file.");
+      showToast("Please select a valid image file", "error");
       return;
     }
 
     if (selectedFile.size > MAX_FILE_SIZE) {
-      toast.error("The image must be 5MB or smaller.");
+      showToast("The image must be 5MB or smaller", "error");
       return;
     }
 
@@ -149,24 +149,21 @@ export default function UploadGalleryModal({
     }
 
     if (!file) {
-      toast.error("Please select an image to upload.");
+      showToast("Please select an image to upload", "error");
       return;
     }
 
     if (!formData.title.trim()) {
-      toast.error("Image title is required.");
+      showToast("Image title is required", "error");
       return;
     }
 
     if (!formData.category) {
-      toast.error("Please select an image category.");
+      showToast("Please select an image category", "error");
       return;
     }
 
     setIsUploading(true);
-
-    const uploadToast = toast.loading("Uploading gallery image...");
-
     try {
       const submitData = new FormData();
 
@@ -193,29 +190,18 @@ export default function UploadGalleryModal({
         throw new Error(result?.error || "Failed to upload the image.");
       }
 
-      toast.success("Gallery image uploaded successfully.", {
-        id: uploadToast,
-      });
-
+      showToast("Gallery image uploaded successfully");
       resetForm();
       onUploaded();
     } catch (error: any) {
       console.error("Gallery upload error:", error);
-
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Failed to upload the gallery image.",
-        {
-          id: uploadToast,
-        },
-      );
+      showToast("Failed to upload the gallery image", "error");
     } finally {
       setIsUploading(false);
     }
   };
 
-  if (!isOpen || !canAdd) return null;
+  if (!isOpen || !canAdd)   return null;
 
   return (
     <div

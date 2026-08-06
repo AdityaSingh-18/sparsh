@@ -485,11 +485,7 @@ export default function AddInventoryModal({
       onSaved();
     } catch (error) {
       console.error("Add stock error:", error);
-
-      showToast(
-        error instanceof Error ? error.message : "Failed to add stock.",
-        "error",
-      );
+      showToast("Failed to add stock.", "error");
     } finally {
       setIsLoading(false);
     }

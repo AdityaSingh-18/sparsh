@@ -13,9 +13,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import toast, {
-  Toaster,
-} from "react-hot-toast";
+import { showToast } from "../../Component/ui/Toast";
 
 import FoodOrdersTable, {
   type FoodOrder,
@@ -300,10 +298,11 @@ export default function FoodOrdersPage() {
           emptyPagination,
         );
 
-        toast.error(
+        showToast(
           error instanceof Error
             ? error.message
-            : "Failed to fetch kitchen orders.",
+            : "Failed to fetch kitchen orders",
+          "error"
         );
       } finally {
         setLoading(false);
@@ -369,11 +368,6 @@ export default function FoodOrdersPage() {
 
   return (
     <div className="relative grid w-full min-w-0 max-w-full grid-cols-1 gap-6">
-      <Toaster
-        position="top-right"
-        reverseOrder={false}
-      />
-
       <div className="flex w-full flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="font-serif text-3xl font-bold text-[#0F2C23]">

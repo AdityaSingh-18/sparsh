@@ -1,9 +1,7 @@
 import "server-only";
 
-import type {
-  PoolConnection,
-  RowDataPacket,
-} from "mysql2";
+import type { RowDataPacket } from "mysql2";
+import type { PoolConnection } from "mysql2/promise";
 
 import { pool } from "@/lib/db";
 import type { UserRole } from "@/lib/auth/authTypes";

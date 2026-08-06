@@ -6,7 +6,7 @@ import * as XLSX from "xlsx";
 
 import { useDashboardAccess } from "@/lib/auth/DashboardAccessContext";
 
-import toast, { Toaster } from "react-hot-toast";
+import { showToast } from "../../Component/ui/Toast";
 import { ChefHat, Clock3, IndianRupee, ListOrdered, Plus } from "lucide-react";
 
 import FoodOrdersTable from "../../Component/admin/food-orders/FoodOrdersTable";
@@ -227,9 +227,7 @@ export default function FoodOrdersPage() {
       setOrders([]);
       setStats(emptyStats);
       setPagination(emptyPagination);
-      toast.error(
-        error instanceof Error ? error.message : "Failed to fetch food orders.",
-      );
+      showToast(error instanceof Error ? error.message : "Failed to fetch food orders", "error");
     } finally {
       setLoading(false);
     }
@@ -249,7 +247,6 @@ export default function FoodOrdersPage() {
   }, [fetchOrders]);
 
   const refresh = () => setRefreshKey((value) => value + 1);
-
   const handleExport = async () => {
     try {
       const params = new URLSearchParams({
@@ -288,7 +285,7 @@ export default function FoodOrdersPage() {
       }
 
       if (!Array.isArray(result.data) || result.data.length === 0) {
-        toast.error("No food orders found for the selected filters.");
+        showToast("No food orders found for the selected filters", "error");
         return;
       }
 
@@ -441,17 +438,18 @@ export default function FoodOrdersPage() {
     } catch (error) {
       console.error("Food orders export error:", error);
 
-      toast.error(
+      showToast(
         error instanceof Error
           ? error.message
-          : "Failed to export food orders.",
+          : "Failed to export food orders",
+          "error"
       );
     }
   };
 
   const handleDelete = async () => {
     if (!canDelete) {
-      toast.error("You do not have permission to delete food orders.");
+      showToast("You do not have permission to delete food orders", "error");
       return;
     }
 
@@ -473,13 +471,11 @@ export default function FoodOrdersPage() {
         throw new Error(result.error || "Failed to delete food order.");
       }
 
-      toast.success(result.message || "Food order deleted.");
+      showToast(result.message || "Food order deleted");
       setDeleteOrder(null);
       refresh();
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to delete food order.",
-      );
+      showToast(error instanceof Error ? error.message : "Failed to delete food order", "error");
     } finally {
       setIsDeleting(false);
     }
@@ -490,7 +486,7 @@ export default function FoodOrdersPage() {
     nextStatus: FoodOrder["status"],
   ) => {
     if (!canEdit) {
-      toast.error("You do not have permission to update food orders.");
+      showToast("You do not have permission to update food orders", "error");
       return;
     }
 
@@ -516,13 +512,14 @@ export default function FoodOrdersPage() {
         throw new Error(result.error || "Failed to update order status.");
       }
 
-      toast.success(result.message || "Order status updated.");
+      showToast(result.message || "Order status updated");
       refresh();
     } catch (error) {
-      toast.error(
+      showToast(
         error instanceof Error
           ? error.message
-          : "Failed to update order status.",
+          : "Failed to update order status",
+          "error"
       );
     } finally {
       setUpdatingOrderId(null);
@@ -561,8 +558,6 @@ export default function FoodOrdersPage() {
 
   return (
     <div className="relative grid w-full min-w-0 grid-cols-1 gap-6">
-      <Toaster position="top-right" reverseOrder={false} />
-
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="font-serif text-3xl font-bold text-[#0F2C23]">
@@ -667,7 +662,7 @@ export default function FoodOrdersPage() {
         }}
         onUpdatePayment={(order) => {
           if (!canAdd) {
-            toast.error(
+            showToast(
               "You do not have permission to update food-order payments.",
             );
             return;

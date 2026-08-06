@@ -23,7 +23,7 @@ import {
   Waves,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+import { showToast } from "../Component/ui/Toast";
 
 type DashboardStats = {
   totalBookings: number;
@@ -86,11 +86,10 @@ const formatCurrency = (value: number) =>
   }).format(Number(value || 0));
 
 const formatDate = (value: string) => {
-  if (!value) return "—";
+  if (!value)   return "—";
 
   const [year, month, day] = value.slice(0, 10).split("-").map(Number);
-
-  if (!year || !month || !day) return "—";
+  if (!year || !month || !day)  return "—";
 
   return new Date(year, month - 1, day).toLocaleDateString("en-GB", {
     day: "2-digit",
@@ -168,10 +167,11 @@ export default function Dashboard() {
     } catch (error: any) {
       console.error("Dashboard fetch error:", error);
 
-      toast.error(
+      showToast(
         error instanceof Error
           ? error.message
           : "Failed to load dashboard data.",
+          "error"
       );
     } finally {
       setLoading(false);
