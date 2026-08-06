@@ -158,9 +158,7 @@ const formatExcelDate = (value: unknown) => {
   }
 
   const normalized = String(value).trim();
-
   const isoMatch = normalized.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-
   if (isoMatch) {
     return `${isoMatch[1]}-${pad(Number(isoMatch[2]))}-${pad(
       Number(isoMatch[3]),
@@ -193,15 +191,10 @@ const formatExcelTime = (value: unknown) => {
 
   if (typeof value === "number" && Number.isFinite(value)) {
     const dayFraction = ((value % 1) + 1) % 1;
-
     const totalMinutes = Math.round(dayFraction * 24 * 60) % (24 * 60);
-
     const hours = Math.floor(totalMinutes / 60);
-
     const minutes = totalMinutes % 60;
-
     const period = hours >= 12 ? "PM" : "AM";
-
     const displayHour = hours % 12 || 12;
 
     return `${pad(displayHour)}:${pad(minutes)} ${period}`;
@@ -547,17 +540,6 @@ export default function UploadAttendanceModal({
 
       if (ignoredPreviousDateCount > 0) {
         skippedParts.push(`${ignoredPreviousDateCount} previous-date`);
-      }
-
-      if (skippedParts.length > 0) {
-        showToast(
-          `${skippedParts.join(", ")} attendance row${
-            invalidCount + duplicateCount + ignoredPreviousDateCount === 1
-              ? " was"
-              : "s were"
-          } skipped and not uploaded.`,
-          "error",
-        );
       }
 
       onUploaded({

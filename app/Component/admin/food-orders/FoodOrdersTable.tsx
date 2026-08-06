@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Clock3,
   CreditCard,
   Edit2,
   Eye,
@@ -14,7 +13,6 @@ import {
   RefreshCw,
   Search,
   Trash2,
-  Truck,
   User,
   X,
 } from "lucide-react";
@@ -62,8 +60,7 @@ export type FoodOrderPagination = {
 };
 
 type Props = {
-  mode: "manager" | "chef";
-  actorRole?: "admin" | "manager" | "chef";
+  actorRole?: "admin" | "manager";
 
   canEdit?: boolean;
   canDelete?: boolean;
@@ -474,8 +471,7 @@ const getOrderStatusStyle = (status: FoodOrderListItem["status"]) => {
 };
 
 export default function FoodOrdersTable({
-  mode,
-  actorRole = mode === "chef" ? "chef" : "manager",
+  actorRole = "manager",
   canEdit = false,
   canDelete = false,
   orders,
@@ -566,30 +562,26 @@ export default function FoodOrdersTable({
             </select>
           </div>
 
-          {mode === "manager" ? (
-            <div>
-              <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
-                Payment Status
-              </span>
+          <div>
+            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+              Payment Status
+            </span>
 
-              <select
-                value={paymentStatus}
-                onChange={(event) =>
-                  onPaymentStatusChange?.(event.target.value)
-                }
-                className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
-                aria-label="Filter food-order payment status"
-              >
-                <option value="All">All Payments</option>
-                <option value="Pending">Pending</option>
-                <option value="Paid">Paid</option>
-                <option value="Refunded">Refunded</option>
-                <option value="Cancelled">Cancelled</option>
-              </select>
-            </div>
-          ) : (
-            <div className="hidden md:block" />
-          )}
+            <select
+              value={paymentStatus}
+              onChange={(event) =>
+                onPaymentStatusChange?.(event.target.value)
+              }
+              className="w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+              aria-label="Filter food-order payment status"
+            >
+              <option value="All">All Payments</option>
+              <option value="Pending">Pending</option>
+              <option value="Paid">Paid</option>
+              <option value="Refunded">Refunded</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+          </div>
 
           <div>
             <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
@@ -754,7 +746,6 @@ export default function FoodOrdersTable({
 
                 const canDeleteOrder =
                   canDelete &&
-                  mode === "manager" &&
                   Boolean(onDelete) &&
                   (actorRole === "admin" ||
                     ["requested", "rejected", "delivered"].includes(
@@ -869,8 +860,7 @@ export default function FoodOrdersTable({
                           <Eye size={16} />
                         </button>
 
-                        {mode === "manager" &&
-                          canEdit &&
+                        {canEdit &&
                           order.status === "requested" &&
                           onEdit && (
                             <button
@@ -884,7 +874,7 @@ export default function FoodOrdersTable({
                             </button>
                           )}
 
-                        {mode === "manager" && canEdit && onUpdatePayment && (
+                        {canEdit && onUpdatePayment && order.status !== "requested" && (
                           <button
                             type="button"
                             onClick={() => onUpdatePayment(order)}
@@ -896,8 +886,7 @@ export default function FoodOrdersTable({
                           </button>
                         )}
 
-                        {mode === "manager" &&
-                          canEdit &&
+                        {canEdit &&
                           order.status === "delivering" &&
                           onTransition && (
                             <button
@@ -909,64 +898,6 @@ export default function FoodOrdersTable({
                               aria-label={`Mark ${order.orderNumber} delivered`}
                             >
                               <CheckCircle2 size={16} />
-                            </button>
-                          )}
-
-                        {mode === "chef" &&
-                          order.status === "requested" &&
-                          onTransition && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => onTransition(order, "approved")}
-                                disabled={isUpdating}
-                                className="cursor-pointer rounded-lg border border-blue-200 bg-white p-2 text-blue-600 transition-all hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
-                                title="Approve food order"
-                                aria-label={`Approve ${order.orderNumber}`}
-                              >
-                                <CheckCircle2 size={16} />
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => onTransition(order, "rejected")}
-                                disabled={isUpdating}
-                                className="cursor-pointer rounded-lg border border-red-200 bg-white p-2 text-red-600 transition-all hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                                title="Reject food order"
-                                aria-label={`Reject ${order.orderNumber}`}
-                              >
-                                <X size={16} />
-                              </button>
-                            </>
-                          )}
-
-                        {mode === "chef" &&
-                          order.status === "approved" &&
-                          onTransition && (
-                            <button
-                              type="button"
-                              onClick={() => onTransition(order, "processing")}
-                              disabled={isUpdating}
-                              className="cursor-pointer rounded-lg border border-violet-200 bg-white p-2 text-violet-600 transition-all hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-50"
-                              title="Start preparing order"
-                              aria-label={`Start preparing ${order.orderNumber}`}
-                            >
-                              <Clock3 size={16} />
-                            </button>
-                          )}
-
-                        {mode === "chef" &&
-                          order.status === "processing" &&
-                          onTransition && (
-                            <button
-                              type="button"
-                              onClick={() => onTransition(order, "delivering")}
-                              disabled={isUpdating}
-                              className="cursor-pointer rounded-lg border border-cyan-200 bg-white p-2 text-cyan-600 transition-all hover:bg-cyan-50 disabled:cursor-not-allowed disabled:opacity-50"
-                              title="Send order for serving"
-                              aria-label={`Send ${order.orderNumber} for serving`}
-                            >
-                              <Truck size={16} />
                             </button>
                           )}
 

@@ -348,7 +348,7 @@ export default function RoomsPage() {
                 </p>
               </div>
               <Link 
-                href="/contact-us" 
+                href="/Contact" 
                 className="whitespace-nowrap px-6 py-3 bg-[#BE9447] text-white font-bold text-xs tracking-wider uppercase rounded hover:bg-white hover:text-[#0f2c23] transition-colors"
               >
                 Request Group Quote

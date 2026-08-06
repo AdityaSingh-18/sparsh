@@ -75,7 +75,7 @@ type FoodOrderStats = {
 
 type ListResponse = {
   success: boolean;
-  role?: "admin" | "manager" | "chef";
+  role?: "admin" | "manager";
   data?: FoodOrder[];
   stats?: Partial<FoodOrderStats>;
   pagination?: FoodOrderPagination;
@@ -129,17 +129,12 @@ export default function FoodOrdersPage() {
   const { can } = useDashboardAccess();
 
   const canAdd = can("food_orders", "add");
-
   const canEdit = can("food_orders", "edit");
-
   const canDelete = can("food_orders", "delete");
-
   const today = getToday();
 
   const [orders, setOrders] = useState<FoodOrder[]>([]);
-  const [actorRole, setActorRole] = useState<"admin" | "manager" | "chef">(
-    "manager",
-  );
+  const [actorRole, setActorRole] = useState<"admin" | "manager">("manager");
   const [stats, setStats] = useState(emptyStats);
   const [pagination, setPagination] = useState(emptyPagination);
   const [loading, setLoading] = useState(true);
@@ -607,7 +602,6 @@ export default function FoodOrdersPage() {
       </div>
 
       <FoodOrdersTable
-        mode="manager"
         actorRole={actorRole}
         canEdit={canEdit}
         canDelete={canDelete}
