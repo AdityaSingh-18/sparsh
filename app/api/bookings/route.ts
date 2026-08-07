@@ -283,6 +283,27 @@ const validateBookingPayload = (data: any) => {
   );
 }; */
 
+const addOneDayToDate = (value: string) => {
+  const [year, month, day] = value
+    .slice(0, 10)
+    .split("-")
+    .map(Number);
+
+  const date = new Date(
+    Date.UTC(
+      year,
+      month - 1,
+      day + 1,
+    ),
+  );
+
+  return [
+    date.getUTCFullYear(),
+    String(date.getUTCMonth() + 1).padStart(2, "0"),
+    String(date.getUTCDate()).padStart(2, "0"),
+  ].join("-");
+};
+
 const checkRoomConflicts = async (
   connection: any,
   roomIds: number[],
@@ -290,61 +311,143 @@ const checkRoomConflicts = async (
   checkOutDate: string,
   excludedBookingId?: number,
 ) => {
-  if (roomIds.length === 0) return [];
+  if (roomIds.length === 0) {
+    return [];
+  }
 
-  const exclusionSql = excludedBookingId ? "AND rb.booking_id != ?" : "";
-  const params: Array<number | number[] | string> = [roomIds];
+  const normalizedCheckIn =
+    String(checkInDate).slice(0, 10);
+
+  const normalizedCheckOut =
+    String(checkOutDate).slice(0, 10);
+
+  /*
+   * Same-day booking:
+   *
+   * 07 Aug -> 07 Aug
+   *
+   * For conflict checking only,
+   * treat it as:
+   *
+   * 07 Aug -> 08 Aug
+   *
+   * Actual database dates remain 07 -> 07.
+   */
+  const effectiveCheckOut =
+    normalizedCheckOut === normalizedCheckIn
+      ? addOneDayToDate(normalizedCheckOut)
+      : normalizedCheckOut;
+
+  const exclusionSql = excludedBookingId
+    ? "AND rb.booking_id != ?"
+    : "";
+
+  const params: Array<
+    number | number[] | string
+  > = [roomIds];
 
   if (excludedBookingId) {
     params.push(excludedBookingId);
   }
 
-  params.push(checkOutDate, checkInDate);
-
-  const [rows]: any = await connection.query(
-    `
-      SELECT DISTINCT
-        rb.room_no
-
-      FROM room_bookings rb
-
-      INNER JOIN bookings b
-        ON b.id = rb.booking_id
-
-      INNER JOIN payments p
-        ON p.booking_id = rb.booking_id
-
-      WHERE rb.room_id IN (?)
-        ${exclusionSql}
-
-        AND COALESCE(
-          rb.is_checked_out,
-          0
-        ) = 0
-
-        AND rb.check_in_date < ?
-        AND rb.check_out_date > ?
-
-        AND LOWER(
-          TRIM(
-            COALESCE(
-              p.payment_status,
-              ''
-            )
-          )
-        ) = 'paid'
-
-        AND LOWER(
-          TRIM(
-            COALESCE(
-              b.booking_status,
-              'booked'
-            )
-          )
-        ) != 'checked out'
-    `,
-    params,
+  params.push(
+    effectiveCheckOut,
+    normalizedCheckIn,
   );
+
+  const [rows]: any =
+    await connection.query(
+      `
+        SELECT DISTINCT
+          rb.room_no
+
+        FROM room_bookings rb
+
+        INNER JOIN bookings b
+          ON b.id = rb.booking_id
+
+        INNER JOIN payments p
+          ON p.booking_id = rb.booking_id
+
+        WHERE rb.room_id IN (?)
+
+          ${exclusionSql}
+
+          /*
+           * Only paid bookings reserve a room.
+           */
+          AND LOWER(
+            TRIM(
+              COALESCE(
+                p.payment_status,
+                ''
+              )
+            )
+          ) = 'paid'
+
+          /*
+           * Only confirmed/active bookings
+           * reserve a room.
+           *
+           * NULL / "-" / pending does not.
+           */
+          AND LOWER(
+            TRIM(
+              COALESCE(
+                b.booking_status,
+                ''
+              )
+            )
+          ) IN (
+            'booked',
+            'checked in'
+          )
+
+          /*
+           * If the booking was manually
+           * checked out early, it no longer
+           * blocks the room.
+           */
+          AND COALESCE(
+            rb.is_checked_out,
+            0
+          ) = 0
+
+          /*
+           * Requested booking:
+           *
+           * normal:
+           * 07 -> 10 = [07, 10)
+           *
+           * same day:
+           * 07 -> 07 = [07, 08)
+           */
+          AND rb.check_in_date < ?
+
+          /*
+           * Existing same-day bookings
+           * must also be treated as one day.
+           *
+           * Existing:
+           * 07 -> 07
+           *
+           * becomes:
+           * [07, 08)
+           */
+          AND (
+            CASE
+              WHEN rb.check_out_date <= rb.check_in_date
+              THEN DATE_ADD(
+                rb.check_in_date,
+                INTERVAL 1 DAY
+              )
+
+              ELSE rb.check_out_date
+            END
+          ) > ?
+      `,
+      params,
+    );
 
   return rows;
 };
@@ -1649,18 +1752,23 @@ export async function PATCH(req: Request) {
       );
     }
 
+    const isEventBooking =
+      booking.booking_type === "Wedding & Event Booking";
+
     const usesRoom =
       booking.booking_type === "Room Booking" ||
       Boolean(Number(booking.need_room || 0));
 
-    if (!usesRoom) {
+    const supportsStatusLifecycle =
+      usesRoom || isEventBooking;
+
+    if (!supportsStatusLifecycle) {
       await connection.rollback();
 
       return NextResponse.json(
         {
           success: false,
-          error:
-            "Check-in and checkout status is available only for bookings with rooms.",
+          error: "Status updates are not available for this booking type.",
         },
         { status: 400 },
       );
@@ -1710,23 +1818,24 @@ export async function PATCH(req: Request) {
     }
 
     if (canCheckIn) {
-      const checkInDate = String(booking.check_in_date_value || "").trim();
+      const startDate = String(booking.check_in_date_value || "").trim();
 
-      if (!isValidDateValue(checkInDate) || checkInDate > getIndiaDateValue()) {
+      if (!isValidDateValue(startDate) || startDate > getIndiaDateValue()) {
         await connection.rollback();
 
         return NextResponse.json(
           {
             success: false,
-            error:
-              "This booking cannot be checked in before its check-in date.",
+            error: isEventBooking
+              ? "The event cannot be started before its start date."
+              : "This booking cannot be checked in before its check-in date.",
           },
           { status: 400 },
         );
       }
     }
 
-    if (canReturnToCheckedIn) {
+    if (canReturnToCheckedIn && usesRoom) {
       const [assignedRoomRows]: any = await connection.query(
         `
             SELECT DISTINCT
@@ -1810,49 +1919,68 @@ export async function PATCH(req: Request) {
       [nextStatus, bookingId],
     );
 
-    if (nextStatus === "Checked Out") {
-      await connection.query(
-        `
-          UPDATE rooms r
-          INNER JOIN room_bookings rb
-            ON rb.room_id = r.id
-          SET r.cleaning_status = 'Pending'
-          WHERE rb.booking_id = ?
-        `,
-        [bookingId],
-      );
+    if (usesRoom) {
+      if (nextStatus === "Checked Out") {
+        await connection.query(
+          `
+            UPDATE rooms r
+            INNER JOIN room_bookings rb
+              ON rb.room_id = r.id
+            SET r.cleaning_status = 'Pending'
+            WHERE rb.booking_id = ?
+          `,
+          [bookingId],
+        );
 
-      await connection.query(
-        `
-          UPDATE room_bookings
-          SET is_checked_out = 1
-          WHERE booking_id = ?
-        `,
-        [bookingId],
-      );
-    } else {
-      await connection.query(
-        `
-          UPDATE room_bookings
-          SET is_checked_out = 0
-          WHERE booking_id = ?
-        `,
-        [bookingId],
-      );
+        await connection.query(
+          `
+            UPDATE room_bookings
+            SET is_checked_out = 1
+            WHERE booking_id = ?
+          `,
+          [bookingId],
+        );
+      } else {
+        await connection.query(
+          `
+            UPDATE room_bookings
+            SET is_checked_out = 0
+            WHERE booking_id = ?
+          `,
+          [bookingId],
+        );
+      }
     }
 
     await connection.commit();
 
+    let message = "";
+
+    if (isEventBooking) {
+      if (nextStatus === "Checked In") {
+        message =
+          currentStatus === "Checked Out"
+            ? "Event reverted to Ongoing successfully."
+            : "Event started successfully.";
+      } else if (nextStatus === "Checked Out") {
+        message = "Event completed successfully.";
+      } else {
+        message = "Event status changed back to Booked.";
+      }
+    } else if (nextStatus === "Checked In") {
+      message =
+        currentStatus === "Checked Out"
+          ? "Booking reverted to Checked In successfully."
+          : "Guest checked in successfully.";
+    } else if (nextStatus === "Checked Out") {
+      message = "Guest checked out and the room was sent for cleaning.";
+    } else {
+      message = "Booking status changed back to Booked.";
+    }
+
     return NextResponse.json({
       success: true,
-      message:
-        nextStatus === "Checked In"
-          ? currentStatus === "Checked Out"
-            ? "Booking reverted to Checked In successfully."
-            : "Guest checked in successfully."
-          : nextStatus === "Checked Out"
-            ? "Guest checked out and the room was sent for cleaning."
-            : "Booking status changed back to Booked.",
+      message,
       status: nextStatus,
     });
   } catch (error: any) {

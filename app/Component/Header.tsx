@@ -72,6 +72,7 @@ export default function Header() {
 
   const pathname = usePathname();
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const mobileBookingRef = useRef<HTMLDivElement>(null);
 
   const navLinks = [
     { name: "Home", href: "/", tagline: "Your Private Jaipur Sanctuary", image: "https://images.unsplash.com/photo-1610641818989-c2051b5e2cfd?auto=format&fit=crop&w=1200&q=80" },
@@ -104,12 +105,33 @@ export default function Header() {
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+
+      const clickedInsideDesktop =
+        dropdownRef.current?.contains(target);
+
+      const clickedInsideMobile =
+        mobileBookingRef.current?.contains(target);
+
+      if (
+        !clickedInsideDesktop &&
+        !clickedInsideMobile
+      ) {
         setIsBookingOpen(false);
       }
     }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+
+    document.addEventListener(
+      "mousedown",
+      handleClickOutside,
+    );
+
+    return () => {
+      document.removeEventListener(
+        "mousedown",
+        handleClickOutside,
+      );
+    };
   }, []);
 
   useEffect(() => {
@@ -541,7 +563,15 @@ export default function Header() {
 
       {/* MOBILE BOOKING SHEETS */}
       <div className={`fixed inset-0 bg-black/60 backdrop-blur-[3px] z-50 lg:hidden transition-all duration-500 ease-in-out ${isBookingOpen ? "opacity-100 visible" : "opacity-0 invisible pointer-events-none"}`} onClick={() => setIsBookingOpen(false)} />
-      <div style={{ transitionTimingFunction: eliteEase }} className={`fixed bottom-0 left-0 right-0 bg-white rounded-t-[2.5rem] p-6 pb-10 z-50 transition-all duration-600 lg:hidden overflow-y-auto max-h-[85vh] ${isBookingOpen ? "translate-y-0 opacity-100" : "translate-y-full opacity-0"}`}>
+      <div
+        ref={mobileBookingRef}
+        style={{ transitionTimingFunction: eliteEase }}
+        className={`fixed bottom-0 left-0 right-0 bg-white rounded-t-[2.5rem] p-6 pb-10 z-50 transition-all duration-600 lg:hidden overflow-y-auto max-h-[85vh] ${
+          isBookingOpen
+            ? "translate-y-0 opacity-100"
+            : "translate-y-full opacity-0"
+        }`}
+      >
         <div className="w-12 h-1 bg-gray-200 rounded-full mx-auto mb-6" />
         <div className="relative">
           <button onClick={() => setIsBookingOpen(false)} className="absolute -top-1.5 right-0 p-2 rounded-full bg-gray-100 text-gray-500"><X className="w-4 h-4" /></button>

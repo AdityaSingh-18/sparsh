@@ -518,12 +518,16 @@ export default function ViewAttendanceModal({
     fetchEmployeeDetails();
   }, [employeeId, selectedMonth]);
 
-  const baseSalary = empData.monthly_salary;
+  const baseSalary = Number(empData?.monthly_salary || 0);
   const perDaySalary = baseSalary / 30;
   const deductions = Math.round(
-    stats.absent * perDaySalary + stats.halfDay * (perDaySalary / 2),
+    stats.absent * perDaySalary +
+      stats.halfDay * (perDaySalary / 2),
   );
-  const netPayable = Math.max(baseSalary - deductions, 0);
+  const netPayable = Math.max(
+    baseSalary - deductions,
+    0,
+  );
 
   const selectedMonthLabel = useMemo(() => {
     if (!selectedMonth) return "Select month";

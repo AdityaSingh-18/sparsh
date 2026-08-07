@@ -77,7 +77,6 @@ export default function FoodOrderItemsSelector({
   setSpecialInstructions,
 }: Props) {
   const [menuItems, setMenuItems] = useState<MenuFoodItem[]>([]);
-  const [categories, setCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [searchTerm, setSearchTerm] = useState("");
@@ -127,7 +126,6 @@ export default function FoodOrderItemsSelector({
 
       const nextItems = Array.isArray(result.data) ? result.data : [];
       setMenuItems(nextItems);
-      setCategories(Array.isArray(result.categories) ? result.categories : []);
 
       const nextPagination = result.pagination || {
         currentPage: 1,
@@ -288,12 +286,13 @@ export default function FoodOrderItemsSelector({
             }}
             className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-[#b89565]"
           >
-            <option value="All">All categories</option>
-            {categories.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
+            <option key="All" value="All">All Categories</option>
+            <option key="Breakfast" value="Breakfast">Breakfast</option>
+            <option key="Main Course" value="Main Course">Main Course</option>
+            <option key= "Snacks" value="Snacks">Snacks</option>
+            <option key="Beverages" value="Beverages">Beverages</option>
+            <option key="Dessert" value="Dessert">Dessert</option>
+            <option key="Other" value="Other">Other</option>
           </select>
         </div>
       </div>

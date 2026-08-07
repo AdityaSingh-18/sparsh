@@ -152,6 +152,7 @@ export async function GET(request: NextRequest) {
           u.email,
           u.phone,
           u.role,
+          u.password,
           u.status,
 
           DATE_FORMAT(
@@ -188,6 +189,7 @@ export async function GET(request: NextRequest) {
           email: String(row.email || ""),
           phoneNumber: String(row.phone || ""),
           role: row.role as EditableRole,
+          password: String(row.password || ""),
           isActive: String(row.status || "").toLowerCase() === "active",
           lastLoginAt: row.last_login_at ? String(row.last_login_at) : null,
           createdAt: String(row.created_at || ""),

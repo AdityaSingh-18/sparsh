@@ -402,6 +402,18 @@ const getBookingStatusStyle = (status: BookingStatus) => {
   return "border border-[#d1fae5] bg-[#ecfdf5] text-[#047857]";
 };
 
+const getBookingStatusLabel = (
+  status: BookingStatus,
+  isEventBooking: boolean,
+) => {
+  if (!isEventBooking) return status;
+
+  if (status === "Checked In") return "Ongoing";
+  if (status === "Checked Out") return "Completed";
+
+  return "Booked";
+};
+
 export default function BookingsTable({
   canEdit,
   canDelete,
@@ -814,26 +826,29 @@ export default function BookingsTable({
                     ? (storedStatus as BookingStatus)
                     : "Booked";
 
+                const isEventBooking =
+                  booking.type.name === "Wedding & Event Booking";
+
                 const usesRoom =
                   booking.type.name === "Room Booking" ||
                   Boolean(Number(booking.rawData.need_room || 0));
 
-                const checkInDate = toIndiaDateValue(
+                const startDate = toIndiaDateValue(
                   booking.rawData.check_in_date_value ||
                     booking.rawData.check_in_date ||
                     booking.rawData.start_date,
                 );
 
-                const canCheckIn =
-                  usesRoom &&
+                const canStart =
                   bookingStatus === "Booked" &&
-                  Boolean(checkInDate) &&
-                  checkInDate <= today;
+                  Boolean(startDate) &&
+                  startDate <= today;
 
                 const canManageStatus =
-                  canEdit && usesRoom &&
+                  canEdit &&
                   Boolean(bookingStatus) &&
-                  (canCheckIn ||
+                  (usesRoom || isEventBooking) &&
+                  (canStart ||
                     bookingStatus === "Checked In" ||
                     bookingStatus === "Checked Out");
 
@@ -906,7 +921,12 @@ export default function BookingsTable({
                               <Loader2 size={13} className="animate-spin" />
                             ) : null}
 
-                            <span>{bookingStatus.toUpperCase()}</span>
+                            <span>
+                              {getBookingStatusLabel(
+                                bookingStatus,
+                                isEventBooking,
+                              ).toUpperCase()}
+                            </span>
 
                             {!isUpdatingStatus ? (
                               <ChevronDown
@@ -951,7 +971,9 @@ export default function BookingsTable({
                                       className="w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold normal-case text-amber-700 transition-colors hover:bg-amber-50"
                                       role="menuitem"
                                     >
-                                      Mark Checked In
+                                      {isEventBooking
+                                        ? "Start Event"
+                                        : "Mark Checked In"}
                                     </button>
                                   ) : bookingStatus === "Checked In" ? (
                                     <>
@@ -984,7 +1006,9 @@ export default function BookingsTable({
                                         className="w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold normal-case text-green-700 transition-colors hover:bg-green-50"
                                         role="menuitem"
                                       >
-                                        Mark Checked Out
+                                        {isEventBooking
+                                          ? "Complete Event"
+                                          : "Mark Checked Out"}
                                       </button>
                                     </>
                                   ) : (
@@ -1001,7 +1025,9 @@ export default function BookingsTable({
                                       className="w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold normal-case text-amber-700 transition-colors hover:bg-amber-50"
                                       role="menuitem"
                                     >
-                                      Revert to Checked In
+                                      {isEventBooking
+                                        ? "Revert to Ongoing"
+                                        : "Revert to Checked In"}
                                     </button>
                                   )}
                                 </div>,
@@ -1015,7 +1041,10 @@ export default function BookingsTable({
                             bookingStatus,
                           )}`}
                         >
-                          {bookingStatus.toUpperCase()}
+                          {getBookingStatusLabel(
+                            bookingStatus,
+                            isEventBooking,
+                          ).toUpperCase()}
                         </span>
                       )}
                     </td>

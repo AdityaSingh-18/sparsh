@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 
 import { showToast } from "../../ui/Toast";
+import DeleteInventoryTransactionModal from "./DeleteInventoryTransactionModal";
 
 type EditInventoryModalProps = {
   isOpen: boolean;
@@ -438,6 +439,8 @@ export default function EditInventoryModal({
   const [deletingTransactionId, setDeletingTransactionId] = useState<
     number | null
   >(null);
+  const [transactionToDelete, setTransactionToDelete] =
+    useState<InventoryTransaction | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
 
   const busy =
@@ -451,6 +454,7 @@ export default function EditInventoryModal({
     setTransactionMode("new");
     setNewTransaction(createEmptyTransactionForm());
     setCorrectionTransaction(createEmptyTransactionForm());
+    setTransactionToDelete(null);
     setErrorMessage("");
   }, []);
 
@@ -542,10 +546,15 @@ export default function EditInventoryModal({
     document.body.style.overflow = "hidden";
 
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) {
-        resetState();
-        onClose();
+      if (event.key !== "Escape" || busy) return;
+
+      if (transactionToDelete) {
+        setTransactionToDelete(null);
+        return;
       }
+
+      resetState();
+      onClose();
     };
 
     document.addEventListener("keydown", handleEscape);
@@ -554,7 +563,7 @@ export default function EditInventoryModal({
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", handleEscape);
     };
-  }, [busy, isOpen, onClose, resetState]);
+  }, [busy, isOpen, onClose, resetState, transactionToDelete]);
 
   const currentStatus = useMemo(() => {
     const minimum = Number(itemForm.minStockLevel || 0);
@@ -771,14 +780,10 @@ export default function EditInventoryModal({
     }
   };
 
-  const deleteLatestTransaction = async (transaction: InventoryTransaction) => {
-    if (!itemId || !canDeleteTransactions || !transaction.isLatest) return;
+  const deleteLatestTransaction = async () => {
+    const transaction = transactionToDelete;
 
-    const confirmed = window.confirm(
-      `Delete the latest ${transaction.entryType === "IN" ? "Stock In" : "Stock Out"} transaction? Its stock effect will be reversed automatically.`,
-    );
-
-    if (!confirmed) return;
+    if (!itemId || !canDeleteTransactions || !transaction?.isLatest) return;
 
     setDeletingTransactionId(transaction.id);
 
@@ -797,6 +802,7 @@ export default function EditInventoryModal({
       }
 
       showToast(result.message || "Latest transaction deleted.", "success");
+      setTransactionToDelete(null);
       onSaved();
     } catch (error) {
       showToast(
@@ -1518,22 +1524,14 @@ export default function EditInventoryModal({
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      void deleteLatestTransaction(transaction)
+                                      setTransactionToDelete(transaction)
                                     }
                                     disabled={busy}
                                     className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-500 transition-colors hover:bg-red-50 disabled:opacity-50"
                                     title="Delete latest transaction"
                                     aria-label={`Delete latest transaction ${transaction.id}`}
                                   >
-                                    {deletingTransactionId ===
-                                    transaction.id ? (
-                                      <Loader2
-                                        size={15}
-                                        className="animate-spin"
-                                      />
-                                    ) : (
-                                      <Trash2 size={15} />
-                                    )}
+                                    <Trash2 size={15} />
                                   </button>
                                 ) : (
                                   <span className="inline-flex items-center gap-1.5 text-xs text-gray-400">
@@ -1567,6 +1565,18 @@ export default function EditInventoryModal({
             Close
           </button>
         </div>
+
+        <DeleteInventoryTransactionModal
+          transaction={transactionToDelete}
+          unit={itemForm.unit}
+          isDeleting={deletingTransactionId !== null}
+          onClose={() => {
+            if (deletingTransactionId === null) {
+              setTransactionToDelete(null);
+            }
+          }}
+          onConfirm={() => void deleteLatestTransaction()}
+        />
       </div>
     </div>
   );

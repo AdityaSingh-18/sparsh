@@ -289,7 +289,7 @@ export default function UsersTable({
                         className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-sm font-extrabold tracking-wide shadow-sm ring-2 ring-white ${avatarClass[user.role]}`}
                         aria-hidden="true"
                       >
-                        <User size={30} />
+                        <User size={24} />
                       </div>
 
                       <p className="max-w-[220px] text-[15px] truncate font-bold text-[#047857]">

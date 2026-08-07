@@ -24,6 +24,7 @@ import {
   BedDouble,
   UserPlus,
   HandPlatter,
+  PartyPopper,
   Image as ImageIcon,
   UsersRound,
   LockOpen,
@@ -82,6 +83,11 @@ const menuItems = [
     name: "Food Menu",
     icon: HandPlatter,
     path: "/dashboard/food",
+  },
+  {
+    name: "Party Menu",
+    icon: PartyPopper,
+    path: "/dashboard/party-menu",
   },
   {
     name: "Gallery",

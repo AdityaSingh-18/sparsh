@@ -3,19 +3,14 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { s3Client } from "@/lib/aws";
-
-import {
-  requirePermissionApi,
-} from "@/lib/auth/requirePermission";
+import { requirePermissionApi } from "@/lib/auth/requirePermission";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type RoomImageType = "cover" | "gallery";
 
-type RoomUploadAction =
-  | "add"
-  | "edit";
+type RoomUploadAction = "add" | "edit";
 
 const normalizeUploadAction = (
   value: FormDataEntryValue | null,
@@ -27,6 +22,7 @@ const normalizeUploadAction = (
   if (action === "add" || action === "edit") {
     return action;
   }
+
   return null;
 };
 
@@ -47,7 +43,9 @@ const normalizeImageType = (
   return null;
 };
 
-const sanitizeFileName = (fileName: string) => {
+const sanitizeFileName = (
+  fileName: string,
+) => {
   const cleanedName = fileName
     .trim()
     .toLowerCase()
@@ -58,9 +56,12 @@ const sanitizeFileName = (fileName: string) => {
   return cleanedName || "room-image";
 };
 
-export async function POST(request: Request) {
+export async function POST(
+  request: Request,
+) {
   try {
-    const formData = await request.formData();
+    const formData =
+      await request.formData();
 
     const uploadAction =
       normalizeUploadAction(
@@ -88,16 +89,20 @@ export async function POST(request: Request) {
       return authorization.response;
     }
 
-    const fileEntry = formData.get("file");
-    const imageType = normalizeImageType(
-      formData.get("type"),
-    );
+    const fileEntry =
+      formData.get("file");
+
+    const imageType =
+      normalizeImageType(
+        formData.get("type"),
+      );
 
     if (!(fileEntry instanceof File)) {
       return NextResponse.json(
         {
           success: false,
-          error: "Room image file is required.",
+          error:
+            "Room image file is required.",
         },
         { status: 400 },
       );
@@ -114,11 +119,14 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!fileEntry.type.startsWith("image/")) {
+    if (
+      !fileEntry.type.startsWith("image/")
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "Only image files can be uploaded.",
+          error:
+            "Only image files can be uploaded.",
         },
         { status: 400 },
       );
@@ -128,7 +136,8 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "The selected image file is empty.",
+          error:
+            "The selected image file is empty.",
         },
         { status: 400 },
       );
@@ -136,11 +145,20 @@ export async function POST(request: Request) {
 
     const bucketName =
       process.env.AWS_BUCKET_NAME;
-    const region = process.env.AWS_REGION;
 
-    if (!bucketName || !region) {
+    const region =
+      process.env.AWS_REGION;
+
+    const cloudFrontUrl =
+      process.env.CLOUDFRONT_URL;
+
+    if (
+      !bucketName ||
+      !region ||
+      !cloudFrontUrl
+    ) {
       throw new Error(
-        "AWS bucket configuration is missing.",
+        "AWS S3 or CloudFront configuration is missing.",
       );
     }
 
@@ -148,14 +166,18 @@ export async function POST(request: Request) {
       await fileEntry.arrayBuffer(),
     );
 
-    const safeFileName = sanitizeFileName(
-      fileEntry.name,
-    );
+    const safeFileName =
+      sanitizeFileName(
+        fileEntry.name,
+      );
 
-    const uniqueFileName = `${Date.now()}-${randomUUID()}-${safeFileName}`;
+    const uniqueFileName =
+      `${Date.now()}-${randomUUID()}-${safeFileName}`;
 
-    const key = `rooms/${imageType}/${uniqueFileName}`;
+    const key =
+      `rooms/${imageType}/${uniqueFileName}`;
 
+    // Upload the file to the private S3 bucket.
     await s3Client.send(
       new PutObjectCommand({
         Bucket: bucketName,
@@ -164,21 +186,37 @@ export async function POST(request: Request) {
         ContentType:
           fileEntry.type ||
           "application/octet-stream",
+
+        // Safe because every uploaded file gets a unique filename.
+        CacheControl:
+          "public, max-age=31536000, immutable",
       }),
     );
 
-    const fileUrl = `https://${bucketName}.s3.${region}.amazonaws.com/${key}`;
-
     /*
-     * This endpoint only uploads the image to AWS S3.
-     * It does not insert anything into gallery_images.
-     * The returned URL is stored in formData and is later
-     * saved in rooms.cover_image or rooms.gallery by the
-     * existing room POST/PUT APIs.
+     * Do not return the private S3 URL.
+     *
+     * The image is stored in S3 but served to
+     * users through CloudFront.
      */
+    const normalizedCloudFrontUrl =
+      cloudFrontUrl.startsWith("http://") ||
+      cloudFrontUrl.startsWith("https://")
+        ? cloudFrontUrl.replace(/\/+$/, "")
+        : `https://${cloudFrontUrl.replace(/\/+$/, "")}`;
+    
+    const encodedKey = key
+      .split("/")
+      .map(encodeURIComponent)
+      .join("/");
+
+    const fileUrl =
+      `${normalizedCloudFrontUrl}/${encodedKey}`;
+
     return NextResponse.json({
       success: true,
       url: fileUrl,
+      key,
       type: imageType,
     });
   } catch (error: unknown) {

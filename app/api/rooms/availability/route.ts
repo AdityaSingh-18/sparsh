@@ -1,121 +1,164 @@
-import type { RowDataPacket } from "mysql2";
 import { NextResponse } from "next/server";
-
 import { pool } from "@/lib/db";
-import {
-  requirePermissionApi,
-} from "@/lib/auth/requirePermission";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-type AvailableRoomRow = RowDataPacket & {
-  id: number;
-  room_name: string | null;
-  price: number | string | null;
-  max_adults: number | string | null;
-  max_children: number | string | null;
-  cleaning_status: string | null;
-  status: string | null;
-};
-
-const isValidDateValue = (value: string) => {
+const isValidDate = (value: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return false;
   }
 
-  const [year, month, day] = value.split("-").map(Number);
+  const [year, month, day] = value
+    .split("-")
+    .map(Number);
 
-  const parsedDate = new Date(Date.UTC(year, month - 1, day));
+  const date = new Date(
+    Date.UTC(
+      year,
+      month - 1,
+      day,
+    ),
+  );
 
   return (
-    parsedDate.getUTCFullYear() === year &&
-    parsedDate.getUTCMonth() === month - 1 &&
-    parsedDate.getUTCDate() === day
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
   );
 };
 
-export async function GET(request: Request) {
-  const authorization = 
-    await requirePermissionApi(
-      "bookings",
-      "view",
+const addOneDay = (value: string) => {
+  const [year, month, day] = value
+    .split("-")
+    .map(Number);
+
+  const date = new Date(
+    Date.UTC(
+      year,
+      month - 1,
+      day + 1,
+    ),
   );
 
-  if (!authorization.authorized) {
-    return authorization.response;
-  }
+  return [
+    date.getUTCFullYear(),
+    String(
+      date.getUTCMonth() + 1,
+    ).padStart(2, "0"),
+    String(
+      date.getUTCDate(),
+    ).padStart(2, "0"),
+  ].join("-");
+};
 
+export async function GET(req: Request) {
   try {
-    const { searchParams } = new URL(request.url);
+    const { searchParams } =
+      new URL(req.url);
 
-    const checkIn = (searchParams.get("in") || "").trim();
-    const checkOut = (searchParams.get("out") || "").trim();
-    const parsedBookingId = Number(searchParams.get("bookingId") || 0);
+    const checkIn = String(
+      searchParams.get("in") || "",
+    ).trim();
 
+    const checkOut = String(
+      searchParams.get("out") || "",
+    ).trim();
+
+    const bookingId = Number(
+      searchParams.get("bookingId") || 0,
+    );
+
+    /*
+     * Don't throw frontend errors while
+     * the user is changing dates.
+     */
     if (!checkIn || !checkOut) {
       return NextResponse.json(
         {
-          success: false,
-          error: "Check-in and checkout dates are required.",
+          success: true,
           rooms: [],
         },
-        { status: 400 },
+        {
+          headers: {
+            "Cache-Control":
+              "no-store, no-cache, must-revalidate",
+          },
+        },
       );
     }
 
-    if (!isValidDateValue(checkIn) || !isValidDateValue(checkOut)) {
+    if (
+      !isValidDate(checkIn) ||
+      !isValidDate(checkOut)
+    ) {
       return NextResponse.json(
         {
-          success: false,
-          error: "Invalid check-in or checkout date.",
+          success: true,
           rooms: [],
         },
-        { status: 400 },
+        {
+          headers: {
+            "Cache-Control":
+              "no-store, no-cache, must-revalidate",
+          },
+        },
       );
     }
 
+    /*
+     * Same day is valid:
+     *
+     * 07 -> 07 ✅
+     *
+     * Only:
+     *
+     * 07 -> 06 ❌
+     *
+     * The UI should prevent this anyway,
+     * so don't return a 400 error here.
+     */
     if (checkOut < checkIn) {
       return NextResponse.json(
         {
-          success: false,
-          error: "Checkout date cannot be before check-in date.",
+          success: true,
           rooms: [],
         },
-        { status: 400 },
+        {
+          headers: {
+            "Cache-Control":
+              "no-store, no-cache, must-revalidate",
+          },
+        },
       );
     }
 
     const excludedBookingId =
-      Number.isInteger(parsedBookingId) && parsedBookingId > 0
-        ? parsedBookingId
+      Number.isInteger(bookingId) &&
+      bookingId > 0
+        ? bookingId
         : 0;
 
     /*
-     * A room is returned only when:
+     * Same-day booking:
      *
-     * 1. Its operational status is Active.
-     * 2. Its cleaning status is Clean.
-     * 3. It has no overlapping blocking
-     *    reservation.
+     * stored as:
+     * 07 -> 07
      *
-     * Only Paid bookings that have not been
-     * checked out block room availability.
+     * but for overlap calculation:
+     * [07, 08)
      *
-     * Pending bookings remain selectable. Before a
-     * Pending booking is changed to Paid, the main
-     * bookings API locks the selected room rows and
-     * reruns this overlap check inside the payment
-     * transaction.
-     *
-     * Pending, Cancelled, Refunded, and Checked Out
-     * bookings do not block rooms here.
-     *
-     * While editing a booking, that booking is
-     * excluded from its own conflict check.
+     * This means the room is occupied on
+     * the 7th and available again on the 8th.
      */
-    const [rows] = await pool.query<AvailableRoomRow[]>(
-      `
+    const effectiveCheckOut =
+      checkOut === checkIn
+        ? addOneDay(checkOut)
+        : checkOut;
+
+    const [rows]: any =
+      await pool.query(
+        `
           SELECT
             r.*
 
@@ -126,19 +169,10 @@ export async function GET(request: Request) {
               TRIM(
                 COALESCE(
                   r.status,
-                  ''
+                  'active'
                 )
               )
             ) = 'active'
-
-            AND LOWER(
-              TRIM(
-                COALESCE(
-                  r.cleaning_status,
-                  ''
-                )
-              )
-            ) = 'clean'
 
             AND NOT EXISTS (
               SELECT 1
@@ -146,29 +180,26 @@ export async function GET(request: Request) {
               FROM room_bookings rb
 
               INNER JOIN bookings b
-                ON b.id =
-                  rb.booking_id
+                ON b.id = rb.booking_id
 
-              LEFT JOIN payments p
-                ON p.booking_id =
-                  rb.booking_id
+              INNER JOIN payments p
+                ON p.booking_id = rb.booking_id
 
               WHERE
                 rb.room_id = r.id
 
+                /*
+                 * Ignore current booking when editing.
+                 */
                 AND (
                   ? = 0
                   OR rb.booking_id != ?
                 )
 
-                AND rb.check_in_date < ?
-                AND rb.check_out_date > ?
-
-                AND COALESCE(
-                  rb.is_checked_out,
-                  0
-                ) = 0
-
+                /*
+                 * Pending bookings DO NOT
+                 * reserve rooms.
+                 */
                 AND LOWER(
                   TRIM(
                     COALESCE(
@@ -178,14 +209,53 @@ export async function GET(request: Request) {
                   )
                 ) = 'paid'
 
+                /*
+                 * Only confirmed active bookings
+                 * reserve rooms.
+                 */
                 AND LOWER(
                   TRIM(
                     COALESCE(
                       b.booking_status,
-                      'booked'
+                      ''
                     )
                   )
-                ) != 'checked out'
+                ) IN (
+                  'booked',
+                  'checked in'
+                )
+
+                /*
+                 * =================================
+                 * DATE OVERLAP
+                 * =================================
+                 *
+                 * Requested normal booking:
+                 * 07 -> 10 = [07,10)
+                 *
+                 * Requested same-day:
+                 * 07 -> 07 = [07,08)
+                 *
+                 * Existing same-day bookings
+                 * are treated the same way.
+                 */
+
+                AND rb.check_in_date < ?
+
+                AND (
+                  CASE
+                    WHEN
+                      rb.check_out_date <=
+                      rb.check_in_date
+
+                    THEN DATE_ADD(
+                      rb.check_in_date,
+                      INTERVAL 1 DAY
+                    )
+
+                    ELSE rb.check_out_date
+                  END
+                ) > ?
             )
 
           ORDER BY
@@ -195,24 +265,54 @@ export async function GET(request: Request) {
             r.room_no,
             r.id
         `,
-      [excludedBookingId, excludedBookingId, checkOut, checkIn],
+        [
+          excludedBookingId,
+          excludedBookingId,
+          effectiveCheckOut,
+          checkIn,
+        ],
+      );
+
+    /*
+     * This endpoint returns ONLY
+     * available rooms.
+     */
+    const rooms = rows.map(
+      (room: any) => ({
+        ...room,
+
+        id: Number(room.id),
+
+        name:
+          room.room_name ||
+          `Room ${room.room_no}`,
+
+        price: Number(
+          room.price || 0,
+        ),
+
+        base_price: Number(
+          room.price || 0,
+        ),
+
+        max_adults: Math.max(
+          Number(
+            room.max_adults ?? 2,
+          ) || 0,
+          0,
+        ),
+
+        max_children: Math.max(
+          Number(
+            room.max_children ?? 0,
+          ) || 0,
+          0,
+        ),
+
+        isBooked: false,
+        isOperational: true,
+      }),
     );
-
-    const rooms = rows.map((room) => ({
-      ...room,
-      id: Number(room.id),
-      status: "Active" as const,
-      name: room.room_name,
-      price: Number(room.price || 0),
-      base_price: Number(room.price || 0),
-      max_adults: Math.max(Number(room.max_adults ?? 2) || 0, 0),
-      max_children: Math.max(Number(room.max_children ?? 0) || 0, 0),
-
-      isBooked: false,
-      isOperational: true,
-      needsCleaning: false,
-      unavailableReason: null,
-    }));
 
     return NextResponse.json(
       {
@@ -221,12 +321,16 @@ export async function GET(request: Request) {
       },
       {
         headers: {
-          "Cache-Control": "no-store, no-cache, must-revalidate",
+          "Cache-Control":
+            "no-store, no-cache, must-revalidate",
         },
       },
     );
   } catch (error: unknown) {
-    console.error("GET Room Availability Error:", error);
+    console.error(
+      "GET Room Availability Error:",
+      error,
+    );
 
     return NextResponse.json(
       {
@@ -237,7 +341,9 @@ export async function GET(request: Request) {
             ? error.message
             : "Failed to fetch room availability.",
       },
-      { status: 500 },
+      {
+        status: 500,
+      },
     );
   }
 }

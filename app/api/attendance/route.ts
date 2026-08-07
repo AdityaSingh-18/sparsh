@@ -259,6 +259,7 @@ export async function GET(req: Request) {
           e.department,
           e.designation,
           e.profile_photo,
+          e.monthly_salary,
 
           COALESCE(
             NULLIF(TRIM(a.status), ''),

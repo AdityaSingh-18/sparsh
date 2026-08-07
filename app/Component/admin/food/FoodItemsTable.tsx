@@ -211,13 +211,13 @@ export default function FoodItemsTable({
             className="w-full cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
             aria-label="Filter food category"
           >
-            <option value="All">All Categories</option>
-            <option value="Breakfast">Breakfast</option>
-            <option value="Main Course">Main Course</option>
-            <option value="Snacks">Snacks</option>
-            <option value="Beverages">Beverages</option>
-            <option value="Dessert">Dessert</option>
-            <option value="Other">Other</option>
+ <option key="All" value="All">All Categories</option>
+            <option key="Breakfast" value="Breakfast">Breakfast</option>
+            <option key="Main Course" value="Main Course">Main Course</option>
+            <option key= "Snacks" value="Snacks">Snacks</option>
+            <option key="Beverages" value="Beverages">Beverages</option>
+            <option key="Dessert" value="Dessert">Dessert</option>
+            <option key="Other" value="Other">Other</option>
           </select>
         </div>
 

@@ -22,7 +22,7 @@ export const ToastProvider = () => {
   if (!toast) return null;
 
   return (
-    <div className={`fixed top-5 right-5 z-[9999] px-6 py-4 rounded-xl text-white font-semibold shadow-2xl transition-all ${toast.type === 'success' ? 'bg-[#0F2C23]' : 'bg-red-600'}`}>
+    <div className={`fixed top-5 text-sm max-w-sm right-5 z-[9999] px-6 py-4 rounded-xl text-white font-semibold shadow-2xl transition-all ${toast.type === 'success' ? 'bg-[#0F2C23]' : 'bg-red-600'}`}>
       {toast.message}
     </div>
   );
