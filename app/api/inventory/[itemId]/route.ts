@@ -1,21 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+
+import { requirePermissionApi } from "@/lib/auth/requirePermission";
 import { pool } from "@/lib/db";
 
-import {
-  requirePermissionApi,
-} from "@/lib/auth/requirePermission";
-
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 type RouteContext = {
   params: Promise<{
     itemId: string;
   }>;
-};
-
-const getItemId = async (context: RouteContext) => {
-  const { itemId: rawItemId } = await context.params;
-  return Number(rawItemId);
 };
 
 const INVENTORY_CATEGORIES = [
@@ -28,22 +22,12 @@ const INVENTORY_CATEGORIES = [
   "Others",
 ] as const;
 
-const INVENTORY_UNITS = [
-  "kg",
-  "gram",
-  "ltr",
-  "pack",
-  "piece",
-  "box",
-] as const;
+const INVENTORY_UNITS = ["kg", "gram", "ltr", "pack", "piece", "box"] as const;
 
-const getToday = () =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+const getItemId = async (context: RouteContext) => {
+  const { itemId: rawItemId } = await context.params;
+  return Number(rawItemId);
+};
 
 const cleanOptionalText = (value: unknown) => {
   const text = String(value ?? "").trim();
@@ -51,11 +35,7 @@ const cleanOptionalText = (value: unknown) => {
 };
 
 export async function GET(_request: NextRequest, context: RouteContext) {
-  const authorization =
-    await requirePermissionApi(
-      "inventory",
-      "view",
-    );
+  const authorization = await requirePermissionApi("inventory", "view");
 
   if (!authorization.authorized) {
     return authorization.response;
@@ -66,7 +46,10 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
     if (!Number.isInteger(itemId) || itemId <= 0) {
       return NextResponse.json(
-        { success: false, error: "Invalid item ID." },
+        {
+          success: false,
+          error: "Invalid item ID.",
+        },
         { status: 400 },
       );
     }
@@ -116,7 +99,10 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
     if (itemRows.length === 0) {
       return NextResponse.json(
-        { success: false, error: "Inventory item not found." },
+        {
+          success: false,
+          error: "Inventory item not found.",
+        },
         { status: 404 },
       );
     }
@@ -125,12 +111,24 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       `
         SELECT
           COALESCE(
-            SUM(CASE WHEN entry_type = 'IN' THEN quantity ELSE 0 END),
+            SUM(
+              CASE
+                WHEN entry_type = 'IN'
+                THEN quantity
+                ELSE 0
+              END
+            ),
             0
           ) AS total_received,
 
           COALESCE(
-            SUM(CASE WHEN entry_type = 'OUT' THEN quantity ELSE 0 END),
+            SUM(
+              CASE
+                WHEN entry_type = 'OUT'
+                THEN quantity
+                ELSE 0
+              END
+            ),
             0
           ) AS total_issued,
 
@@ -146,73 +144,91 @@ export async function GET(_request: NextRequest, context: RouteContext) {
             ),
             0
           ) AS total_stocked_value
+
         FROM stock_entries
         WHERE item_id = ?
       `,
       [itemId],
     );
 
+    const transactionSelect = `
+      SELECT
+        se.id,
+        se.entry_type,
+        se.quantity,
+        se.unit_price,
+        se.discount_amount,
+        se.total_amount,
+        se.invoice_no,
+        DATE_FORMAT(
+          se.transaction_date,
+          '%Y-%m-%d'
+        ) AS transaction_date,
+        se.created_by,
+        se.notes,
+        se.created_at,
+        se.supplier_name
+
+      FROM stock_entries se
+
+      WHERE se.item_id = ?
+    `;
+
+    const [latestTransactionRows]: any = await pool.query(
+      `
+          ${transactionSelect}
+          ORDER BY
+            se.transaction_date DESC,
+            se.id DESC
+          LIMIT 1
+        `,
+      [itemId],
+    );
+
     const [latestPurchaseRows]: any = await pool.query(
       `
-        SELECT
-          se.id,
-          DATE_FORMAT(se.transaction_date, '%Y-%m-%d') AS transaction_date,
-          se.quantity,
-          se.unit_price,
-          se.discount_amount,
-          se.total_amount,
-          se.invoice_no,
-          se.created_by,
-          se.notes,
-          s.id AS supplier_id,
-          s.name AS supplier_name,
-          s.supplier_code,
-          s.contact_person,
-          s.phone AS supplier_phone,
-          s.email AS supplier_email
-
-        FROM stock_entries se
-        LEFT JOIN suppliers s ON s.id = se.supplier_id
-
-        WHERE se.item_id = ?
-          AND se.entry_type = 'IN'
-
-        ORDER BY se.transaction_date DESC, se.id DESC
-        LIMIT 1
-      `,
+          ${transactionSelect}
+            AND se.entry_type = 'IN'
+          ORDER BY
+            se.transaction_date DESC,
+            se.id DESC
+          LIMIT 1
+        `,
       [itemId],
     );
 
     const [transactionRows]: any = await pool.query(
       `
-        SELECT
-          se.id,
-          se.entry_type,
-          se.quantity,
-          se.unit_price,
-          se.discount_amount,
-          se.total_amount,
-          se.invoice_no,
-          DATE_FORMAT(se.transaction_date, '%Y-%m-%d') AS transaction_date,
-          se.created_by,
-          se.notes,
-          se.created_at,
-          s.name AS supplier_name
-
-        FROM stock_entries se
-        LEFT JOIN suppliers s ON s.id = se.supplier_id
-
-        WHERE se.item_id = ?
-
-        ORDER BY se.transaction_date DESC, se.id DESC
-        LIMIT 50
-      `,
+          ${transactionSelect}
+          ORDER BY
+            se.transaction_date DESC,
+            se.id DESC
+          LIMIT 50
+        `,
       [itemId],
     );
 
     const item = itemRows[0];
     const summary = summaryRows[0] || {};
+    const latestTransaction = latestTransactionRows[0] || null;
     const latestPurchase = latestPurchaseRows[0] || null;
+
+    const mapTransaction = (row: any, isLatest: boolean) => ({
+      id: Number(row.id),
+      entryType: row.entry_type,
+      quantity: Number(row.quantity || 0),
+      unitPrice: Number(row.unit_price || 0),
+      discountAmount: Number(row.discount_amount || 0),
+      totalAmount:
+        row.entry_type === "IN" ? Number(row.total_amount || 0) : null,
+      invoiceNo: row.invoice_no || "—",
+      transactionDate: row.transaction_date,
+      createdAt: row.created_at,
+      createdBy: row.created_by || "—",
+      notes: row.notes || "",
+      supplierName: row.supplier_name || "—",
+      isLatest,
+    });
 
     return NextResponse.json({
       success: true,
@@ -241,47 +257,20 @@ export async function GET(_request: NextRequest, context: RouteContext) {
         totalStockedValue: Number(summary.total_stocked_value || 0),
       },
 
-      latestPurchase: latestPurchase
-        ? {
-            id: Number(latestPurchase.id),
-            transactionDate: latestPurchase.transaction_date,
-            quantity: Number(latestPurchase.quantity || 0),
-            unitPrice: Number(latestPurchase.unit_price || 0),
-            discountAmount: Number(latestPurchase.discount_amount || 0),
-            totalAmount: Number(latestPurchase.total_amount || 0),
-            invoiceNo: latestPurchase.invoice_no || "—",
-            createdBy: latestPurchase.created_by || "—",
-            notes: latestPurchase.notes || "",
-            supplier: latestPurchase.supplier_id
-              ? {
-                  id: Number(latestPurchase.supplier_id),
-                  name: latestPurchase.supplier_name,
-                  supplierCode: latestPurchase.supplier_code,
-                  contactPerson: latestPurchase.contact_person,
-                  phone: latestPurchase.supplier_phone,
-                  email: latestPurchase.supplier_email,
-                }
-              : null,
-          }
+      latestTransaction: latestTransaction
+        ? mapTransaction(latestTransaction, true)
         : null,
 
-      transactions: transactionRows.map((row: any) => ({
-        id: Number(row.id),
-        entryType: row.entry_type,
-        quantity: Number(row.quantity || 0),
-        unitPrice: Number(row.unit_price || 0),
-        discountAmount: Number(row.discount_amount || 0),
-        totalAmount:
-          row.entry_type === "IN"
-            ? Number(row.total_amount || 0)
-            : null,
-        invoiceNo: row.invoice_no || "—",
-        transactionDate: row.transaction_date,
-        createdAt: row.created_at,
-        createdBy: row.created_by || "—",
-        notes: row.notes || "",
-        supplierName: row.supplier_name || "—",
-      })),
+      latestPurchase: latestPurchase
+        ? mapTransaction(
+            latestPurchase,
+            Number(latestPurchase.id) === Number(latestTransaction?.id),
+          )
+        : null,
+
+      transactions: transactionRows.map((row: any) =>
+        mapTransaction(row, Number(row.id) === Number(latestTransaction?.id)),
+      ),
     });
   } catch (error: any) {
     console.error("GET Inventory Item Details Error:", error);
@@ -297,23 +286,23 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 }
 
 export async function PUT(request: NextRequest, context: RouteContext) {
-  const authorization =
-    await requirePermissionApi(
-      "inventory",
-      "edit",
-    );
+  const authorization = await requirePermissionApi("inventory", "edit");
 
   if (!authorization.authorized) {
     return authorization.response;
   }
 
   let connection;
+
   try {
     const itemId = await getItemId(context);
 
     if (!Number.isInteger(itemId) || itemId <= 0) {
       return NextResponse.json(
-        { success: false, error: "Invalid item ID." },
+        {
+          success: false,
+          error: "Invalid item ID.",
+        },
         { status: 400 },
       );
     }
@@ -326,20 +315,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     const unit = String(data.unit || "").trim();
     const brand = cleanOptionalText(data.brand);
     const barcode = cleanOptionalText(data.barcode);
-    const changedBy = cleanOptionalText(data.changedBy);
-    const currentStock = Number(data.currentStock);
     const minStockLevel = Number(data.minStockLevel);
-
-    const latestTransactionId = Number(data.latestTransactionId || 0);
-    const supplierId = data.supplierId ? Number(data.supplierId) : null;
-    const invoiceNo = cleanOptionalText(data.invoiceNo);
-    const transactionDate = String(data.transactionDate || "").trim();
-    const transactionQuantity = Number(data.quantity);
-    const unitPrice = Number(data.unitPrice);
-    const discountAmount = Number(data.discount || 0);
-    const transactionCreatedBy = cleanOptionalText(data.createdBy);
-    const notes = cleanOptionalText(data.notes);
-    const today = getToday();
 
     if (!name || !itemCode || !category || !unit) {
       return NextResponse.json(
@@ -365,25 +341,11 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       );
     }
 
-    if (
-      !INVENTORY_UNITS.includes(
-        unit as (typeof INVENTORY_UNITS)[number],
-      )
-    ) {
+    if (!INVENTORY_UNITS.includes(unit as (typeof INVENTORY_UNITS)[number])) {
       return NextResponse.json(
         {
           success: false,
           error: "Please select a valid inventory unit.",
-        },
-        { status: 400 },
-      );
-    }
-
-    if (!Number.isFinite(currentStock) || currentStock < 0) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Current stock must be zero or greater.",
         },
         { status: 400 },
       );
@@ -399,105 +361,40 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const hasLatestTransaction =
-      Number.isInteger(latestTransactionId) && latestTransactionId > 0;
-
-    if (hasLatestTransaction) {
-      if (!transactionDate) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Latest stock-up transaction date is required.",
-          },
-          { status: 400 },
-        );
-      }
-
-      if (transactionDate > today) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Transaction date cannot be in the future.",
-          },
-          { status: 400 },
-        );
-      }
-
-      if (
-        !Number.isFinite(transactionQuantity) ||
-        transactionQuantity <= 0
-      ) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Transaction quantity must be greater than zero.",
-          },
-          { status: 400 },
-        );
-      }
-
-      if (!Number.isFinite(unitPrice) || unitPrice < 0) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Unit price cannot be negative.",
-          },
-          { status: 400 },
-        );
-      }
-
-      if (!Number.isFinite(discountAmount) || discountAmount < 0) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Discount cannot be negative.",
-          },
-          { status: 400 },
-        );
-      }
-
-      if (discountAmount > transactionQuantity * unitPrice) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Discount cannot exceed the transaction gross amount.",
-          },
-          { status: 400 },
-        );
-      }
-    }
-
     connection = await pool.getConnection();
     await connection.beginTransaction();
 
-    const [currentRows]: any = await connection.execute(
+    const [itemRows]: any = await connection.execute(
       `
-        SELECT id, current_stock
-        FROM items
-        WHERE id = ?
-        LIMIT 1
-        FOR UPDATE
-      `,
+          SELECT id, current_stock
+          FROM items
+          WHERE id = ?
+          LIMIT 1
+          FOR UPDATE
+        `,
       [itemId],
     );
 
-    if (currentRows.length === 0) {
+    if (itemRows.length === 0) {
       await connection.rollback();
 
       return NextResponse.json(
-        { success: false, error: "Inventory item not found." },
+        {
+          success: false,
+          error: "Inventory item not found.",
+        },
         { status: 404 },
       );
     }
 
     const [codeRows]: any = await connection.execute(
       `
-        SELECT id
-        FROM items
-        WHERE item_code = ?
-          AND id != ?
-        LIMIT 1
-      `,
+          SELECT id
+          FROM items
+          WHERE item_code = ?
+            AND id != ?
+          LIMIT 1
+        `,
       [itemCode, itemId],
     );
 
@@ -516,12 +413,12 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     if (barcode) {
       const [barcodeRows]: any = await connection.execute(
         `
-          SELECT id
-          FROM items
-          WHERE barcode = ?
-            AND id != ?
-          LIMIT 1
-        `,
+            SELECT id
+            FROM items
+            WHERE barcode = ?
+              AND id != ?
+            LIMIT 1
+          `,
         [barcode, itemId],
       );
 
@@ -538,121 +435,6 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       }
     }
 
-    if (supplierId !== null) {
-      const [supplierRows]: any = await connection.execute(
-        `
-          SELECT id
-          FROM suppliers
-          WHERE id = ?
-            AND is_active = 1
-          LIMIT 1
-        `,
-        [supplierId],
-      );
-
-      if (supplierRows.length === 0) {
-        await connection.rollback();
-
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Selected supplier does not exist.",
-          },
-          { status: 400 },
-        );
-      }
-    }
-
-    const previousStock = Number(currentRows[0].current_stock || 0);
-    let transactionQuantityDifference = 0;
-
-    if (hasLatestTransaction) {
-      const [transactionRows]: any = await connection.execute(
-        `
-          SELECT id, quantity
-          FROM stock_entries
-          WHERE id = ?
-            AND item_id = ?
-            AND entry_type = 'IN'
-          LIMIT 1
-          FOR UPDATE
-        `,
-        [latestTransactionId, itemId],
-      );
-
-      if (transactionRows.length === 0) {
-        await connection.rollback();
-
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Latest stock-up transaction was not found.",
-          },
-          { status: 404 },
-        );
-      }
-
-      const previousTransactionQuantity = Number(
-        transactionRows[0].quantity || 0,
-      );
-
-      transactionQuantityDifference =
-        transactionQuantity - previousTransactionQuantity;
-
-      const totalAmount =
-        transactionQuantity * unitPrice - discountAmount;
-
-      await connection.execute(
-        `
-          UPDATE stock_entries
-          SET
-            supplier_id = ?,
-            quantity = ?,
-            unit_price = ?,
-            discount_amount = ?,
-            total_amount = ?,
-            invoice_no = ?,
-            transaction_date = ?,
-            created_by = ?,
-            notes = ?
-          WHERE id = ?
-            AND item_id = ?
-        `,
-        [
-          supplierId,
-          transactionQuantity,
-          unitPrice,
-          discountAmount,
-          totalAmount,
-          invoiceNo,
-          transactionDate,
-          transactionCreatedBy,
-          notes,
-          latestTransactionId,
-          itemId,
-        ],
-      );
-    }
-
-    const stockAfterTransactionEdit =
-      previousStock + transactionQuantityDifference;
-
-    if (stockAfterTransactionEdit < -0.000001) {
-      await connection.rollback();
-
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            "The latest transaction quantity cannot be reduced this far because current stock would become negative.",
-        },
-        { status: 409 },
-      );
-    }
-
-    const manualStockDifference =
-      currentStock - stockAfterTransactionEdit;
-
     await connection.execute(
       `
         UPDATE items
@@ -663,89 +445,27 @@ export async function PUT(request: NextRequest, context: RouteContext) {
           unit = ?,
           brand = ?,
           barcode = ?,
-          current_stock = ?,
           min_stock_level = ?,
           updated_at = NOW()
         WHERE id = ?
       `,
-      [
-        itemCode,
-        name,
-        category,
-        unit,
-        brand,
-        barcode,
-        currentStock,
-        minStockLevel,
-        itemId,
-      ],
+      [itemCode, name, category, unit, brand, barcode, minStockLevel, itemId],
     );
-
-    if (Math.abs(manualStockDifference) > 0.000001) {
-      const [priceRows]: any = await connection.execute(
-        `
-          SELECT unit_price
-          FROM stock_entries
-          WHERE item_id = ?
-            AND entry_type = 'IN'
-          ORDER BY transaction_date DESC, id DESC
-          LIMIT 1
-        `,
-        [itemId],
-      );
-
-      const latestUnitPrice = Number(priceRows[0]?.unit_price || 0);
-      const adjustmentQuantity = Math.abs(manualStockDifference);
-      const entryType = manualStockDifference > 0 ? "IN" : "OUT";
-      const adjustmentTotal =
-        entryType === "IN"
-          ? adjustmentQuantity * latestUnitPrice
-          : 0;
-
-      await connection.execute(
-        `
-          INSERT INTO stock_entries
-          (
-            item_id,
-            supplier_id,
-            entry_type,
-            quantity,
-            unit_price,
-            discount_amount,
-            total_amount,
-            invoice_no,
-            transaction_date,
-            created_by,
-            notes
-          )
-          VALUES (?, NULL, ?, ?, ?, 0, ?, NULL, ?, ?, ?)
-        `,
-        [
-          itemId,
-          entryType,
-          adjustmentQuantity,
-          latestUnitPrice,
-          adjustmentTotal,
-          today,
-          changedBy,
-          `Manual stock adjustment from ${stockAfterTransactionEdit} to ${currentStock}.`,
-        ],
-      );
-    }
 
     await connection.commit();
 
-    const status =
-      currentStock <= 0
-        ? "Out of Stock"
-        : currentStock <= minStockLevel
-          ? "Low Stock"
-          : "In Stock";
+    const currentStock = Number(itemRows[0].current_stock || 0);
 
     return NextResponse.json({
       success: true,
-      message: "Inventory item and latest stock-up transaction updated.",
-      status,
+      message: "Inventory item details updated successfully.",
+      currentStock,
+      status:
+        currentStock <= 0
+          ? "Out of Stock"
+          : currentStock <= minStockLevel
+            ? "Low Stock"
+            : "In Stock",
     });
   } catch (error: any) {
     if (connection) {
@@ -766,27 +486,19 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       { status: 500 },
     );
   } finally {
-    if (connection) {
-      connection.release();
-    }
+    connection?.release();
   }
 }
 
-export async function DELETE(
-  _request: NextRequest,
-  context: RouteContext,
-) {
-  const authorization =
-    await requirePermissionApi(
-      "inventory",
-      "delete",
-    );
+export async function DELETE(_request: NextRequest, context: RouteContext) {
+  const authorization = await requirePermissionApi("inventory", "delete");
 
   if (!authorization.authorized) {
     return authorization.response;
   }
 
   let connection;
+
   try {
     const itemId = await getItemId(context);
 
@@ -805,12 +517,12 @@ export async function DELETE(
 
     const [itemRows]: any = await connection.execute(
       `
-        SELECT id, name, item_code
-        FROM items
-        WHERE id = ?
-        LIMIT 1
-        FOR UPDATE
-      `,
+          SELECT id, name, item_code
+          FROM items
+          WHERE id = ?
+          LIMIT 1
+          FOR UPDATE
+        `,
       [itemId],
     );
 
@@ -834,7 +546,7 @@ export async function DELETE(
       [itemId],
     );
 
-    const [deleteResult]: any = await connection.execute(
+    await connection.execute(
       `
         DELETE FROM items
         WHERE id = ?
@@ -842,24 +554,11 @@ export async function DELETE(
       [itemId],
     );
 
-    if (deleteResult.affectedRows === 0) {
-      await connection.rollback();
-
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Inventory item not found.",
-        },
-        { status: 404 },
-      );
-    }
-
     await connection.commit();
 
     return NextResponse.json({
       success: true,
-      message:
-        "Inventory item and stock history deleted successfully.",
+      message: "Inventory item and stock history deleted successfully.",
       deletedItem: {
         id: itemId,
         name: itemRows[0].name,
@@ -871,7 +570,7 @@ export async function DELETE(
       try {
         await connection.rollback();
       } catch {
-        // Preserve the original database error.
+        // Preserve the original error.
       }
     }
 
@@ -891,8 +590,6 @@ export async function DELETE(
       { status: isReferenced ? 409 : 500 },
     );
   } finally {
-    if (connection) {
-      connection.release();
-    }
+    connection?.release();
   }
 }

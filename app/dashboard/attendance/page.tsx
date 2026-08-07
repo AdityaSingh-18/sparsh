@@ -223,25 +223,25 @@ export default function AttendanceList() {
           const currentStatus = employee.attendance_status || "Not Marked";
 
           return {
-  id: employee.employee_code,
-  dbId: String(employee.id),
-  name: employee.full_name,
-  dept: employee.department || employee.designation || "—",
+            id: employee.employee_code,
+            dbId: String(employee.id),
+            name: employee.full_name,
+            dept: employee.department || employee.designation || "—",
 
-  checkIn: formatTimeForDisplay(employee.check_in),
-  checkOut: formatTimeForDisplay(employee.check_out),
+            checkIn: formatTimeForDisplay(employee.check_in),
+            checkOut: formatTimeForDisplay(employee.check_out),
 
-  hours:
-    currentStatus === "Present" ||
-    currentStatus === "Half Day"
-      ? calculateWorkingHours(
-          employee.check_in,
-          employee.check_out,
-        )
-      : "—",
+            hours:
+              currentStatus === "Present" ||
+              currentStatus === "Half Day"
+                ? calculateWorkingHours(
+                    employee.check_in,
+                    employee.check_out,
+                  )
+                : "—",
 
-  status: currentStatus,
-};
+            status: currentStatus,
+          };
         },
       );
 

@@ -228,7 +228,7 @@ export default function Dashboard() {
             size={32}
             className="mx-auto mb-3 animate-spin text-[#0F2C23]"
           />
-          <p className="text-sm font-bold text-gray-700">
+          <p className="text-sm font-bold text-gray-500 animate-pulse">
             Loading dashboard data...
           </p>
         </div>

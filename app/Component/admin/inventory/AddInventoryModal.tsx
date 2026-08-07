@@ -16,16 +16,10 @@ import {
 } from "lucide-react";
 import { showToast } from "../../ui/Toast";
 
-type AddInventoryModalProps = {
+type AddStockModalProps = {
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
-};
-
-type SupplierOption = {
-  id: number;
-  name: string;
-  supplierCode: string;
 };
 
 const getToday = () =>
@@ -36,13 +30,10 @@ const getToday = () =>
     day: "2-digit",
   }).format(new Date());
 
-/* const formatDate = (value: string | null) => {
+const formatDate = (value: string | null) => {
   if (!value) return "—";
 
-  const [year, month, day] = String(value)
-    .slice(0, 10)
-    .split("-")
-    .map(Number);
+  const [year, month, day] = String(value).slice(0, 10).split("-").map(Number);
 
   if (!year || !month || !day) return "—";
 
@@ -51,7 +42,7 @@ const getToday = () =>
     month: "short",
     year: "numeric",
   });
-}; */
+};
 
 type InventoryDatePickerProps = {
   value: string;
@@ -183,11 +174,7 @@ function InventoryDatePicker({
   const changeMonth = (offset: number) => {
     setViewDate(
       (previous) =>
-        new Date(
-          previous.getFullYear(),
-          previous.getMonth() + offset,
-          1,
-        ),
+        new Date(previous.getFullYear(), previous.getMonth() + offset, 1),
     );
   };
 
@@ -204,10 +191,7 @@ function InventoryDatePicker({
         aria-expanded={isOpen}
         aria-label={ariaLabel}
       >
-        <CalendarDays
-          size={17}
-          className="shrink-0 text-[#b89565]"
-        />
+        <CalendarDays size={17} className="shrink-0 text-[#b89565]" />
 
         <span className="min-w-0 flex-1 truncate font-medium text-gray-700">
           {formatPickerDate(value)}
@@ -323,14 +307,7 @@ const INVENTORY_CATEGORIES = [
   "Others",
 ] as const;
 
-const INVENTORY_UNITS = [
-  "kg",
-  "gram",
-  "ltr",
-  "pack",
-  "piece",
-  "box",
-] as const;
+const INVENTORY_UNITS = ["kg", "gram", "ltr", "pack", "piece", "box"] as const;
 
 const initialFormData = {
   itemName: "",
@@ -340,7 +317,7 @@ const initialFormData = {
   brand: "",
   barcode: "",
   minStockLevel: "0",
-  supplierId: "",
+  supplierName: "",
   invoiceNo: "",
   transactionDate: getToday(),
   quantity: "",
@@ -350,15 +327,12 @@ const initialFormData = {
   notes: "",
 };
 
-export default function AddInventoryModal({
+export default function AddStockModal({
   isOpen,
   onClose,
   onSaved,
-}: AddInventoryModalProps) {
+}: AddStockModalProps) {
   const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingSuppliers, setIsLoadingSuppliers] = useState(false);
-  const [suppliers, setSuppliers] = useState<SupplierOption[]>([]);
-  const [supplierSearch, setSupplierSearch] = useState("");
   const [formData, setFormData] = useState(initialFormData);
 
   const quantity = Number(formData.quantity || 0);
@@ -368,47 +342,8 @@ export default function AddInventoryModal({
   const totalAmount = Math.max(grossAmount - discount, 0);
 
   useEffect(() => {
-    if (!isOpen) return;
-
-    const fetchSuppliers = async () => {
-      setIsLoadingSuppliers(true);
-
-      try {
-        const response = await fetch("/api/inventory/suppliers", {
-          cache: "no-store",
-        });
-
-        const responseText = await response.text();
-        let result: any;
-
-        try {
-          result = JSON.parse(responseText);
-        } catch {
-          throw new Error(
-            "Supplier API returned HTML instead of JSON",
-          );
-        }
-
-        if (!response.ok || !result.success) {
-          throw new Error(result.error || "Failed to fetch suppliers.");
-        }
-
-        setSuppliers(Array.isArray(result.data) ? result.data : []);
-      } catch (error) {
-        console.error("Supplier fetch error:", error);
-        setSuppliers([]);
-      } finally {
-        setIsLoadingSuppliers(false);
-      }
-    };
-
-    fetchSuppliers();
-  }, [isOpen]);
-
-  useEffect(() => {
     if (!isOpen) {
       setFormData(initialFormData);
-      setSupplierSearch("");
     }
   }, [isOpen]);
 
@@ -425,28 +360,9 @@ export default function AddInventoryModal({
     }));
   };
 
-  const handleSupplierInputChange = (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const value = event.target.value;
-    setSupplierSearch(value);
-
-    const selectedSupplier = suppliers.find(
-      (supplier) =>
-        value === supplier.name ||
-        value === `${supplier.name} (${supplier.supplierCode})`,
-    );
-
-    setFormData((previous) => ({
-      ...previous,
-      supplierId: selectedSupplier ? String(selectedSupplier.id) : "",
-    }));
-  };
-
   const handleClose = () => {
     if (isLoading) return;
     setFormData(initialFormData);
-    setSupplierSearch("");
     onClose();
   };
 
@@ -481,11 +397,14 @@ export default function AddInventoryModal({
 
       showToast("Stock added successfully.", "success");
       setFormData(initialFormData);
-      setSupplierSearch("");
       onSaved();
     } catch (error) {
       console.error("Add stock error:", error);
-      showToast("Failed to add stock.", "error");
+
+      showToast(
+        error instanceof Error ? error.message : "Failed to add stock.",
+        "error",
+      );
     } finally {
       setIsLoading(false);
     }
@@ -493,7 +412,8 @@ export default function AddInventoryModal({
 
   if (!isOpen) return null;
 
-  const inputClass = "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/15";
+  const inputClass =
+    "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/15";
 
   return (
     <div
@@ -681,26 +601,13 @@ export default function AddInventoryModal({
                   </label>
                   <input
                     type="text"
-                    list="inventory-supplier-options"
-                    value={supplierSearch}
-                    onChange={handleSupplierInputChange}
-                    disabled={isLoadingSuppliers}
-                    placeholder={
-                      isLoadingSuppliers
-                        ? "Loading suppliers..."
-                        : "Enter supplier name"
-                    }
+                    name="supplierName"
+                    value={formData.supplierName}
+                    onChange={handleChange}
+                    maxLength={255}
+                    placeholder="Enter supplier name"
                     className={inputClass}
                   />
-
-                  <datalist id="inventory-supplier-options">
-                    {suppliers.map((supplier) => (
-                      <option
-                        key={supplier.id}
-                        value={`${supplier.name} (${supplier.supplierCode})`}
-                      />
-                    ))}
-                  </datalist>
                 </div>
 
                 <div>
@@ -829,9 +736,7 @@ export default function AddInventoryModal({
             <section className="rounded-2xl border border-gray-100 bg-white p-5 sm:p-6 shadow-sm">
               <div className="flex items-center gap-3 mb-4">
                 <FileText size={18} className="text-[#b89565]" />
-                <h3 className="text-base font-bold text-[#0F2C23]">
-                  Notes
-                </h3>
+                <h3 className="text-base font-bold text-[#0F2C23]">Notes</h3>
               </div>
 
               <textarea

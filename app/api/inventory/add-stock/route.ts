@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 
-import {
-  requirePermissionApi,
-} from "@/lib/auth/requirePermission";
+import { requirePermissionApi } from "@/lib/auth/requirePermission";
 
 export const dynamic = "force-dynamic";
 
@@ -30,27 +28,17 @@ const INVENTORY_CATEGORIES = [
   "Others",
 ] as const;
 
-const INVENTORY_UNITS = [
-  "kg",
-  "gram",
-  "ltr",
-  "pack",
-  "piece",
-  "box",
-] as const;
+const INVENTORY_UNITS = ["kg", "gram", "ltr", "pack", "piece", "box"] as const;
 
 export async function POST(request: NextRequest) {
-  const authorization =
-    await requirePermissionApi(
-      "inventory",
-      "add",
-    );
+  const authorization = await requirePermissionApi("inventory", "add");
 
   if (!authorization.authorized) {
     return authorization.response;
   }
 
   let connection;
+
   try {
     const data = await request.json();
 
@@ -60,7 +48,7 @@ export async function POST(request: NextRequest) {
     const unit = String(data.unit || "").trim();
     const brand = cleanOptionalText(data.brand);
     const barcode = cleanOptionalText(data.barcode);
-    const supplierId = data.supplierId ? Number(data.supplierId) : null;
+    const supplierName = cleanOptionalText(data.supplierName);
     const invoiceNo = cleanOptionalText(data.invoiceNo);
     const transactionDate = String(data.transactionDate || "").trim();
     const createdBy = cleanOptionalText(data.createdBy);
@@ -96,11 +84,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (
-      !INVENTORY_UNITS.includes(
-        unit as (typeof INVENTORY_UNITS)[number],
-      )
-    ) {
+    if (!INVENTORY_UNITS.includes(unit as (typeof INVENTORY_UNITS)[number])) {
       return NextResponse.json(
         {
           success: false,
@@ -186,31 +170,6 @@ export async function POST(request: NextRequest) {
 
     connection = await pool.getConnection();
     await connection.beginTransaction();
-
-    if (supplierId !== null) {
-      const [supplierRows]: any = await connection.execute(
-        `
-          SELECT id
-          FROM suppliers
-          WHERE id = ?
-            AND is_active = 1
-          LIMIT 1
-        `,
-        [supplierId],
-      );
-
-      if (supplierRows.length === 0) {
-        await connection.rollback();
-
-        return NextResponse.json(
-          {
-            success: false,
-            message: "Selected supplier does not exist.",
-          },
-          { status: 400 },
-        );
-      }
-    }
 
     const [itemRows]: any = await connection.execute(
       `
@@ -346,7 +305,7 @@ export async function POST(request: NextRequest) {
         INSERT INTO stock_entries
         (
           item_id,
-          supplier_id,
+          supplier_name,
           entry_type,
           quantity,
           unit_price,
@@ -361,7 +320,7 @@ export async function POST(request: NextRequest) {
       `,
       [
         itemId,
-        supplierId,
+        supplierName,
         quantity,
         unitPrice,
         discountAmount,

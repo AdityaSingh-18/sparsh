@@ -411,6 +411,7 @@ const InventoryDashboard = () => {
         <EditInventoryModal
           isOpen={editItemId !== null}
           itemId={editItemId}
+          canDeleteTransactions={canDelete}
           onClose={() => setEditItemId(null)}
           onSaved={() => {
             setEditItemId(null);

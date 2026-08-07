@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { pool } from "@/lib/db";
 
-import {
-  requirePermissionApi,
-} from "@/lib/auth/requirePermission";
+import { requirePermissionApi } from "@/lib/auth/requirePermission";
+import { pool } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -29,16 +27,12 @@ const getToday = () =>
   }).format(new Date());
 
 export async function GET(request: NextRequest) {
-  const authorization =
-    await requirePermissionApi(
-      "inventory",
-      "view",
-    );
+  const authorization = await requirePermissionApi("inventory", "view");
 
   if (!authorization.authorized) {
     return authorization.response;
   }
-  
+
   try {
     const { searchParams } = new URL(request.url);
 
@@ -61,9 +55,7 @@ export async function GET(request: NextRequest) {
     const requestedToDate = searchParams.get("toDate") || "";
     const today = getToday();
     const toDate =
-      requestedToDate && requestedToDate > today
-        ? today
-        : requestedToDate;
+      requestedToDate && requestedToDate > today ? today : requestedToDate;
 
     if (fromDate && fromDate > today) {
       return NextResponse.json(
@@ -85,28 +77,58 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const stockConditions = ["se.entry_type = 'IN'"];
-    const stockValues: string[] = [];
+    const transactionConditions = ["1 = 1"];
+    const transactionValues: string[] = [];
 
     if (fromDate) {
-      stockConditions.push("se.transaction_date >= ?");
-      stockValues.push(fromDate);
+      transactionConditions.push("se.transaction_date >= ?");
+      transactionValues.push(fromDate);
     }
 
     if (toDate) {
-      stockConditions.push("se.transaction_date <= ?");
-      stockValues.push(toDate);
+      transactionConditions.push("se.transaction_date <= ?");
+      transactionValues.push(toDate);
     }
 
-    const stockSummarySql = `
+    const transactionSummarySql = `
       SELECT
         se.item_id,
         MAX(se.transaction_date) AS last_transaction_date,
-        SUM(COALESCE(se.quantity, 0)) AS total_received_quantity,
-        SUM(COALESCE(se.discount_amount, 0)) AS total_discount_amount,
-        SUM(COALESCE(se.total_amount, 0)) AS total_stocked_value
+
+        SUM(
+          CASE
+            WHEN se.entry_type = 'IN'
+            THEN COALESCE(se.quantity, 0)
+            ELSE 0
+          END
+        ) AS total_received_quantity,
+
+        SUM(
+          CASE
+            WHEN se.entry_type = 'OUT'
+            THEN COALESCE(se.quantity, 0)
+            ELSE 0
+          END
+        ) AS total_issued_quantity,
+
+        SUM(
+          CASE
+            WHEN se.entry_type = 'IN'
+            THEN COALESCE(se.discount_amount, 0)
+            ELSE 0
+          END
+        ) AS total_discount_amount,
+
+        SUM(
+          CASE
+            WHEN se.entry_type = 'IN'
+            THEN COALESCE(se.total_amount, 0)
+            ELSE 0
+          END
+        ) AS total_stocked_value
+
       FROM stock_entries se
-      WHERE ${stockConditions.join(" AND ")}
+      WHERE ${transactionConditions.join(" AND ")}
       GROUP BY se.item_id
     `;
 
@@ -155,88 +177,86 @@ export async function GET(request: NextRequest) {
     }
 
     const whereSql =
-      itemConditions.length > 0
-        ? `WHERE ${itemConditions.join(" AND ")}`
-        : "";
+      itemConditions.length > 0 ? `WHERE ${itemConditions.join(" AND ")}` : "";
 
-    const queryValues = [...stockValues, ...itemValues];
+    const queryValues = [...transactionValues, ...itemValues];
 
     const [statsRows]: any = await pool.query(
       `
-        SELECT
-          COUNT(i.id) AS totalItems,
+          SELECT
+            COUNT(i.id) AS totalItems,
 
-          COALESCE(
-            SUM(
-              CASE
-                WHEN COALESCE(i.current_stock, 0) >
-                     COALESCE(i.min_stock_level, 0)
-                THEN 1
-                ELSE 0
-              END
-            ),
-            0
-          ) AS inStock,
+            COALESCE(
+              SUM(
+                CASE
+                  WHEN COALESCE(i.current_stock, 0) >
+                       COALESCE(i.min_stock_level, 0)
+                  THEN 1
+                  ELSE 0
+                END
+              ),
+              0
+            ) AS inStock,
 
-          COALESCE(
-            SUM(
-              CASE
-                WHEN COALESCE(i.current_stock, 0) > 0
-                  AND COALESCE(i.current_stock, 0) <=
-                      COALESCE(i.min_stock_level, 0)
-                THEN 1
-                ELSE 0
-              END
-            ),
-            0
-          ) AS lowStock,
+            COALESCE(
+              SUM(
+                CASE
+                  WHEN COALESCE(i.current_stock, 0) > 0
+                    AND COALESCE(i.current_stock, 0) <=
+                        COALESCE(i.min_stock_level, 0)
+                  THEN 1
+                  ELSE 0
+                END
+              ),
+              0
+            ) AS lowStock,
 
-          COALESCE(
-            SUM(
-              CASE
-                WHEN COALESCE(i.current_stock, 0) <= 0
-                THEN 1
-                ELSE 0
-              END
-            ),
-            0
-          ) AS outOfStock,
+            COALESCE(
+              SUM(
+                CASE
+                  WHEN COALESCE(i.current_stock, 0) <= 0
+                  THEN 1
+                  ELSE 0
+                END
+              ),
+              0
+            ) AS outOfStock,
 
-          COALESCE(
-            SUM(stock_summary.total_stocked_value),
-            0
-          ) AS totalValue
+            COALESCE(
+              SUM(
+                transaction_summary.total_stocked_value
+              ),
+              0
+            ) AS totalValue
 
-        FROM items i
-        INNER JOIN (
-          ${stockSummarySql}
-        ) stock_summary
-          ON stock_summary.item_id = i.id
+          FROM items i
+          INNER JOIN (
+            ${transactionSummarySql}
+          ) transaction_summary
+            ON transaction_summary.item_id = i.id
 
-        ${whereSql}
-      `,
+          ${whereSql}
+        `,
       queryValues,
     );
 
     const [countRows]: any = await pool.query(
       `
-        SELECT COUNT(i.id) AS totalItems
-        FROM items i
-        INNER JOIN (
-          ${stockSummarySql}
-        ) stock_summary
-          ON stock_summary.item_id = i.id
-        ${whereSql}
-      `,
+          SELECT COUNT(i.id) AS totalItems
+          FROM items i
+          INNER JOIN (
+            ${transactionSummarySql}
+          ) transaction_summary
+            ON transaction_summary.item_id = i.id
+          ${whereSql}
+        `,
       queryValues,
     );
 
     const totalItems = Number(countRows[0]?.totalItems || 0);
     const totalPages = Math.ceil(totalItems / PAGE_SIZE);
     const currentPage =
-      totalPages > 0
-        ? Math.min(requestedPage, totalPages)
-        : 1;
+      totalPages > 0 ? Math.min(requestedPage, totalPages) : 1;
     const offset = (currentPage - 1) * PAGE_SIZE;
 
     const [rows]: any = await pool.query(
@@ -254,16 +274,58 @@ export async function GET(request: NextRequest) {
 
           DATE_FORMAT(
             COALESCE(
-              stock_summary.last_transaction_date,
+              transaction_summary.last_transaction_date,
               DATE(i.updated_at),
               DATE(i.created_at)
             ),
             '%Y-%m-%d'
           ) AS last_updated,
 
-          stock_summary.total_received_quantity,
-          stock_summary.total_discount_amount,
-          stock_summary.total_stocked_value,
+          transaction_summary.total_received_quantity,
+          transaction_summary.total_issued_quantity,
+          transaction_summary.total_discount_amount,
+          transaction_summary.total_stocked_value,
+
+          COALESCE(
+            (
+              SELECT se.unit_price
+              FROM stock_entries se
+              WHERE se.item_id = i.id
+                AND se.entry_type = 'IN'
+              ORDER BY
+                se.transaction_date DESC,
+                se.id DESC
+              LIMIT 1
+            ),
+            0
+          ) AS latest_unit_price,
+
+          COALESCE(
+            (
+              SELECT NULLIF(TRIM(se.supplier_name), '')
+              FROM stock_entries se
+              WHERE se.item_id = i.id
+                AND se.entry_type = 'IN'
+              ORDER BY
+                se.transaction_date DESC,
+                se.id DESC
+              LIMIT 1
+            ),
+            '—'
+          ) AS latest_supplier_name,
+
+          COALESCE(
+            (
+              SELECT se.entry_type
+              FROM stock_entries se
+              WHERE se.item_id = i.id
+              ORDER BY
+                se.transaction_date DESC,
+                se.id DESC
+              LIMIT 1
+            ),
+            '—'
+          ) AS last_transaction_type,
 
           CASE
             WHEN COALESCE(i.current_stock, 0) <= 0
@@ -276,14 +338,14 @@ export async function GET(request: NextRequest) {
 
         FROM items i
         INNER JOIN (
-          ${stockSummarySql}
-        ) stock_summary
-          ON stock_summary.item_id = i.id
+          ${transactionSummarySql}
+        ) transaction_summary
+          ON transaction_summary.item_id = i.id
 
         ${whereSql}
 
         ORDER BY
-          stock_summary.last_transaction_date DESC,
+          transaction_summary.last_transaction_date DESC,
           i.updated_at DESC,
           i.id DESC
 
@@ -291,8 +353,6 @@ export async function GET(request: NextRequest) {
       `,
       [...queryValues, PAGE_SIZE, offset],
     );
-
-    const categories = [...HOTEL_INVENTORY_CATEGORIES];
 
     const statsRow = statsRows[0] || {};
 
@@ -311,15 +371,13 @@ export async function GET(request: NextRequest) {
           currentStock: Number(row.current_stock || 0),
           minStockLevel: Number(row.min_stock_level || 0),
           lastUpdated: row.last_updated,
-          totalReceivedQuantity: Number(
-            row.total_received_quantity || 0,
-          ),
-          totalDiscountAmount: Number(
-            row.total_discount_amount || 0,
-          ),
-          totalStockedValue: Number(
-            row.total_stocked_value || 0,
-          ),
+          totalReceivedQuantity: Number(row.total_received_quantity || 0),
+          totalIssuedQuantity: Number(row.total_issued_quantity || 0),
+          totalDiscountAmount: Number(row.total_discount_amount || 0),
+          totalStockedValue: Number(row.total_stocked_value || 0),
+          latestUnitPrice: Number(row.latest_unit_price || 0),
+          latestSupplierName: row.latest_supplier_name || "—",
+          lastTransactionType: row.last_transaction_type || "—",
           status: row.stock_status,
         })),
 
@@ -339,7 +397,7 @@ export async function GET(request: NextRequest) {
         },
 
         filters: {
-          categories,
+          categories: [...HOTEL_INVENTORY_CATEGORIES],
         },
       },
       {

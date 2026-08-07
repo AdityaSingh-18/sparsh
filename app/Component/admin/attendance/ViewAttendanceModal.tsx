@@ -469,7 +469,7 @@ export default function ViewAttendanceModal({
                       weekday: "short",
                     }),
                 status: record.status || "Not Marked",
-                shift: record.shift || data.employee.shift || "Standard Shift",
+                shift: record.shift || data.employee.shift || "Morning Shift",
                 checkIn: formatTimeForDisplay(record.check_in),
                 checkOut: formatTimeForDisplay(record.check_out),
                 remarks: record.remarks || "—",
@@ -518,7 +518,7 @@ export default function ViewAttendanceModal({
     fetchEmployeeDetails();
   }, [employeeId, selectedMonth]);
 
-  const baseSalary = 28000;
+  const baseSalary = empData.monthly_salary;
   const perDaySalary = baseSalary / 30;
   const deductions = Math.round(
     stats.absent * perDaySalary + stats.halfDay * (perDaySalary / 2),

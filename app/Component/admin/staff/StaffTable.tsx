@@ -90,6 +90,12 @@ const EMPLOYMENT_TYPES: EmploymentType[] = [
   "Contract",
 ];
 
+const SHIFT_TYPES = [
+  "Morning Shift",
+  "Evening Shift",
+  "Night Shift",
+] as const;
+
 export default function StaffTable({
   canEdit,
   canDelete,
@@ -204,7 +210,7 @@ export default function StaffTable({
             >
               <option value="All">All Shifts</option>
 
-              {shifts.map((shift) => (
+              {SHIFT_TYPES.map((shift) => (
                 <option key={shift} value={shift}>
                   {shift}
                 </option>
