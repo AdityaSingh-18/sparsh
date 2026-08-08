@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { pool } from "@/lib/db";
+import { PARTY_VENUES, type PartySelectedMenu } from "@/lib/partyBooking";
 
-import {
-  requirePermissionApi,
-} from "@/lib/auth/requirePermission";
+import { requirePermissionApi } from "@/lib/auth/requirePermission";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
@@ -20,7 +20,7 @@ type SortBy = keyof typeof SORT_COLUMNS;
 
 const isValidDateValue = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
 
-type BookingType = "Room Booking" | "Wedding & Event Booking";
+type BookingType = "Room Booking" | "Wedding & Event Booking" | "Party Booking";
 
 const BOOKING_STATUSES = ["Booked", "Checked In", "Checked Out"] as const;
 
@@ -49,7 +49,9 @@ const getIndiaDateValue = () => {
 // | "Pool Booking";
 
 const isSupportedBookingType = (value: string): value is BookingType =>
-  value === "Room Booking" || value === "Wedding & Event Booking";
+  value === "Room Booking" ||
+  value === "Wedding & Event Booking" ||
+  value === "Party Booking";
 
 const toNumber = (value: string | null, fallback = 0) => {
   const number = Number(value);
@@ -59,6 +61,191 @@ const toNumber = (value: string | null, fallback = 0) => {
 const toNullableString = (value: string | null) => {
   const result = String(value ?? "").trim();
   return result || null;
+};
+
+const normalizePartySelectedMenu = (value: unknown): PartySelectedMenu => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .map(([categoryName, rawItems]) => [
+        String(categoryName).trim(),
+        Array.from(
+          new Set(
+            (Array.isArray(rawItems) ? rawItems : [])
+              .map((item) => String(item ?? "").trim())
+              .filter(Boolean),
+          ),
+        ),
+      ])
+      .filter(([categoryName]) => Boolean(categoryName)),
+  ) as PartySelectedMenu;
+};
+
+const parsePartyMenuItems = (value: unknown): string[] => {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item ?? "").trim()).filter(Boolean);
+  }
+
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+
+      return Array.isArray(parsed)
+        ? parsed.map((item) => String(item ?? "").trim()).filter(Boolean)
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  return [];
+};
+
+const preparePartyBookingData = async (
+  connection: any,
+  data: any,
+  existingPricePerHead = 0,
+  existingSelectedMenu: PartySelectedMenu = {},
+) => {
+  const partyDate = String(data.checkInDate || "")
+    .trim()
+    .slice(0, 10);
+
+  const partyGuests = Number(data.partyGuests);
+
+  const partyVenue = String(data.partyVenue || "").trim();
+
+  const partyOccasion = toNullableString(data.partyOccasion);
+
+  if (!Number.isInteger(partyGuests) || partyGuests <= 0) {
+    throw new Error("Party guest count must be a positive whole number.");
+  }
+
+  if (!PARTY_VENUES.includes(partyVenue as (typeof PARTY_VENUES)[number])) {
+    throw new Error("Please select a valid party venue / area.");
+  }
+
+  if (!isValidDateValue(partyDate)) {
+    throw new Error("Please select a valid party date.");
+  }
+
+  if (partyDate < getIndiaDateValue()) {
+    throw new Error("Party date cannot be in the past.");
+  }
+
+  const [settingsRows]: any = await connection.query(
+    `
+          SELECT
+            price_per_head
+          FROM party_settings
+          WHERE id = 1
+          LIMIT 1
+        `,
+  );
+
+  const configuredPrice = Number(settingsRows[0]?.price_per_head || 0);
+
+  const partyPricePerHead =
+    existingPricePerHead > 0 ? existingPricePerHead : configuredPrice;
+
+  if (!Number.isFinite(partyPricePerHead) || partyPricePerHead <= 0) {
+    throw new Error("Party price per head is not configured.");
+  }
+
+  const [categoryRows]: any = await connection.query(
+    `
+          SELECT
+            category_name,
+            max_selection,
+            items
+          FROM party_menu_categories
+          WHERE is_active = 1
+          ORDER BY
+            sort_order ASC,
+            id ASC
+        `,
+  );
+
+  const categoryMap = new Map<
+    string,
+    {
+      maxSelection: number;
+      items: Set<string>;
+    }
+  >();
+
+  categoryRows.forEach((row: any) => {
+    categoryMap.set(String(row.category_name || "").trim(), {
+      maxSelection: Math.max(Number(row.max_selection || 1), 1),
+      items: new Set(parsePartyMenuItems(row.items)),
+    });
+  });
+
+  const submittedMenu = normalizePartySelectedMenu(data.partySelectedMenu);
+
+  const selectedMenu: PartySelectedMenu = {};
+
+  for (const [categoryName, items] of Object.entries(submittedMenu)) {
+    if (items.length === 0) {
+      continue;
+    }
+
+    const category = categoryMap.get(categoryName);
+
+    const savedItems = new Set(
+      Array.isArray(existingSelectedMenu[categoryName])
+        ? existingSelectedMenu[categoryName]
+        : [],
+    );
+
+    if (!category) {
+      const containsNewItem = items.some((item) => !savedItems.has(item));
+
+      if (containsNewItem) {
+        throw new Error(
+          `Party menu category "${categoryName}" is not available.`,
+        );
+      }
+
+      selectedMenu[categoryName] = items;
+
+      continue;
+    }
+
+    const invalidItem = items.find(
+      (item) => !category.items.has(item) && !savedItems.has(item),
+    );
+
+    if (invalidItem) {
+      throw new Error(`"${invalidItem}" is not available in ${categoryName}.`);
+    }
+
+    if (items.length > category.maxSelection) {
+      const onlySavedItems = items.every((item) => savedItems.has(item));
+
+      if (!onlySavedItems) {
+        throw new Error(
+          `${categoryName} allows a maximum of ${category.maxSelection} selection${
+            category.maxSelection === 1 ? "" : "s"
+          }.`,
+        );
+      }
+    }
+
+    selectedMenu[categoryName] = items;
+  }
+
+  return {
+    partyDate,
+    partyGuests,
+    partyVenue,
+    partyOccasion,
+    partyPricePerHead,
+    partySelectedMenu: selectedMenu,
+  };
 };
 
 const normalizeRoomIds = (value: any): number[] => {
@@ -169,7 +356,17 @@ const calculateServerFinancials = (
       ) * getStayNights(data.checkInDate, checkOutDate)
     : 0;
 
-  const baseAmount = manualAmount > 0 ? manualAmount : roomAmount;
+  const partyAmount =
+    data.bookingType === "Party Booking"
+      ? Math.max(toNumber(data.partyGuests), 0) *
+        Math.max(toNumber(data.partyPricePerHead), 0)
+      : 0;
+
+  const automaticBaseAmount =
+    data.bookingType === "Party Booking" ? partyAmount : roomAmount;
+
+  const baseAmount = manualAmount > 0 ? manualAmount : automaticBaseAmount;
+
   const discount = Math.max(toNumber(data.discount), 0);
   const taxableAmount = Math.max(baseAmount - discount, 0);
   const taxPercentage = taxableAmount <= 0 ? 0 : taxableAmount > 5500 ? 12 : 5;
@@ -191,13 +388,18 @@ const requiresEndDate = (bookingType: string, needRoom: boolean) =>
   bookingType === "Wedding & Event Booking" ||
   needRoom;
 
-const validateBookingPayload = (data: any) => {
+const validateBookingPayload = (
+  data: any,
+  options: {
+    allowPastStartDate?: boolean;
+  } = {},
+) => {
   const bookingType = String(data.bookingType || "").trim();
   const needRoom = Boolean(data.needRoom);
   const roomIds = normalizeRoomIds(data.roomIds);
 
   if (!isSupportedBookingType(bookingType)) {
-    return "Only room and wedding/event bookings are supported.";
+    return "Only room, wedding/event and party bookings are supported.";
   }
 
   // Dining validation is disabled for now.
@@ -250,6 +452,18 @@ const validateBookingPayload = (data: any) => {
     return "Expected guests and event venue are required.";
   }
 
+  if (bookingType === "Party Booking") {
+    const partyGuests = Number(data.partyGuests);
+
+    if (!Number.isInteger(partyGuests) || partyGuests <= 0) {
+      return "Enter a valid party guest count.";
+    }
+
+    if (!String(data.partyVenue || "").trim()) {
+      return "Party venue / area is required.";
+    }
+  }
+
   const checkIn = new Date(`${String(data.checkInDate).slice(0, 10)}T00:00:00`);
 
   const checkOutValue =
@@ -260,6 +474,22 @@ const validateBookingPayload = (data: any) => {
 
   if (Number.isNaN(checkIn.getTime()) || Number.isNaN(checkOut.getTime())) {
     return "Please provide valid booking dates.";
+  }
+
+  const checkInValue = String(data.checkInDate || "")
+    .trim()
+    .slice(0, 10);
+
+  if (!options.allowPastStartDate && checkInValue < getIndiaDateValue()) {
+    if (bookingType === "Room Booking") {
+      return "Arrival date cannot be in the past.";
+    }
+
+    if (bookingType === "Wedding & Event Booking") {
+      return "Event start date cannot be in the past.";
+    }
+
+    return "Party date cannot be in the past.";
   }
 
   if (requiresEndDate(bookingType, needRoom) && checkOut < checkIn) {
@@ -284,18 +514,9 @@ const validateBookingPayload = (data: any) => {
 }; */
 
 const addOneDayToDate = (value: string) => {
-  const [year, month, day] = value
-    .slice(0, 10)
-    .split("-")
-    .map(Number);
+  const [year, month, day] = value.slice(0, 10).split("-").map(Number);
 
-  const date = new Date(
-    Date.UTC(
-      year,
-      month - 1,
-      day + 1,
-    ),
-  );
+  const date = new Date(Date.UTC(year, month - 1, day + 1));
 
   return [
     date.getUTCFullYear(),
@@ -315,11 +536,9 @@ const checkRoomConflicts = async (
     return [];
   }
 
-  const normalizedCheckIn =
-    String(checkInDate).slice(0, 10);
+  const normalizedCheckIn = String(checkInDate).slice(0, 10);
 
-  const normalizedCheckOut =
-    String(checkOutDate).slice(0, 10);
+  const normalizedCheckOut = String(checkOutDate).slice(0, 10);
 
   /*
    * Same-day booking:
@@ -338,26 +557,18 @@ const checkRoomConflicts = async (
       ? addOneDayToDate(normalizedCheckOut)
       : normalizedCheckOut;
 
-  const exclusionSql = excludedBookingId
-    ? "AND rb.booking_id != ?"
-    : "";
+  const exclusionSql = excludedBookingId ? "AND rb.booking_id != ?" : "";
 
-  const params: Array<
-    number | number[] | string
-  > = [roomIds];
+  const params: Array<number | number[] | string> = [roomIds];
 
   if (excludedBookingId) {
     params.push(excludedBookingId);
   }
 
-  params.push(
-    effectiveCheckOut,
-    normalizedCheckIn,
-  );
+  params.push(effectiveCheckOut, normalizedCheckIn);
 
-  const [rows]: any =
-    await connection.query(
-      `
+  const [rows]: any = await connection.query(
+    `
         SELECT DISTINCT
           rb.room_no
 
@@ -446,8 +657,8 @@ const checkRoomConflicts = async (
             END
           ) > ?
       `,
-      params,
-    );
+    params,
+  );
 
   return rows;
 };
@@ -483,6 +694,126 @@ const checkEventConflict = async (
   );
 
   return rows.length > 0;
+};
+
+const checkPartyConflict = async (
+  connection: any,
+  venueArea: string,
+  partyDate: string,
+  excludedBookingId?: number,
+) => {
+  const exclusionSql = excludedBookingId ? "AND pb.booking_id != ?" : "";
+
+  const params: Array<string | number> = [venueArea, partyDate];
+
+  if (excludedBookingId) {
+    params.push(excludedBookingId);
+  }
+
+  const [rows]: any = await connection.query(
+    `
+        SELECT pb.id
+        FROM party_bookings pb
+        INNER JOIN bookings b
+          ON b.id = pb.booking_id
+        LEFT JOIN payments p
+          ON p.booking_id = pb.booking_id
+        WHERE pb.venue_area = ?
+          AND pb.party_date = ?
+          ${exclusionSql}
+          AND LOWER(
+            COALESCE(
+              p.payment_status,
+              'pending'
+            )
+          ) NOT IN (
+            'cancelled',
+            'refunded'
+          )
+        LIMIT 1
+      `,
+    params,
+  );
+
+  return rows.length > 0;
+};
+
+const autoCheckoutExpiredCheckedInBookings = async () => {
+  let connection: any;
+
+  try {
+    connection = await pool.getConnection();
+
+    await connection.beginTransaction();
+
+    const today = getIndiaDateValue();
+
+    /*
+     * Only bookings that were actually left in
+     * Checked In are auto-finalized.
+     *
+     * Booked records are intentionally NOT touched:
+     * admin/manager may still perform the late
+     * check-in flow manually.
+     */
+    await connection.query(
+      `
+          UPDATE room_bookings rb
+          INNER JOIN bookings b
+            ON b.id = rb.booking_id
+          INNER JOIN payments p
+            ON p.booking_id = b.id
+          SET rb.is_checked_out = 1
+          WHERE b.booking_status = 'Checked In'
+            AND LOWER(
+              COALESCE(
+                p.payment_status,
+                ''
+              )
+            ) = 'paid'
+            AND DATE(
+              b.check_out_date
+            ) < ?
+        `,
+      [today],
+    );
+
+    await connection.query(
+      `
+          UPDATE bookings b
+          INNER JOIN payments p
+            ON p.booking_id = b.id
+          SET b.booking_status = 'Checked Out'
+          WHERE b.booking_status = 'Checked In'
+            AND LOWER(
+              COALESCE(
+                p.payment_status,
+                ''
+              )
+            ) = 'paid'
+            AND DATE(
+              b.check_out_date
+            ) < ?
+        `,
+      [today],
+    );
+
+    await connection.commit();
+  } catch (error) {
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        console.error("Auto Checkout Rollback Error:", rollbackError);
+      }
+    }
+
+    throw error;
+  } finally {
+    if (connection) {
+      connection.release();
+    }
+  }
 };
 
 // Dining conflict helper is disabled for now.
@@ -576,6 +907,34 @@ const insertSubtypeRecords = async (
 
   if (data.bookingType === "Room Booking") {
     await insertRoomBookings(connection, data, masterId, roomIds, checkedOut);
+    return;
+  }
+
+  if (data.bookingType === "Party Booking") {
+    await connection.query(
+      `
+        INSERT INTO party_bookings (
+          booking_id,
+          party_date,
+          expected_guests,
+          venue_area,
+          occasion,
+          price_per_head,
+          selected_menu
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `,
+      [
+        masterId,
+        data.checkInDate,
+        toNumber(data.partyGuests),
+        String(data.partyVenue || "").trim(),
+        toNullableString(data.partyOccasion),
+        toNumber(data.partyPricePerHead),
+        JSON.stringify(normalizePartySelectedMenu(data.partySelectedMenu)),
+      ],
+    );
+
     return;
   }
 
@@ -687,17 +1046,15 @@ const insertSubtypeRecords = async (
 };
 
 export async function GET(req: Request) {
-  const authorization =
-    await requirePermissionApi(
-      "bookings",
-      "view",
-    );
+  const authorization = await requirePermissionApi("bookings", "view");
 
   if (!authorization.authorized) {
     return authorization.response;
   }
 
   try {
+    await autoCheckoutExpiredCheckedInBookings();
+
     const { searchParams } = new URL(req.url);
 
     const requestedPage = Math.max(
@@ -797,8 +1154,9 @@ export async function GET(req: Request) {
     const whereSql =
       conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
-    // Booking lifecycle status is updated manually by panel users.
-    // Dates only control filters and when check-in becomes available.
+    // Checked In bookings whose checkout/end date is already
+    // in the past are finalized automatically above.
+    // Booked records remain manual even when their end date has passed.
 
     // Stats are calculated in SQL over the complete booking database.
     const [statsRows]: any = await pool.query(
@@ -938,13 +1296,59 @@ export async function GET(req: Request) {
             rb.meal_plan,
             rb.is_checked_out,
 
+            DATE_FORMAT(
+              CASE
+                WHEN b.booking_type = 'Party Booking'
+                  THEN COALESCE(
+                    partyb.party_date,
+                    b.check_in_date
+                  )
+                WHEN b.booking_type = 'Wedding & Event Booking'
+                  THEN COALESCE(
+                    eb.start_date,
+                    b.check_in_date
+                  )
+                ELSE COALESCE(
+                  rb.check_in_date,
+                  b.check_in_date
+                )
+              END,
+              '%Y-%m-%d'
+            ) AS status_start_date,
+
+            DATE_FORMAT(
+              CASE
+                WHEN b.booking_type = 'Party Booking'
+                  THEN COALESCE(
+                    partyb.party_date,
+                    b.check_out_date,
+                    b.check_in_date
+                  )
+                WHEN b.booking_type = 'Wedding & Event Booking'
+                  THEN COALESCE(
+                    eb.end_date,
+                    b.check_out_date
+                  )
+                ELSE COALESCE(
+                  rb.check_out_date,
+                  b.check_out_date
+                )
+              END,
+              '%Y-%m-%d'
+            ) AS status_end_date,
+
             CASE
               WHEN LOWER(
-                COALESCE(p.payment_status, '')
+                TRIM(
+                  COALESCE(
+                    p.payment_status,
+                    ''
+                  )
+                )
               ) != 'paid'
-              THEN 'N/A'
+              THEN '-'
               WHEN b.booking_status IS NULL
-              THEN 'N/A'
+              THEN 'Booked'
               ELSE b.booking_status
             END AS checkout_status,
 
@@ -957,6 +1361,18 @@ export async function GET(req: Request) {
             eb.decoration_package,
             eb.need_room,
             eb.rooms_required,
+
+            partyb.party_date,
+            partyb.expected_guests
+              AS party_expected_guests,
+            partyb.venue_area
+              AS party_venue_area,
+            partyb.occasion
+              AS party_occasion,
+            partyb.price_per_head
+              AS party_price_per_head,
+            partyb.selected_menu
+              AS party_selected_menu,
 
             db.reservation_date,
             db.reservation_time,
@@ -979,6 +1395,9 @@ export async function GET(req: Request) {
           LEFT JOIN event_bookings eb
             ON b.id = eb.booking_id
 
+          LEFT JOIN party_bookings partyb
+            ON b.id = partyb.booking_id
+
           LEFT JOIN dining_bookings db
             ON b.id = db.booking_id
 
@@ -992,7 +1411,105 @@ export async function GET(req: Request) {
         bookingIds,
       );
 
-      rows = bookingRows;
+      const statusToday =
+        getIndiaDateValue();
+
+      rows = bookingRows.map(
+        (row: any) => {
+          const paymentIsPaid =
+            String(
+              row.payment_status ||
+                "",
+            )
+              .trim()
+              .toLowerCase() ===
+            "paid";
+
+          const storedStatus =
+            String(
+              row.booking_status ||
+                "",
+            ).trim();
+
+          const currentStatus:
+            BookingStatus =
+            isBookingStatus(
+              storedStatus,
+            )
+              ? storedStatus
+              : "Booked";
+
+          const startDate =
+            String(
+              row.status_start_date ||
+                "",
+            ).trim();
+
+          const endDate =
+            String(
+              row.status_end_date ||
+                "",
+            ).trim();
+
+          const supportsLifecycle =
+            row.booking_type ===
+              "Room Booking" ||
+            row.booking_type ===
+              "Wedding & Event Booking" ||
+            row.booking_type ===
+              "Party Booking" ||
+            Boolean(
+              Number(
+                row.need_room || 0,
+              ),
+            );
+
+          const endDateHasPassed =
+            isValidDateValue(
+              endDate,
+            ) &&
+            endDate <
+              statusToday;
+
+          const finalizedPastCheckout =
+            currentStatus ===
+              "Checked Out" &&
+            endDateHasPassed;
+
+          const bookedCanStart =
+            currentStatus ===
+              "Booked" &&
+            isValidDateValue(
+              startDate,
+            ) &&
+            startDate <=
+              statusToday;
+
+          const canUpdateStatus =
+            paymentIsPaid &&
+            supportsLifecycle &&
+            !finalizedPastCheckout &&
+            (
+              currentStatus ===
+                "Booked"
+                ? bookedCanStart
+                : currentStatus ===
+                    "Checked In" ||
+                  currentStatus ===
+                    "Checked Out"
+            );
+
+          return {
+            ...row,
+            status_today:
+              statusToday,
+            can_update_booking_status:
+              canUpdateStatus
+                ? 1
+                : 0,
+          };
+        },
+      );
     }
 
     const stats = statsRows[0] || {};
@@ -1037,11 +1554,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const authorization =
-    await requirePermissionApi(
-      "bookings",
-      "add",
-    );
+  const authorization = await requirePermissionApi("bookings", "add");
 
   if (!authorization.authorized) {
     return authorization.response;
@@ -1064,13 +1577,20 @@ export async function POST(req: Request) {
     }
 
     const bookingType = String(data.bookingType).trim();
-    const needRoom = Boolean(data.needRoom);
-    const roomIds = normalizeRoomIds(data.roomIds);
+
+    const needRoom =
+      bookingType === "Party Booking" ? false : Boolean(data.needRoom);
+
+    const roomIds =
+      bookingType === "Party Booking" ? [] : normalizeRoomIds(data.roomIds);
 
     const checkOutDate =
-      String(data.checkOutDate || "").trim() || String(data.checkInDate).trim();
+      bookingType === "Party Booking"
+        ? String(data.checkInDate).trim()
+        : String(data.checkOutDate || "").trim() ||
+          String(data.checkInDate).trim();
 
-    const normalizedData = {
+    let normalizedData = {
       ...data,
       bookingType,
       needRoom,
@@ -1101,6 +1621,30 @@ export async function POST(req: Request) {
     // }
 
     await connection.beginTransaction();
+
+    if (bookingType === "Party Booking") {
+      const partyData = await preparePartyBookingData(
+        connection,
+        normalizedData,
+      );
+
+      normalizedData = {
+        ...normalizedData,
+        ...partyData,
+      };
+
+      const partyConflict = await checkPartyConflict(
+        connection,
+        partyData.partyVenue,
+        partyData.partyDate,
+      );
+
+      if (partyConflict) {
+        throw new Error(
+          `The selected party venue (${partyData.partyVenue}) is already booked for ${partyData.partyDate}.`,
+        );
+      }
+    }
 
     const selectedRoomRows = await loadSelectedRooms(connection, roomIds);
 
@@ -1296,11 +1840,7 @@ export async function POST(req: Request) {
 }
 
 export async function PUT(req: Request) {
-   const authorization =
-    await requirePermissionApi(
-      "bookings",
-      "edit",
-    );
+  const authorization = await requirePermissionApi("bookings", "edit");
 
   if (!authorization.authorized) {
     return authorization.response;
@@ -1322,7 +1862,9 @@ export async function PUT(req: Request) {
       );
     }
 
-    const validationError = validateBookingPayload(data);
+    const validationError = validateBookingPayload(data, {
+      allowPastStartDate: true,
+    });
 
     if (validationError) {
       return NextResponse.json(
@@ -1335,13 +1877,20 @@ export async function PUT(req: Request) {
     }
 
     const bookingType = String(data.bookingType).trim();
-    const needRoom = Boolean(data.needRoom);
-    const roomIds = normalizeRoomIds(data.roomIds);
+
+    const needRoom =
+      bookingType === "Party Booking" ? false : Boolean(data.needRoom);
+
+    const roomIds =
+      bookingType === "Party Booking" ? [] : normalizeRoomIds(data.roomIds);
 
     const checkOutDate =
-      String(data.checkOutDate || "").trim() || String(data.checkInDate).trim();
+      bookingType === "Party Booking"
+        ? String(data.checkInDate).trim()
+        : String(data.checkOutDate || "").trim() ||
+          String(data.checkInDate).trim();
 
-    const normalizedData = {
+    let normalizedData = {
       ...data,
       bookingType,
       needRoom,
@@ -1411,6 +1960,58 @@ export async function PUT(req: Request) {
         : null;
 
     const checkedOutValue = nextBookingStatus === "Checked Out" ? 1 : 0;
+
+    if (bookingType === "Party Booking") {
+      const [existingPartyRows]: any = await connection.query(
+        `
+            SELECT
+              price_per_head,
+              selected_menu
+            FROM party_bookings
+            WHERE booking_id = ?
+            LIMIT 1
+            FOR UPDATE
+          `,
+        [bookingId],
+      );
+
+      const existingSelectedMenu = normalizePartySelectedMenu(
+        typeof existingPartyRows[0]?.selected_menu === "string"
+          ? (() => {
+              try {
+                return JSON.parse(existingPartyRows[0].selected_menu);
+              } catch {
+                return {};
+              }
+            })()
+          : existingPartyRows[0]?.selected_menu,
+      );
+
+      const partyData = await preparePartyBookingData(
+        connection,
+        normalizedData,
+        Number(existingPartyRows[0]?.price_per_head || 0),
+        existingSelectedMenu,
+      );
+
+      normalizedData = {
+        ...normalizedData,
+        ...partyData,
+      };
+
+      const partyConflict = await checkPartyConflict(
+        connection,
+        partyData.partyVenue,
+        partyData.partyDate,
+        bookingId,
+      );
+
+      if (partyConflict) {
+        throw new Error(
+          `The selected party venue (${partyData.partyVenue}) is already booked for ${partyData.partyDate}.`,
+        );
+      }
+    }
 
     const selectedRoomRows = await loadSelectedRooms(connection, roomIds);
 
@@ -1596,6 +2197,14 @@ export async function PUT(req: Request) {
       [bookingId],
     );
 
+    await connection.query(
+      `
+        DELETE FROM party_bookings
+        WHERE booking_id = ?
+      `,
+      [bookingId],
+    );
+
     // Legacy subtype cleanup is disabled for now.
     // await connection.query(
     //   `
@@ -1658,11 +2267,7 @@ export async function PUT(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const authorization =
-    await requirePermissionApi(
-      "bookings",
-      "edit",
-    );
+  const authorization = await requirePermissionApi("bookings", "edit");
 
   if (!authorization.authorized) {
     return authorization.response;
@@ -1701,28 +2306,64 @@ export async function PATCH(req: Request) {
 
     const [bookingRows]: any = await connection.query(
       `
-          SELECT
-            b.id,
-            b.booking_type,
+        SELECT
+          b.id,
+          b.booking_type,
+
+          COALESCE(
             b.need_room,
-            DATE_FORMAT(
-              b.check_in_date,
-              '%Y-%m-%d'
-            ) AS check_in_date_value,
-            b.booking_status,
-            LOWER(
+            eb.need_room,
+            0
+          ) AS need_room,
+
+          DATE_FORMAT(
+            CASE
+              WHEN b.booking_type = 'Party Booking'
+                THEN partyb.party_date
+              WHEN b.booking_type = 'Wedding & Event Booking'
+                THEN eb.start_date
+              ELSE b.check_in_date
+            END,
+            '%Y-%m-%d'
+          ) AS check_in_date_value,
+
+          DATE_FORMAT(
+            CASE
+              WHEN b.booking_type = 'Party Booking'
+                THEN partyb.party_date
+              WHEN b.booking_type = 'Wedding & Event Booking'
+                THEN eb.end_date
+              ELSE b.check_out_date
+            END,
+            '%Y-%m-%d'
+          ) AS check_out_date_value,
+
+          b.booking_status,
+
+          LOWER(
+            TRIM(
               COALESCE(
                 p.payment_status,
                 'pending'
               )
-            ) AS payment_status
-          FROM bookings b
-          LEFT JOIN payments p
-            ON p.booking_id = b.id
-          WHERE b.id = ?
-          LIMIT 1
-          FOR UPDATE
-        `,
+            )
+          ) AS payment_status
+
+        FROM bookings b
+
+        LEFT JOIN payments p
+          ON p.booking_id = b.id
+
+        LEFT JOIN event_bookings eb
+          ON eb.booking_id = b.id
+
+        LEFT JOIN party_bookings partyb
+          ON partyb.booking_id = b.id
+
+        WHERE b.id = ?
+        LIMIT 1
+        FOR UPDATE
+      `,
       [bookingId],
     );
 
@@ -1740,7 +2381,11 @@ export async function PATCH(req: Request) {
 
     const booking = bookingRows[0];
 
-    if (booking.payment_status !== "paid") {
+    if (
+      String(booking.payment_status || "")
+        .trim()
+        .toLowerCase() !== "paid"
+    ) {
       await connection.rollback();
 
       return NextResponse.json(
@@ -1752,15 +2397,16 @@ export async function PATCH(req: Request) {
       );
     }
 
-    const isEventBooking =
-      booking.booking_type === "Wedding & Event Booking";
+    const isEventBooking = booking.booking_type === "Wedding & Event Booking";
+
+    const isPartyBooking = booking.booking_type === "Party Booking";
 
     const usesRoom =
       booking.booking_type === "Room Booking" ||
       Boolean(Number(booking.need_room || 0));
 
     const supportsStatusLifecycle =
-      usesRoom || isEventBooking;
+      usesRoom || isEventBooking || isPartyBooking;
 
     if (!supportsStatusLifecycle) {
       await connection.rollback();
@@ -1777,6 +2423,72 @@ export async function PATCH(req: Request) {
     const currentStatus: BookingStatus = isBookingStatus(booking.booking_status)
       ? booking.booking_status
       : "Booked";
+
+    const today = getIndiaDateValue();
+
+    const checkoutDate = String(booking.check_out_date_value || "").trim();
+
+    const checkoutDateHasPassed =
+      isValidDateValue(checkoutDate) && checkoutDate < today;
+
+    /*
+     * If a Checked In booking has crossed its checkout
+     * date, it is final. This also protects direct API
+     * calls made before the bookings page has refreshed.
+     */
+    if (currentStatus === "Checked In" && checkoutDateHasPassed) {
+      await connection.query(
+        `
+          UPDATE bookings
+          SET booking_status = 'Checked Out'
+          WHERE id = ?
+        `,
+        [bookingId],
+      );
+
+      if (usesRoom) {
+        await connection.query(
+          `
+            UPDATE room_bookings
+            SET is_checked_out = 1
+            WHERE booking_id = ?
+          `,
+          [bookingId],
+        );
+      }
+
+      await connection.commit();
+
+      return NextResponse.json({
+        success: true,
+        message:
+          "The checkout date has passed, so this booking was automatically marked Checked Out.",
+        status: "Checked Out",
+        autoCheckedOut: true,
+      });
+    }
+
+    /*
+     * A past-date Checked Out booking is immutable.
+     * Nobody can revert it to Checked In or Booked.
+     */
+    if (
+      currentStatus === "Checked Out" &&
+      checkoutDateHasPassed &&
+      nextStatus !== "Checked Out"
+    ) {
+      await connection.rollback();
+
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "This booking is finalized because its checkout date has passed. The status can no longer be changed.",
+          status: "Checked Out",
+        },
+        { status: 409 },
+      );
+    }
 
     if (currentStatus === nextStatus) {
       await connection.commit();
@@ -1820,20 +2532,40 @@ export async function PATCH(req: Request) {
     if (canCheckIn) {
       const startDate = String(booking.check_in_date_value || "").trim();
 
-      if (!isValidDateValue(startDate) || startDate > getIndiaDateValue()) {
+      if (!isValidDateValue(startDate)) {
         await connection.rollback();
 
         return NextResponse.json(
           {
             success: false,
-            error: isEventBooking
-              ? "The event cannot be started before its start date."
-              : "This booking cannot be checked in before its check-in date.",
+            error: "This booking does not have a valid check-in/start date.",
+          },
+          { status: 409 },
+        );
+      }
+
+      if (startDate > today) {
+        await connection.rollback();
+
+        return NextResponse.json(
+          {
+            success: false,
+            error: isPartyBooking
+              ? `This party can be checked in on ${startDate}.`
+              : isEventBooking
+                ? `This event can be checked in on ${startDate}.`
+                : `This room booking can be checked in on ${startDate}.`,
           },
           { status: 400 },
         );
       }
     }
+
+    const shouldImmediatelyCheckout = canCheckIn && checkoutDateHasPassed;
+
+    const statusToSave: BookingStatus = shouldImmediatelyCheckout
+      ? "Checked Out"
+      : (nextStatus as BookingStatus);
 
     if (canReturnToCheckedIn && usesRoom) {
       const [assignedRoomRows]: any = await connection.query(
@@ -1916,21 +2648,29 @@ export async function PATCH(req: Request) {
         SET booking_status = ?
         WHERE id = ?
       `,
-      [nextStatus, bookingId],
+      [statusToSave, bookingId],
     );
 
     if (usesRoom) {
-      if (nextStatus === "Checked Out") {
-        await connection.query(
-          `
-            UPDATE rooms r
-            INNER JOIN room_bookings rb
-              ON rb.room_id = r.id
-            SET r.cleaning_status = 'Pending'
-            WHERE rb.booking_id = ?
-          `,
-          [bookingId],
-        );
+      if (statusToSave === "Checked Out") {
+        /*
+         * A historical late check-in is immediately
+         * finalized. Do not change the room's current
+         * cleaning state because the old checkout date
+         * may already be behind another stay.
+         */
+        if (!shouldImmediatelyCheckout) {
+          await connection.query(
+            `
+              UPDATE rooms r
+              INNER JOIN room_bookings rb
+                ON rb.room_id = r.id
+              SET r.cleaning_status = 'Pending'
+              WHERE rb.booking_id = ?
+            `,
+            [bookingId],
+          );
+        }
 
         await connection.query(
           `
@@ -1954,26 +2694,24 @@ export async function PATCH(req: Request) {
 
     await connection.commit();
 
+    if (shouldImmediatelyCheckout) {
+      return NextResponse.json({
+        success: true,
+        message:
+          "The checkout date has already passed. The booking was checked in and immediately marked Checked Out.",
+        status: "Checked Out",
+        autoCheckedOut: true,
+      });
+    }
+
     let message = "";
 
-    if (isEventBooking) {
-      if (nextStatus === "Checked In") {
-        message =
-          currentStatus === "Checked Out"
-            ? "Event reverted to Ongoing successfully."
-            : "Event started successfully.";
-      } else if (nextStatus === "Checked Out") {
-        message = "Event completed successfully.";
-      } else {
-        message = "Event status changed back to Booked.";
-      }
-    } else if (nextStatus === "Checked In") {
-      message =
-        currentStatus === "Checked Out"
-          ? "Booking reverted to Checked In successfully."
-          : "Guest checked in successfully.";
-    } else if (nextStatus === "Checked Out") {
-      message = "Guest checked out and the room was sent for cleaning.";
+    if (statusToSave === "Checked In") {
+      message = "Booking marked Checked In successfully.";
+    } else if (statusToSave === "Checked Out") {
+      message = usesRoom
+        ? "Booking marked Checked Out and the room was sent for cleaning."
+        : "Booking marked Checked Out successfully.";
     } else {
       message = "Booking status changed back to Booked.";
     }
@@ -1981,7 +2719,7 @@ export async function PATCH(req: Request) {
     return NextResponse.json({
       success: true,
       message,
-      status: nextStatus,
+      status: statusToSave,
     });
   } catch (error: any) {
     if (connection) {
@@ -2012,16 +2750,12 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const authorization =
-    await requirePermissionApi(
-      "bookings",
-      "delete",
-    );
+  const authorization = await requirePermissionApi("bookings", "delete");
 
   if (!authorization.authorized) {
     return authorization.response;
   }
-  
+
   let connection: any;
 
   try {
@@ -2075,6 +2809,14 @@ export async function DELETE(req: Request) {
     await connection.query(
       `
         DELETE FROM event_bookings
+        WHERE booking_id = ?
+      `,
+      [bookingId],
+    );
+
+    await connection.query(
+      `
+        DELETE FROM party_bookings
         WHERE booking_id = ?
       `,
       [bookingId],

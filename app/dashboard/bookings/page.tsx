@@ -26,9 +26,7 @@ import EditBookingModal from "../../Component/admin/bookings/EditBookingModal";
 import ViewBookingModal from "../../Component/admin/bookings/ViewBookingModal";
 import DeleteBookingModal from "../../Component/admin/bookings/DeleteBookingModal";
 
-import {
-  useDashboardAccess,
-} from "@/lib/auth/DashboardAccessContext";
+import { useDashboardAccess } from "@/lib/auth/DashboardAccessContext";
 
 const normalizeFloor = (value: unknown) => {
   if (value === null || value === undefined || String(value).trim() === "") {
@@ -71,6 +69,35 @@ const getToday = () => {
   return `${values.year}-${values.month}-${values.day}`;
 };
 
+const toIndiaDateValue = (value: unknown) => {
+  if (!value) return "";
+
+  const textValue = String(value);
+
+  if (/^\d{4}-\d{2}-\d{2}/.test(textValue)) {
+    return textValue.slice(0, 10);
+  }
+
+  const parsedDate = value instanceof Date ? value : new Date(textValue);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "";
+  }
+
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(parsedDate);
+
+  const values = Object.fromEntries(
+    parts.map((part) => [part.type, part.value]),
+  );
+
+  return `${values.year}-${values.month}-${values.day}`;
+};
+
 type QuickDateFilter =
   | "none"
   | "bookedToday"
@@ -95,6 +122,10 @@ export default function BookingsPage() {
   const [checkoutBookingId, setCheckoutBookingId] = useState<number | null>(
     null,
   );
+
+  const [lateCheckInBookingId, setLateCheckInBookingId] = useState<
+    number | null
+  >(null);
 
   const [dbBookings, setDbBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -128,18 +159,21 @@ export default function BookingsPage() {
   });
 
   useEffect(() => {
-    if (checkoutBookingId === null) return;
+    const activeConfirmationId = checkoutBookingId ?? lateCheckInBookingId;
+
+    if (activeConfirmationId === null) {
+      return;
+    }
 
     const previousOverflow = document.body.style.overflow;
 
     document.body.style.overflow = "hidden";
 
     const handleEscape = (event: KeyboardEvent) => {
-      if (
-        event.key === "Escape" &&
-        updatingStatusId !== checkoutBookingId
-      ) {
+      if (event.key === "Escape" && updatingStatusId !== activeConfirmationId) {
         setCheckoutBookingId(null);
+
+        setLateCheckInBookingId(null);
       }
     };
 
@@ -147,9 +181,10 @@ export default function BookingsPage() {
 
     return () => {
       document.body.style.overflow = previousOverflow;
+
       window.removeEventListener("keydown", handleEscape);
     };
-  }, [checkoutBookingId, updatingStatusId]);
+  }, [checkoutBookingId, lateCheckInBookingId, updatingStatusId]);
 
   const handleDownloadExcel = async () => {
     try {
@@ -236,6 +271,7 @@ export default function BookingsPage() {
 
       const worksheetData = Array.from(bookingsMap.values()).map((b) => {
         const checkInDate =
+          b.party_date ||
           b.check_in_date ||
           b.start_date ||
           b.reservation_date ||
@@ -429,6 +465,9 @@ export default function BookingsPage() {
             if (row.booking_type === "Wedding & Event Booking") {
               IconComponent = PartyPopper;
               typeName = "Event";
+            } else if (row.booking_type === "Party Booking") {
+              IconComponent = PartyPopper;
+              typeName = "Party";
             } else if (row.booking_type === "Dining Reservation") {
               IconComponent = HandPlatter;
               typeName = "Dining";
@@ -437,9 +476,12 @@ export default function BookingsPage() {
               typeName = "Pool";
             }
 
-            let venueName = row.room_type || row.venue_hall;
+            let venueName =
+              row.room_type || row.venue_hall || row.party_venue_area;
             if (!venueName) {
-              if (row.booking_type === "Dining Reservation")
+              if (row.booking_type === "Party Booking")
+                venueName = row.party_venue_area || "Party Venue";
+              else if (row.booking_type === "Dining Reservation")
                 venueName = row.dining_occasion || "Table Reservation";
               else if (row.booking_type === "Pool Booking")
                 venueName = row.pool_slot
@@ -455,6 +497,10 @@ export default function BookingsPage() {
             else if (row.booking_type === "Wedding & Event Booking")
               venueSub = row.expected_guests
                 ? `${row.expected_guests} Guests`
+                : "-";
+            else if (row.booking_type === "Party Booking")
+              venueSub = row.party_expected_guests
+                ? `${row.party_expected_guests} Guests`
                 : "-";
             else if (row.booking_type === "Dining Reservation")
               venueSub = row.dining_guests_count
@@ -476,11 +522,16 @@ export default function BookingsPage() {
             };
 
             const checkInDate =
+              row.party_date ||
               row.check_in_date ||
               row.start_date ||
               row.reservation_date ||
               row.booking_date;
-            const checkOutDate = row.check_out_date || row.end_date;
+
+            const checkOutDate =
+              row.booking_type === "Party Booking"
+                ? null
+                : row.check_out_date || row.end_date;
 
             return {
               id: row.booking_id,
@@ -648,27 +699,68 @@ export default function BookingsPage() {
       return;
     }
 
+    const targetBooking = dbBookings.find(
+      (booking) => Number(booking.dbId) === Number(bookingDbId),
+    );
+
+    const storedStatus = String(
+      targetBooking?.rawData?.booking_status ||
+        targetBooking?.bookingStatus ||
+        "",
+    ).trim();
+
+    const effectiveCurrentStatus =
+      storedStatus === "Checked In" ||
+      storedStatus === "Checked Out" ||
+      storedStatus === "Booked"
+        ? storedStatus
+        : targetBooking?.status?.toLowerCase() === "paid"
+          ? "Booked"
+          : "";
+
+    if (status === "Checked In" && effectiveCurrentStatus === "Booked") {
+      const checkoutDate = toIndiaDateValue(
+        targetBooking?.rawData?.check_out_date ||
+          targetBooking?.rawData?.end_date ||
+          targetBooking?.rawData?.party_date,
+      );
+
+      if (checkoutDate && checkoutDate < today) {
+        setLateCheckInBookingId(bookingDbId);
+        return;
+      }
+    }
+
     if (status === "Checked Out") {
       setCheckoutBookingId(bookingDbId);
       return;
     }
 
-    await updateBookingStatus(
-      bookingDbId,
-      status,
-    );
+    await updateBookingStatus(bookingDbId, status);
   };
 
   const handleConfirmCheckout = async () => {
     if (checkoutBookingId === null) return;
 
-    const success = await updateBookingStatus(
-      checkoutBookingId,
-      "Checked Out",
-    );
+    const success = await updateBookingStatus(checkoutBookingId, "Checked Out");
 
     if (success) {
       setCheckoutBookingId(null);
+    }
+  };
+
+  const handleConfirmLateCheckIn = async () => {
+    if (lateCheckInBookingId === null) {
+      return;
+    }
+
+    const success = await updateBookingStatus(
+      lateCheckInBookingId,
+      "Checked In",
+    );
+
+    if (success) {
+      setLateCheckInBookingId(null);
     }
   };
 
@@ -711,7 +803,10 @@ export default function BookingsPage() {
       setIsViewModalOpen(false);
       setRefreshKey((previous) => previous + 1);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Failed to delete booking", "error");
+      showToast(
+        error instanceof Error ? error.message : "Failed to delete booking",
+        "error",
+      );
     } finally {
       setIsDeletingBooking(false);
     }
@@ -797,6 +892,30 @@ export default function BookingsPage() {
   const handleRefresh = () => {
     setRefreshKey((previous) => previous + 1);
   };
+
+  const statusBooking =
+    checkoutBookingId === null
+      ? null
+      : dbBookings.find(
+          (booking) => Number(booking.dbId) === Number(checkoutBookingId),
+        ) || null;
+
+  const statusBookingUsesRoom =
+    statusBooking?.type?.name === "Room Booking" ||
+    Boolean(Number(statusBooking?.rawData?.need_room || 0));
+
+  const lateCheckInBooking =
+    lateCheckInBookingId === null
+      ? null
+      : dbBookings.find(
+          (booking) => Number(booking.dbId) === Number(lateCheckInBookingId),
+        ) || null;
+
+  const lateCheckOutDate = toIndiaDateValue(
+    lateCheckInBooking?.rawData?.check_out_date ||
+      lateCheckInBooking?.rawData?.end_date ||
+      lateCheckInBooking?.rawData?.party_date,
+  );
 
   return (
     <div className="grid grid-cols-1 gap-6 w-full min-w-0 max-w-full relative">
@@ -965,7 +1084,7 @@ export default function BookingsPage() {
                   id="checkout-confirm-title"
                   className="mt-0.5 font-serif text-xl font-bold text-[#0F2C23]"
                 >
-                  Confirm Checkout
+                  Mark Checked Out
                 </h2>
               </div>
 
@@ -988,14 +1107,16 @@ export default function BookingsPage() {
 
                 <div>
                   <h3 className="font-semibold text-gray-900">
-                    Check out this guest?
+                    Mark this booking Checked Out?
                   </h3>
 
                   <p
                     id="checkout-confirm-description"
                     className="mt-1 text-sm leading-6 text-gray-500"
                   >
-                    The booking status will change to Checked Out and the assigned room will be marked as cleaning pending.
+                    {statusBookingUsesRoom
+                      ? "The booking status will change to Checked Out and the assigned room will be marked as cleaning pending."
+                      : "The booking status will change to Checked Out."}
                   </p>
                 </div>
               </div>
@@ -1022,8 +1143,111 @@ export default function BookingsPage() {
                 )}
 
                 {updatingStatusId === checkoutBookingId
-                  ? "Checking Out..."
-                  : "Confirm Checkout"}
+                  ? "Updating..."
+                  : "Mark Checked Out"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {lateCheckInBookingId !== null && (
+        <div
+          className="fixed inset-0 z-[135] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              updatingStatusId !== lateCheckInBookingId
+            ) {
+              setLateCheckInBookingId(null);
+            }
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="late-checkin-confirm-title"
+          aria-describedby="late-checkin-confirm-description"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#b89565]">
+                  Past checkout date
+                </p>
+
+                <h2
+                  id="late-checkin-confirm-title"
+                  className="mt-0.5 font-serif text-xl font-bold text-[#0F2C23]"
+                >
+                  Confirm Late Check In
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setLateCheckInBookingId(null)}
+                disabled={updatingStatusId === lateCheckInBookingId}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label="Close late check-in confirmation"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="px-5 py-6 sm:px-6">
+              <div className="flex items-start gap-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+                  <AlertTriangle size={22} />
+                </div>
+
+                <div>
+                  <h3 className="font-semibold text-gray-900">
+                    The checkout date has already passed.
+                  </h3>
+
+                  <p
+                    id="late-checkin-confirm-description"
+                    className="mt-1 text-sm leading-6 text-gray-500"
+                  >
+                    {lateCheckOutDate
+                      ? `The checkout date was ${new Date(
+                          `${lateCheckOutDate}T00:00:00`,
+                        ).toLocaleDateString("en-IN", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                        })}. `
+                      : ""}
+                    If you continue, this booking will be marked Checked In and
+                    immediately finalized as Checked Out. After that, the status
+                    cannot be reverted.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col-reverse gap-3 border-t border-gray-100 bg-gray-50 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+              <button
+                type="button"
+                onClick={() => setLateCheckInBookingId(null)}
+                disabled={updatingStatusId === lateCheckInBookingId}
+                className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={handleConfirmLateCheckIn}
+                disabled={updatingStatusId === lateCheckInBookingId}
+                className="flex items-center justify-center gap-2 rounded-xl bg-[#0F2C23] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {updatingStatusId === lateCheckInBookingId && (
+                  <Loader2 size={16} className="animate-spin" />
+                )}
+
+                {updatingStatusId === lateCheckInBookingId
+                  ? "Updating..."
+                  : "Check In & Check Out"}
               </button>
             </div>
           </div>

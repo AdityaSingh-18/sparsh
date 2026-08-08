@@ -112,9 +112,9 @@ const formatFilterDate = (date: string | null) => {
 };
 
 const parseDate = (value: string) => {
-  if (!value)   return null;
+  if (!value) return null;
   const [year, month, day] = value.split("-").map(Number);
-  if (!year || !month || !day)   return null;
+  if (!year || !month || !day) return null;
   return new Date(year, month - 1, day);
 };
 
@@ -127,23 +127,87 @@ const toDateValue = (date: Date) => {
 };
 
 const toIndiaDateValue = (value: unknown) => {
-  if (!value)   return "";
-  const parsedDate = value instanceof Date ? value : new Date(String(value));
+  if (!value) return "";
 
-  if (Number.isNaN(parsedDate.getTime())) {
+  const rawValue = String(value).trim();
+
+  /*
+   * MySQL DATE values should be treated as date-only values.
+   * Do not pass YYYY-MM-DD through Date(), because timezone
+   * conversion can shift the calendar day.
+   */
+  const dateOnlyMatch = rawValue.match(
+    /^(\d{4}-\d{2}-\d{2})/,
+  );
+
+  if (dateOnlyMatch) {
+    return dateOnlyMatch[1];
+  }
+
+  const parsedDate =
+    value instanceof Date
+      ? value
+      : new Date(rawValue);
+
+  if (
+    Number.isNaN(
+      parsedDate.getTime(),
+    )
+  ) {
     return "";
   }
 
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(parsedDate);
+  const parts =
+    new Intl.DateTimeFormat(
+      "en-CA",
+      {
+        timeZone:
+          "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      },
+    ).formatToParts(
+      parsedDate,
+    );
 
-  const values = Object.fromEntries(
-    parts.map((part) => [part.type, part.value]),
-  );
+  const values =
+    Object.fromEntries(
+      parts.map(
+        (part) => [
+          part.type,
+          part.value,
+        ],
+      ),
+    );
+
+  return `${values.year}-${values.month}-${values.day}`;
+};
+
+const getIndiaTodayValue = () => {
+  const parts =
+    new Intl.DateTimeFormat(
+      "en-CA",
+      {
+        timeZone:
+          "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      },
+    ).formatToParts(
+      new Date(),
+    );
+
+  const values =
+    Object.fromEntries(
+      parts.map(
+        (part) => [
+          part.type,
+          part.value,
+        ],
+      ),
+    );
 
   return `${values.year}-${values.month}-${values.day}`;
 };
@@ -402,17 +466,7 @@ const getBookingStatusStyle = (status: BookingStatus) => {
   return "border border-[#d1fae5] bg-[#ecfdf5] text-[#047857]";
 };
 
-const getBookingStatusLabel = (
-  status: BookingStatus,
-  isEventBooking: boolean,
-) => {
-  if (!isEventBooking) return status;
-
-  if (status === "Checked In") return "Ongoing";
-  if (status === "Checked Out") return "Completed";
-
-  return "Booked";
-};
+const getBookingStatusLabel = (status: BookingStatus) => status;
 
 export default function BookingsTable({
   canEdit,
@@ -449,10 +503,18 @@ export default function BookingsTable({
   onStatusUpdate,
 }: BookingsTableProps) {
   const totalPages = pagination.totalPages;
+
+  /*
+   * Status eligibility must use the actual current India date.
+   * Do not rely on the parent filter's `today` value for lifecycle logic.
+   */
+  const statusToday =
+    getIndiaTodayValue();
+
   const [openStatusMenuId, setOpenStatusMenuId] = useState<number | null>(null);
-  const statusMenuRef = useRef<HTMLDivElement>(null);
-  const [statusMenuPosition, setStatusMenuPosition] = useState<StatusMenuPosition | null>(null);
-  
+  const [statusMenuPosition, setStatusMenuPosition] =
+    useState<StatusMenuPosition | null>(null);
+
   const toggleStatusMenu = (
     event: React.MouseEvent<HTMLButtonElement>,
     bookingId: number,
@@ -498,16 +560,40 @@ export default function BookingsTable({
     }
 
     const handleOutsideClick = (event: MouseEvent) => {
-      const target = event.target as HTMLElement;
+      const target = event.target;
 
-      if (target.closest('[data-booking-status-trigger="true"]')) {
+      if (!(target instanceof Element)) {
         return;
       }
 
-      if (statusMenuRef.current && !statusMenuRef.current.contains(target)) {
-        setOpenStatusMenuId(null);
-        setStatusMenuPosition(null);
+      const clickedTrigger =
+        target.closest(
+          '[data-booking-status-trigger="true"]',
+        );
+
+      const clickedMenu =
+        target.closest(
+          '[data-booking-status-menu="true"]',
+        );
+
+      /*
+       * The dropdown is rendered through createPortal(document.body).
+       * Treat both the trigger and the portaled menu as inside clicks.
+       *
+       * Previously the same ref was attached to the wrapper AND the
+       * portaled menu. In an optimized production render the ref could
+       * point at the wrapper, causing this mousedown listener to close
+       * and unmount the portal before the menu item's click fired.
+       */
+      if (
+        clickedTrigger ||
+        clickedMenu
+      ) {
+        return;
       }
+
+      setOpenStatusMenuId(null);
+      setStatusMenuPosition(null);
     };
 
     document.addEventListener("mousedown", handleOutsideClick);
@@ -568,7 +654,7 @@ export default function BookingsTable({
           <div className="grid grid-cols md:grid-cols-3 gap-3">
             <div>
               <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
-                Room Type
+                Booking Category
               </span>
 
               <select
@@ -582,6 +668,7 @@ export default function BookingsTable({
                 <option value="Wedding & Event Booking">
                   Wedding & Events
                 </option>
+                <option value="Party Booking">Party Booking</option>
               </select>
             </div>
 
@@ -829,28 +916,56 @@ export default function BookingsTable({
                 const isEventBooking =
                   booking.type.name === "Wedding & Event Booking";
 
-                const usesRoom =
+                const isPartyBooking = booking.type.name === "Party Booking";
+
+                const supportsStatusLifecycle =
                   booking.type.name === "Room Booking" ||
+                  isEventBooking ||
+                  isPartyBooking ||
                   Boolean(Number(booking.rawData.need_room || 0));
 
-                const startDate = toIndiaDateValue(
-                  booking.rawData.check_in_date_value ||
-                    booking.rawData.check_in_date ||
-                    booking.rawData.start_date,
-                );
+                /*
+                 * Status availability is calculated by the API using
+                 * Asia/Kolkata and normalized DATE_FORMAT values.
+                 * The browser no longer guesses from MySQL Date objects.
+                 */
+                const startDate =
+                  String(
+                    booking.rawData
+                      .status_start_date ||
+                      "",
+                  ).trim();
 
-                const canStart =
-                  bookingStatus === "Booked" &&
+                const statusToday =
+                  String(
+                    booking.rawData
+                      .status_today ||
+                      "",
+                  ).trim();
+
+                const isFutureBookedBooking =
+                  bookingStatus ===
+                    "Booked" &&
                   Boolean(startDate) &&
-                  startDate <= today;
+                  Boolean(statusToday) &&
+                  startDate >
+                    statusToday;
+
+                const hasMissingBookedStartDate =
+                  bookingStatus ===
+                    "Booked" &&
+                  !startDate;
 
                 const canManageStatus =
                   canEdit &&
-                  Boolean(bookingStatus) &&
-                  (usesRoom || isEventBooking) &&
-                  (canStart ||
-                    bookingStatus === "Checked In" ||
-                    bookingStatus === "Checked Out");
+                  Boolean(
+                    bookingStatus,
+                  ) &&
+                  Number(
+                    booking.rawData
+                      .can_update_booking_status ||
+                      0,
+                  ) === 1;
 
                 const isUpdatingStatus = updatingStatusId === booking.dbId;
 
@@ -896,14 +1011,7 @@ export default function BookingsTable({
                       {!bookingStatus ? (
                         <span className="text-gray-400">-</span>
                       ) : canManageStatus ? (
-                        <div
-                          ref={
-                            openStatusMenuId === booking.dbId
-                              ? statusMenuRef
-                              : null
-                          }
-                          className="relative inline-block text-left"
-                        >
+                        <div className="relative inline-block text-left">
                           <button
                             type="button"
                             onClick={(event) =>
@@ -924,7 +1032,6 @@ export default function BookingsTable({
                             <span>
                               {getBookingStatusLabel(
                                 bookingStatus,
-                                isEventBooking,
                               ).toUpperCase()}
                             </span>
 
@@ -945,7 +1052,7 @@ export default function BookingsTable({
                           !isUpdatingStatus
                             ? createPortal(
                                 <div
-                                  ref={statusMenuRef}
+                                  data-booking-status-menu="true"
                                   className="fixed z-50 w-48 overflow-hidden rounded-xl border border-gray-100 bg-white p-1.5 text-left shadow-xl"
                                   style={{
                                     top: statusMenuPosition.top,
@@ -971,9 +1078,7 @@ export default function BookingsTable({
                                       className="w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold normal-case text-amber-700 transition-colors hover:bg-amber-50"
                                       role="menuitem"
                                     >
-                                      {isEventBooking
-                                        ? "Start Event"
-                                        : "Mark Checked In"}
+                                      Mark Checked In
                                     </button>
                                   ) : bookingStatus === "Checked In" ? (
                                     <>
@@ -1006,9 +1111,7 @@ export default function BookingsTable({
                                         className="w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold normal-case text-green-700 transition-colors hover:bg-green-50"
                                         role="menuitem"
                                       >
-                                        {isEventBooking
-                                          ? "Complete Event"
-                                          : "Mark Checked Out"}
+                                        Mark Checked Out
                                       </button>
                                     </>
                                   ) : (
@@ -1025,9 +1128,7 @@ export default function BookingsTable({
                                       className="w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold normal-case text-amber-700 transition-colors hover:bg-amber-50"
                                       role="menuitem"
                                     >
-                                      {isEventBooking
-                                        ? "Revert to Ongoing"
-                                        : "Revert to Checked In"}
+                                      Revert to Checked In
                                     </button>
                                   )}
                                 </div>,
@@ -1036,16 +1137,30 @@ export default function BookingsTable({
                             : null}
                         </div>
                       ) : (
-                        <span
-                          className={`inline-flex rounded-full px-3 py-1.5 ${getBookingStatusStyle(
-                            bookingStatus,
-                          )}`}
-                        >
-                          {getBookingStatusLabel(
-                            bookingStatus,
-                            isEventBooking,
-                          ).toUpperCase()}
-                        </span>
+                        <div className="inline-flex flex-col items-center gap-1">
+                          <span
+                            className={`inline-flex rounded-full px-3 py-1.5 ${getBookingStatusStyle(
+                              bookingStatus,
+                            )}`}
+                          >
+                            {getBookingStatusLabel(
+                              bookingStatus,
+                            ).toUpperCase()}
+                          </span>
+
+                          {isFutureBookedBooking && (
+                            <span className="text-[9px] font-semibold normal-case text-gray-400">
+                              Check-in available on{" "}
+                              {formatFilterDate(startDate)}
+                            </span>
+                          )}
+
+                          {hasMissingBookedStartDate && (
+                            <span className="text-[9px] font-semibold normal-case text-red-400">
+                              Start date unavailable
+                            </span>
+                          )}
+                        </div>
                       )}
                     </td>
 

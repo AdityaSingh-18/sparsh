@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import PartyBookingFields from "./PartyBookingFields";
+import type { PartySelectedMenu } from "@/lib/partyBooking";
 import {
   Baby,
   BedDouble,
@@ -35,7 +37,10 @@ type RoomOption = {
   isOperational?: boolean;
 };
 
-type BookingType = "Room Booking" | "Wedding & Event Booking";
+type BookingType =
+  | "Room Booking"
+  | "Wedding & Event Booking"
+  | "Party Booking";
 
 // Disabled booking types preserved for future use.
 // | "Dining Reservation"
@@ -78,6 +83,19 @@ type BookingDetailsProps = {
   decorationPackage: string;
   setDecorationPackage: (value: string) => void;
 
+  partyGuests: string;
+  setPartyGuests: (value: string) => void;
+  partyVenue: string;
+  setPartyVenue: (value: string) => void;
+  partyOccasion: string;
+  setPartyOccasion: (value: string) => void;
+  partyPricePerHead: number;
+  setPartyPricePerHead: (value: number) => void;
+  partySelectedMenu: PartySelectedMenu;
+  setPartySelectedMenu: React.Dispatch<
+    React.SetStateAction<PartySelectedMenu>
+  >;
+
   // Dining and pool props are disabled for now.
   // tableSize: string;
   // setTableSize: (value: string) => void;
@@ -97,6 +115,27 @@ type BookingDetailsProps = {
 
 const inputClass =
   "w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-800 outline-none transition focus:border-[#b89565] focus:bg-white focus:ring-2 focus:ring-[#b89565]/10";
+
+const getIndiaDate = () => {
+  const parts = new Intl.DateTimeFormat(
+    "en-CA",
+    {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    },
+  ).formatToParts(new Date());
+
+  const values = Object.fromEntries(
+    parts.map((part) => [
+      part.type,
+      part.value,
+    ]),
+  );
+
+  return `${values.year}-${values.month}-${values.day}`;
+};
 
 const formatPickerDate = (value: string) => {
   if (!value) return "Select date";
@@ -145,12 +184,14 @@ function BookingDatePicker({
   value,
   min,
   max,
+  disabled = false,
   onChange,
   ariaLabel,
 }: {
   value: string;
   min?: string;
   max?: string;
+  disabled?: boolean;
   onChange: (value: string) => void;
   ariaLabel: string;
 }) {
@@ -191,6 +232,12 @@ function BookingDatePicker({
       new Date(nextSelectedDate.getFullYear(), nextSelectedDate.getMonth(), 1),
     );
   }, [value]);
+
+  useEffect(() => {
+    if (disabled) {
+      setIsOpen(false);
+    }
+  }, [disabled]);
 
   const calendarDays = useMemo(() => {
     const firstDayOfMonth = new Date(
@@ -240,11 +287,14 @@ function BookingDatePicker({
     <div ref={containerRef} className="relative z-50 min-w-0">
       <button
         type="button"
+        disabled={disabled}
         onClick={() => setIsOpen((previous) => !previous)}
         className={`flex w-full min-w-0 items-center gap-3 rounded-xl border bg-gray-50 px-4 py-3 text-left text-sm transition ${
-          isOpen
-            ? "border-[#b89565] bg-white ring-2 ring-[#b89565]/10"
-            : "border-gray-200 hover:border-[#b89565]"
+          disabled
+            ? "cursor-not-allowed border-gray-200 bg-gray-100 opacity-60"
+            : isOpen
+              ? "border-[#b89565] bg-white ring-2 ring-[#b89565]/10"
+              : "border-gray-200 hover:border-[#b89565]"
         }`}
         aria-expanded={isOpen}
         aria-label={ariaLabel}
@@ -267,7 +317,7 @@ function BookingDatePicker({
         />
       </button>
 
-      {isOpen && (
+      {isOpen && !disabled && (
         <div className="absolute right-[-25] top-full z-50 mt-2 w-[290px] rounded-2xl border border-gray-100 bg-white p-4 shadow-2xl">
           <div className="mb-4 flex items-center justify-between">
             <button
@@ -340,8 +390,13 @@ function BookingDatePicker({
             <button
               type="button"
               onClick={() => {
-                const todayValue = toDateValue(new Date());
-                const nextValue = max && max < todayValue ? max : todayValue;
+                const todayValue = getIndiaDate();
+                const nextValue =
+                  max && max < todayValue
+                    ? max
+                    : min && min > todayValue
+                      ? min
+                      : todayValue;
                 const nextDate = parseDate(nextValue);
 
                 if (nextDate && !isDisabled(nextDate)) {
@@ -399,6 +454,17 @@ export default function BookingDetails({
   setFoodPackage,
   decorationPackage,
   setDecorationPackage,
+
+  partyGuests,
+  setPartyGuests,
+  partyVenue,
+  setPartyVenue,
+  partyOccasion,
+  setPartyOccasion,
+  partyPricePerHead,
+  setPartyPricePerHead,
+  partySelectedMenu,
+  setPartySelectedMenu,
 
   // Dining and pool props are disabled for now.
   // tableSize,
@@ -531,23 +597,59 @@ export default function BookingDetails({
               <select
                 value={bookingType}
                 onChange={(event) => {
-                  const nextType = event.target.value as BookingType;
+                  const nextType =
+                    event.target.value as BookingType;
+
+                  if (nextType === bookingType) {
+                    return;
+                  }
+
+                  /*
+                   * Dates are intentionally cleared when the booking
+                   * category changes. A Room arrival/departure,
+                   * Event start/end, and Party date are different
+                   * scheduling contexts and should never be reused
+                   * silently between booking types.
+                   */
+                  setCheckInDate("");
+                  setCheckOutDate("");
 
                   setBookingType(nextType);
 
-                  if (nextType === "Room Booking") {
-                    setNeedRoom(false);
-                  } else {
-                    setNeedRoom(false);
-                    setRoomIds([]);
-                    setRoomType("");
-                  }
+                  // Room/accommodation state
+                  setNeedRoom(false);
+                  setRoomIds([]);
+                  setRoomType("");
+                  setRooms?.(0);
+                  setRoomsRequired("");
+                  setAdults(1);
+                  setChildren(0);
+                  setMealPlan("");
+
+                  // Event-only state
+                  setEventName("");
+                  setTotalGuests("");
+                  setOccasion("");
+                  setFoodPackage("");
+                  setDecorationPackage("");
+
+                  // Party-only state
+                  setPartyGuests("");
+                  setPartyVenue("");
+                  setPartyOccasion("");
+                  setPartyPricePerHead(0);
+                  setPartySelectedMenu({});
+
+                  // Shared notes are intentionally preserved.
                 }}
                 className={`${inputClass} appearance-none pr-10`}
               >
                 <option value="Room Booking">Room stay</option>
                 <option value="Wedding & Event Booking">
                   Wedding or event
+                </option>
+                <option value="Party Booking">
+                  Party booking
                 </option>
 
                 {/* Disabled booking options preserved for future use.
@@ -569,19 +671,48 @@ export default function BookingDetails({
 
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-gray-700">
-              {bookingType === "Room Booking" || needRoom
-                ? "Arrival date"
-                : "Event start date"}{" "}
+              {bookingType === "Party Booking"
+                ? "Party date"
+                : bookingType === "Room Booking" || needRoom
+                  ? "Arrival date"
+                  : "Event start date"}{" "}
               <span className="text-red-500">*</span>
             </label>
 
             <BookingDatePicker
               value={checkInDate}
-              onChange={setCheckInDate}
+              min={getIndiaDate()}
+              onChange={(value) => {
+                setCheckInDate(value);
+
+                if (bookingType === "Party Booking") {
+                  // Party Booking is always a single-day booking.
+                  setCheckOutDate(value);
+                  return;
+                }
+
+                /*
+                 * If the new Room/Event start moves after the
+                 * currently selected end date, clear the end date
+                 * and force the user to choose a valid one again.
+                 */
+                if (
+                  checkOutDate &&
+                  checkOutDate < value
+                ) {
+                  setCheckOutDate("");
+                  setRoomIds([]);
+                  setRoomType("");
+                  setRooms?.(0);
+                  setRoomsRequired("");
+                }
+              }}
               ariaLabel={
-                bookingType === "Room Booking" || needRoom
-                  ? "Select arrival date"
-                  : "Select event start date"
+                bookingType === "Party Booking"
+                  ? "Select party date"
+                  : bookingType === "Room Booking" || needRoom
+                    ? "Select arrival date"
+                    : "Select event start date"
               }
             />
           </div>
@@ -599,7 +730,8 @@ export default function BookingDetails({
 
               <BookingDatePicker
                 value={checkOutDate}
-                min={checkInDate || undefined}
+                min={checkInDate || getIndiaDate()}
+                disabled={!checkInDate}
                 onChange={setCheckOutDate}
                 ariaLabel={
                   bookingType === "Wedding & Event Booking"
@@ -607,6 +739,12 @@ export default function BookingDetails({
                     : "Select departure date"
                 }
               />
+
+              {!checkInDate && (
+                <p className="mt-2 text-xs font-medium text-gray-400">
+                  Select the start date first.
+                </p>
+              )}
 
               {sameDayStay && (
                 <p className="mt-2 text-xs font-medium text-amber-700">
@@ -617,20 +755,28 @@ export default function BookingDetails({
           )}
         </div>
 
-        {bookingType !== "Room Booking" && (
+        {bookingType === "Wedding & Event Booking" && (
           <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#f0dfc5] bg-[#fffaf2] p-4">
             <input
               type="checkbox"
               checked={needRoom}
               onChange={(event) => {
-                setNeedRoom(event.target.checked);
+                const enabled =
+                  event.target.checked;
 
-                if (!event.target.checked) {
-                  setRoomIds([]);
-                  setRoomType("");
-                  setAdults(1);
-                  setChildren(0);
-                }
+                setNeedRoom(enabled);
+
+                /*
+                 * Accommodation availability depends on the current
+                 * event dates, so room selections never survive an
+                 * accommodation-mode change.
+                 */
+                setRoomIds([]);
+                setRoomType("");
+                setRooms?.(0);
+                setRoomsRequired("");
+                setAdults(1);
+                setChildren(0);
               }}
               className="mt-0.5 h-5 w-5 accent-[#0F2C23]"
             />
@@ -1016,6 +1162,21 @@ export default function BookingDetails({
               </div>
             </div>
           </div>
+        )}
+
+        {bookingType === "Party Booking" && (
+          <PartyBookingFields
+            partyGuests={partyGuests}
+            setPartyGuests={setPartyGuests}
+            partyVenue={partyVenue}
+            setPartyVenue={setPartyVenue}
+            partyOccasion={partyOccasion}
+            setPartyOccasion={setPartyOccasion}
+            partyPricePerHead={partyPricePerHead}
+            setPartyPricePerHead={setPartyPricePerHead}
+            partySelectedMenu={partySelectedMenu}
+            setPartySelectedMenu={setPartySelectedMenu}
+          />
         )}
 
         {/* Dining reservation section is disabled for now.

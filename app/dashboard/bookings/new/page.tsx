@@ -10,6 +10,7 @@ import GuestInformation from "../../../Component/admin/bookings/GuestInformation
 import BookingDetails from "../../../Component/admin/bookings/BookingDetails";
 import PaymentInformation from "../../../Component/admin/bookings/PaymentInformation";
 import BookingSummary from "../../../Component/admin/bookings/BookingSummary";
+import type { PartySelectedMenu } from "@/lib/partyBooking";
 
 type RoomOption = {
   id: number | string;
@@ -30,9 +31,7 @@ type RoomOption = {
   isOperational?: boolean;
 };
 
-type BookingType =
-  | "Room Booking"
-  | "Wedding & Event Booking";
+type BookingType = "Room Booking" | "Wedding & Event Booking" | "Party Booking";
 
 // Disabled booking types preserved for future use.
 // | "Dining Reservation"
@@ -54,6 +53,21 @@ type CreateBookingResponse = {
   success: boolean;
   bookingId?: string;
   error?: string;
+};
+
+const getIndiaDate = () => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  const values = Object.fromEntries(
+    parts.map((part) => [part.type, part.value]),
+  );
+
+  return `${values.year}-${values.month}-${values.day}`;
 };
 
 const readJsonResponse = async <ResponseBody,>(
@@ -106,6 +120,14 @@ export default function NewBookingPage() {
   const [decorationPackage, setDecorationPackage] = useState("");
   const [occasion, setOccasion] = useState("");
 
+  const [partyGuests, setPartyGuests] = useState("");
+  const [partyVenue, setPartyVenue] = useState("");
+  const [partyOccasion, setPartyOccasion] = useState("");
+  const [partyPricePerHead, setPartyPricePerHead] = useState(0);
+  const [partySelectedMenu, setPartySelectedMenu] = useState<PartySelectedMenu>(
+    {},
+  );
+
   // Dining and pool state is disabled for now.
   // const [tableSize, setTableSize] = useState("");
   // const [reservationTime, setReservationTime] = useState("");
@@ -121,7 +143,9 @@ export default function NewBookingPage() {
   const [isSearching, setIsSearching] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const usesRooms = bookingType === "Room Booking" || needRoom;
+  const usesRooms =
+    bookingType === "Room Booking" ||
+    (bookingType !== "Party Booking" && needRoom);
 
   const selectedRooms = useMemo(
     () => roomOptions.filter((room) => roomIds.includes(String(room.id))),
@@ -219,8 +243,7 @@ export default function NewBookingPage() {
         );
       } catch (error: any) {
         const isAbortError =
-          error instanceof DOMException &&
-          error.name === "AbortError";
+          error instanceof DOMException && error.name === "AbortError";
 
         if (!isAbortError) {
           console.error("Error fetching rooms:", error);
@@ -276,8 +299,20 @@ export default function NewBookingPage() {
   const getFinalCalculations = () => {
     const manualAmount = Math.max(Number(manualTotalAmount) || 0, 0);
 
-    const baseAmount =
-      manualAmount > 0 ? manualAmount : usesRooms ? getRoomCharges() : 0;
+    const partyAmount =
+      bookingType === "Party Booking"
+        ? Math.max(Number(partyGuests) || 0, 0) *
+          Math.max(Number(partyPricePerHead) || 0, 0)
+        : 0;
+
+    const automaticBaseAmount =
+      bookingType === "Party Booking"
+        ? partyAmount
+        : usesRooms
+          ? getRoomCharges()
+          : 0;
+
+    const baseAmount = manualAmount > 0 ? manualAmount : automaticBaseAmount;
 
     const taxableAmount = Math.max(baseAmount - getDiscount(), 0);
 
@@ -360,8 +395,7 @@ export default function NewBookingPage() {
     }
 
     if (
-      (usesRooms ||
-        bookingType === "Wedding & Event Booking") &&
+      (usesRooms || bookingType === "Wedding & Event Booking") &&
       !checkOutDate
     ) {
       return bookingType === "Wedding & Event Booking"
@@ -390,6 +424,44 @@ export default function NewBookingPage() {
       (!occasion || !totalGuests)
     ) {
       return "Select an event venue and enter the expected guest count.";
+    }
+
+    if (checkInDate < getIndiaDate()) {
+      if (bookingType === "Room Booking") {
+        return "Arrival date cannot be in the past.";
+      }
+
+      if (bookingType === "Wedding & Event Booking") {
+        return "Event start date cannot be in the past.";
+      }
+
+      return "Party date cannot be in the past.";
+    }
+
+    if (
+      bookingType !== "Party Booking" &&
+      checkOutDate &&
+      checkOutDate < checkInDate
+    ) {
+      return bookingType === "Room Booking"
+        ? "Departure date cannot be before the arrival date."
+        : "Event end date cannot be before the event start date.";
+    }
+
+    if (bookingType === "Party Booking") {
+      const guestCount = Number(partyGuests);
+
+      if (!Number.isInteger(guestCount) || guestCount <= 0) {
+        return "Enter a valid number of party guests.";
+      }
+
+      if (!partyVenue) {
+        return "Select a party venue / area.";
+      }
+
+      if (!Number.isFinite(partyPricePerHead) || partyPricePerHead <= 0) {
+        return "Party price per head could not be loaded. Check Party Menu Settings.";
+      }
     }
 
     // Dining validation is disabled for now.
@@ -467,10 +539,12 @@ export default function NewBookingPage() {
         bookingType,
         checkInDate,
         checkOutDate:
-          usesRooms || bookingType === "Wedding & Event Booking"
-            ? checkOutDate
-            : checkInDate,
-        needRoom,
+          bookingType === "Party Booking"
+            ? checkInDate
+            : usesRooms || bookingType === "Wedding & Event Booking"
+              ? checkOutDate
+              : checkInDate,
+        needRoom: bookingType === "Party Booking" ? false : needRoom,
         specialRequests,
 
         roomsCount: roomIds.length,
@@ -487,6 +561,12 @@ export default function NewBookingPage() {
         decorationPackage,
 
         occasion,
+
+        partyGuests,
+        partyVenue,
+        partyOccasion,
+        partyPricePerHead,
+        partySelectedMenu,
 
         // Dining and pool payload fields are disabled for now.
         // tableSize,
@@ -532,7 +612,7 @@ export default function NewBookingPage() {
         error instanceof Error
           ? error.message
           : "Something went wrong while creating the booking",
-          "error"
+        "error",
       );
     } finally {
       setIsSubmitting(false);
@@ -636,6 +716,16 @@ export default function NewBookingPage() {
             setFoodPackage={setFoodPackage}
             decorationPackage={decorationPackage}
             setDecorationPackage={setDecorationPackage}
+            partyGuests={partyGuests}
+            setPartyGuests={setPartyGuests}
+            partyVenue={partyVenue}
+            setPartyVenue={setPartyVenue}
+            partyOccasion={partyOccasion}
+            setPartyOccasion={setPartyOccasion}
+            partyPricePerHead={partyPricePerHead}
+            setPartyPricePerHead={setPartyPricePerHead}
+            partySelectedMenu={partySelectedMenu}
+            setPartySelectedMenu={setPartySelectedMenu}
             isSearching={isSearching}
           />
 
@@ -704,6 +794,11 @@ export default function NewBookingPage() {
           eventName={eventName}
           totalGuests={totalGuests}
           occasion={occasion}
+          partyGuests={partyGuests}
+          partyVenue={partyVenue}
+          partyOccasion={partyOccasion}
+          partyPricePerHead={partyPricePerHead}
+          partySelectedMenu={partySelectedMenu}
           manualTotalAmount={manualTotalAmount}
           taxableAmount={taxableAmount}
           taxDetails={taxDetails}

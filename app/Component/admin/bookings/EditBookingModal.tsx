@@ -1,21 +1,33 @@
 "use client";
 
-import { useState, useEffect, type ChangeEvent } from "react";
+import {
+  useState,
+  useEffect,
+  type ChangeEvent,
+} from "react";
+import type {
+  PartySelectedMenu,
+} from "@/lib/partyBooking";
 import { X, Save } from "lucide-react";
 import { showToast } from "../../ui/Toast";
 
 import GuestInformation from "./GuestInformation";
 
-type BookingType = "Room Booking" | "Wedding & Event Booking";
+type BookingType =
+  | "Room Booking"
+  | "Wedding & Event Booking"
+  | "Party Booking";
 
 // Disabled booking types preserved for future use.
 // | "Dining Reservation"
 // | "Pool Booking";
 
 const normalizeBookingType = (value: unknown): BookingType =>
-  value === "Wedding & Event Booking"
-    ? "Wedding & Event Booking"
-    : "Room Booking";
+  value === "Party Booking"
+    ? "Party Booking"
+    : value === "Wedding & Event Booking"
+      ? "Wedding & Event Booking"
+      : "Room Booking";
 import BookingDetails from "./BookingDetails";
 import PaymentInformation from "./PaymentInformation";
 import BookingSummary from "./BookingSummary";
@@ -83,6 +95,13 @@ type BookingRawData = {
   occasion?: string;
   pool_slot?: string;
 
+  party_date?: string;
+  party_expected_guests?: string | number;
+  party_venue_area?: string;
+  party_occasion?: string;
+  party_price_per_head?: string | number;
+  party_selected_menu?: PartySelectedMenu | string;
+
   discount?: string | number;
   payment_method?: string;
   payment_status?: string;
@@ -125,6 +144,40 @@ const getErrorMessage = (error: any, fallback: string) =>
 const isAbortError = (error: any) =>
   error instanceof DOMException && error.name === "AbortError";
 
+const parsePartySelectedMenu = (
+  value: unknown,
+): PartySelectedMenu => {
+  if (
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value)
+  ) {
+    return value as PartySelectedMenu;
+  }
+
+  if (
+    typeof value === "string" &&
+    value.trim()
+  ) {
+    try {
+      const parsed =
+        JSON.parse(value);
+
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        !Array.isArray(parsed)
+      ) {
+        return parsed as PartySelectedMenu;
+      }
+    } catch {
+      return {};
+    }
+  }
+
+  return {};
+};
+
 export default function EditBookingModal({
   booking,
   onClose,
@@ -162,6 +215,13 @@ export default function EditBookingModal({
   const [decorationPackage, setDecorationPackage] = useState("");
   const [occasion, setOccasion] = useState("");
 
+  const [partyGuests, setPartyGuests] = useState("");
+  const [partyVenue, setPartyVenue] = useState("");
+  const [partyOccasion, setPartyOccasion] = useState("");
+  const [partyPricePerHead, setPartyPricePerHead] = useState(0);
+  const [partySelectedMenu, setPartySelectedMenu] =
+    useState<PartySelectedMenu>({});
+
   // Dining and pool state is disabled for now.
   // const [tableSize, setTableSize] = useState("");
   // const [reservationTime, setReservationTime] = useState("");
@@ -174,6 +234,13 @@ export default function EditBookingModal({
   const [transactionId, setTransactionId] = useState("");
 
   const [roomOptions, setRoomOptions] = useState<RoomOption[]>([]);
+
+  const usesRooms =
+    bookingType === "Room Booking" ||
+    (
+      bookingType !== "Party Booking" &&
+      needRoom
+    );
 
   // 1️⃣ PEHLA useEffect (Data bharne ke liye)
   useEffect(() => {
@@ -201,18 +268,45 @@ export default function EditBookingModal({
       setIdProofNumber(data.id_proof_number || "");
       setIdFileName(data.id_file_name || "");
 
-      setBookingType(normalizeBookingType(data.booking_type));
-      setCheckInDate(
-        formatSafeDate(
-          data.check_in_date ||
-            data.start_date ||
-            data.reservation_date ||
-            data.booking_date,
-        ),
-      );
-      setCheckOutDate(formatSafeDate(data.check_out_date || data.end_date));
+      const normalizedBookingType =
+        normalizeBookingType(
+          data.booking_type,
+        );
 
-      setNeedRoom(data.need_room === 1 || data.need_room === true);
+      setBookingType(
+        normalizedBookingType,
+      );
+
+      const hydratedStartDate =
+        formatSafeDate(
+          normalizedBookingType === "Party Booking"
+            ? data.party_date ||
+                data.check_in_date
+            : data.check_in_date ||
+                data.start_date ||
+                data.reservation_date ||
+                data.booking_date,
+        );
+
+      setCheckInDate(
+        hydratedStartDate,
+      );
+
+      setCheckOutDate(
+        normalizedBookingType === "Party Booking"
+          ? hydratedStartDate
+          : formatSafeDate(
+              data.check_out_date ||
+                data.end_date,
+            ),
+      );
+
+      setNeedRoom(
+        normalizedBookingType === "Party Booking"
+          ? false
+          : data.need_room === 1 ||
+              data.need_room === true,
+      );
       setSpecialRequests(data.special_requests || "");
 
       setRooms(Number(data.rooms_count) || 1);
@@ -233,6 +327,35 @@ export default function EditBookingModal({
           "",
       );
 
+      setPartyGuests(
+        data.party_expected_guests
+          ? String(
+              data.party_expected_guests,
+            )
+          : "",
+      );
+
+      setPartyVenue(
+        data.party_venue_area || "",
+      );
+
+      setPartyOccasion(
+        data.party_occasion || "",
+      );
+
+      setPartyPricePerHead(
+        Number(
+          data.party_price_per_head ||
+            0,
+        ),
+      );
+
+      setPartySelectedMenu(
+        parsePartySelectedMenu(
+          data.party_selected_menu,
+        ),
+      );
+
       // Dining and pool field hydration is disabled for now.
       // setTableSize(data.table_count || "");
       // setReservationTime(data.reservation_time || "");
@@ -243,14 +366,77 @@ export default function EditBookingModal({
       setPaymentStatus(data.payment_status || "");
       setTransactionId(data.transaction_id || "");
 
-      const totalAmt = Number(data.total_amount || 0);
-      const taxAmt = Number(data.total_tax_amount || 0);
-      const discountAmt = Number(data.discount || 0);
+      const savedTotalAmount =
+        Number(
+          data.total_amount || 0,
+        );
 
-      const originalBasePrice = totalAmt - taxAmt + discountAmt;
-      setManualTotalAmount(
-        originalBasePrice > 0 ? String(originalBasePrice.toFixed(2)) : "",
-      );
+      const savedGrandTotal =
+        Number(
+          data.grand_total || 0,
+        );
+
+      const savedTaxAmount =
+        Number(
+          data.total_tax_amount || 0,
+        );
+
+      const savedDiscountAmount =
+        Number(
+          data.discount || 0,
+        );
+
+      const originalBasePrice =
+        savedTotalAmount > 0
+          ? savedTotalAmount
+          : Math.max(
+              savedGrandTotal -
+                savedTaxAmount +
+                savedDiscountAmount,
+              0,
+            );
+
+      if (
+        normalizedBookingType ===
+        "Party Booking"
+      ) {
+        const automaticPartyBase =
+          Number(
+            data.party_expected_guests ||
+              0,
+          ) *
+          Number(
+            data.party_price_per_head ||
+              0,
+          );
+
+        const hasManualPartyOverride =
+          originalBasePrice > 0 &&
+          Math.abs(
+            originalBasePrice -
+              automaticPartyBase,
+          ) > 0.01;
+
+        setManualTotalAmount(
+          hasManualPartyOverride
+            ? String(
+                originalBasePrice.toFixed(
+                  2,
+                ),
+              )
+            : "",
+        );
+      } else {
+        setManualTotalAmount(
+          originalBasePrice > 0
+            ? String(
+                originalBasePrice.toFixed(
+                  2,
+                ),
+              )
+            : "",
+        );
+      }
     }
   }, [booking]);
 
@@ -276,8 +462,13 @@ export default function EditBookingModal({
     const controller = new AbortController();
 
     const fetchAvailability = async () => {
-      if (!checkInDate || !checkOutDate) {
+      if (
+        !usesRooms ||
+        !checkInDate ||
+        !checkOutDate
+      ) {
         setRoomOptions([]);
+        setRoomIds([]);
         return;
       }
 
@@ -317,7 +508,12 @@ export default function EditBookingModal({
     void fetchAvailability();
 
     return () => controller.abort();
-  }, [checkInDate, checkOutDate, booking?.dbId]);
+  }, [
+    checkInDate,
+    checkOutDate,
+    booking?.dbId,
+    usesRooms,
+  ]);
 
   // --- Calculations ---
   const getNights = () => {
@@ -399,15 +595,34 @@ export default function EditBookingModal({
         ? (originalEnd - originalStart) / (1000 * 60 * 60 * 24)
         : 1;
 
-    const usesRoomPricing = bookingType === "Room Booking" || needRoom;
+    const usesRoomPricing = usesRooms;
 
-    const isNightsChanged = usesRoomPricing && getNights() !== originalNights;
+    const isNightsChanged =
+      usesRoomPricing &&
+      getNights() !==
+        originalNights;
+
+    const isPartyBooking =
+      bookingType ===
+      "Party Booking";
+
+    const isPartyGuestsChanged =
+      isPartyBooking &&
+      Number(
+        partyGuests || 0,
+      ) !==
+        Number(
+          booking?.rawData
+            ?.party_expected_guests ||
+            0,
+        );
 
     const isPriceAltered =
       isRoomsChanged ||
       isDiscountChanged ||
       isManualPriceChanged ||
-      isNightsChanged;
+      isNightsChanged ||
+      isPartyGuestsChanged;
 
     if (!isPriceAltered && booking?.rawData) {
       return {
@@ -424,13 +639,41 @@ export default function EditBookingModal({
 
     const discount = Math.max(0, Number(discountAmount) || 0);
 
-    let baseAmount = Number(manualTotalAmount) || 0;
+    let baseAmount =
+      Math.max(
+        Number(
+          manualTotalAmount,
+        ) || 0,
+        0,
+      );
 
     if (
-      usesRoomPricing &&
-      (isRoomsChanged || isNightsChanged || baseAmount <= 0)
+      isPartyBooking &&
+      baseAmount <= 0
     ) {
-      baseAmount = getRoomCharges();
+      baseAmount =
+        Math.max(
+          Number(
+            partyGuests,
+          ) || 0,
+          0,
+        ) *
+        Math.max(
+          Number(
+            partyPricePerHead,
+          ) || 0,
+          0,
+        );
+    } else if (
+      usesRoomPricing &&
+      (
+        isRoomsChanged ||
+        isNightsChanged ||
+        baseAmount <= 0
+      )
+    ) {
+      baseAmount =
+        getRoomCharges();
     }
 
     const taxable = Math.max(0, baseAmount - discount);
@@ -484,6 +727,49 @@ export default function EditBookingModal({
       return;
     }
 
+    if (
+      bookingType === "Party Booking"
+    ) {
+      const guestCount =
+        Number(
+          partyGuests,
+        );
+
+      if (
+        !Number.isInteger(
+          guestCount,
+        ) ||
+        guestCount <= 0
+      ) {
+        showToast(
+          "Please enter a valid number of party guests",
+          "error",
+        );
+        return;
+      }
+
+      if (!partyVenue) {
+        showToast(
+          "Please select a party venue / area",
+          "error",
+        );
+        return;
+      }
+
+      if (
+        !Number.isFinite(
+          partyPricePerHead,
+        ) ||
+        partyPricePerHead <= 0
+      ) {
+        showToast(
+          "Party price per head could not be loaded",
+          "error",
+        );
+        return;
+      }
+    }
+
     // Dining validation is disabled for now.
     // if (
     //   bookingType === "Dining Reservation" &&
@@ -513,8 +799,16 @@ export default function EditBookingModal({
       idProofNumber,
       bookingType,
       checkInDate,
-      checkOutDate: needsEndDate ? checkOutDate : checkInDate,
-      needRoom,
+      checkOutDate:
+        bookingType === "Party Booking"
+          ? checkInDate
+          : needsEndDate
+            ? checkOutDate
+            : checkInDate,
+      needRoom:
+        bookingType === "Party Booking"
+          ? false
+          : needRoom,
       specialRequests,
       roomsCount: rooms,
       adultsCount: adults,
@@ -529,6 +823,12 @@ export default function EditBookingModal({
       decorationPackage,
       occasion,
 
+      partyGuests,
+      partyVenue,
+      partyOccasion,
+      partyPricePerHead,
+      partySelectedMenu,
+
       // Dining and pool payload fields are disabled for now.
       // tableSize,
       // reservationTime,
@@ -536,6 +836,10 @@ export default function EditBookingModal({
 
       paymentMethod,
       paymentStatus,
+      manualTotalAmount:
+        Number(
+          manualTotalAmount,
+        ) || 0,
       discount: Number(discountAmount) || 0,
       taxPercentage: taxDetails.percent,
       cgstAmount: taxDetails.cgst,
@@ -703,6 +1007,16 @@ export default function EditBookingModal({
                 setFoodPackage={setFoodPackage}
                 decorationPackage={decorationPackage}
                 setDecorationPackage={setDecorationPackage}
+                partyGuests={partyGuests}
+                setPartyGuests={setPartyGuests}
+                partyVenue={partyVenue}
+                setPartyVenue={setPartyVenue}
+                partyOccasion={partyOccasion}
+                setPartyOccasion={setPartyOccasion}
+                partyPricePerHead={partyPricePerHead}
+                setPartyPricePerHead={setPartyPricePerHead}
+                partySelectedMenu={partySelectedMenu}
+                setPartySelectedMenu={setPartySelectedMenu}
               />
 
               <PaymentInformation
@@ -747,6 +1061,11 @@ export default function EditBookingModal({
                 eventName={eventName}
                 totalGuests={totalGuests}
                 occasion={occasion}
+                partyGuests={partyGuests}
+                partyVenue={partyVenue}
+                partyOccasion={partyOccasion}
+                partyPricePerHead={partyPricePerHead}
+                partySelectedMenu={partySelectedMenu}
                 manualTotalAmount={manualTotalAmount}
                 taxableAmount={taxableAmount}
                 taxDetails={taxDetails}

@@ -35,24 +35,20 @@ export default function PaymentInformation({
   setTransactionId,
 }: PaymentInformationProps) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm mb-6">
+    <section className="mb-6 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
       <div className="border-b border-gray-100 bg-gradient-to-r from-[#f5f8f6] to-white px-6 py-5 sm:px-8">
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#b89565]">
           Step 3
         </p>
+
         <h2 className="mt-1 text-xl font-bold text-[#0F2C23]">
           Charges and payment
         </h2>
-        <p className="mt-1 text-sm text-gray-500">
-          Room pricing is calculated automatically. Enter a manual amount for
-          an event or an approved pricing override.
-        </p>
 
-        {/* Dining and pool pricing note is disabled for now.
         <p className="mt-1 text-sm text-gray-500">
-          The manual amount can also be used for dining and pool bookings.
+          Room and party pricing are calculated automatically. Enter a manual
+          amount for an event or any approved pricing override.
         </p>
-        */}
       </div>
 
       <div className="grid grid-cols-1 gap-5 p-6 sm:p-8 lg:grid-cols-2">
@@ -62,6 +58,7 @@ export default function PaymentInformation({
               size={18}
               className="text-emerald-700"
             />
+
             <label className="text-sm font-semibold text-emerald-800">
               Approved discount
             </label>
@@ -85,6 +82,7 @@ export default function PaymentInformation({
               size={18}
               className="text-amber-700"
             />
+
             <label className="text-sm font-semibold text-amber-800">
               Manual booking amount
             </label>
@@ -97,12 +95,13 @@ export default function PaymentInformation({
             onChange={(event) =>
               setManualTotalAmount(event.target.value)
             }
-            placeholder="Enter event amount or leave blank for room pricing"
+            placeholder="Enter approved amount or leave blank for automatic pricing"
             className="w-full rounded-xl border border-amber-200 bg-white px-4 py-3 text-sm font-semibold text-[#0F2C23] outline-none focus:border-[#b89565]"
           />
 
           <p className="mt-2 text-xs leading-5 text-amber-700">
-            A manual amount takes priority over the automatic room charge.
+            When entered, this amount overrides the automatic room or party
+            base amount before discount and GST are calculated.
           </p>
         </div>
 
@@ -110,11 +109,13 @@ export default function PaymentInformation({
           <label className="mb-1.5 block text-sm font-semibold text-gray-700">
             Payment method
           </label>
+
           <div className="relative">
             <CreditCard
               size={17}
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
             />
+
             <select
               value={paymentMethod}
               onChange={(event) =>
@@ -140,6 +141,7 @@ export default function PaymentInformation({
           <label className="mb-1.5 block text-sm font-semibold text-gray-700">
             Payment status
           </label>
+
           <select
             value={paymentStatus}
             onChange={(event) =>
@@ -158,6 +160,7 @@ export default function PaymentInformation({
           <label className="mb-1.5 block text-sm font-semibold text-gray-700">
             Transaction or reference number
           </label>
+
           <input
             type="text"
             value={transactionId}

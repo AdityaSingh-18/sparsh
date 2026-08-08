@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import type { PartySelectedMenu } from "@/lib/partyBooking";
 import {
   BedDouble,
   CalendarDays,
@@ -9,7 +10,10 @@ import {
   Users,
 } from "lucide-react";
 
-type BookingType = "Room Booking" | "Wedding & Event Booking";
+type BookingType =
+  | "Room Booking"
+  | "Wedding & Event Booking"
+  | "Party Booking";
 
 // Disabled booking types preserved for future use.
 // | "Dining Reservation"
@@ -46,6 +50,12 @@ type BookingSummaryProps = {
   eventName?: string;
   totalGuests?: string;
   occasion?: string;
+
+  partyGuests?: string;
+  partyVenue?: string;
+  partyOccasion?: string;
+  partyPricePerHead?: number;
+  partySelectedMenu?: PartySelectedMenu;
 
   // Dining and pool props are disabled for now.
   // reservationTime?: string;
@@ -91,6 +101,12 @@ export default function BookingSummary({
   totalGuests,
   occasion,
 
+  partyGuests,
+  partyVenue,
+  partyOccasion,
+  partyPricePerHead,
+  partySelectedMenu,
+
   // Dining and pool props are disabled for now.
   // reservationTime,
   // poolSlot,
@@ -109,21 +125,35 @@ export default function BookingSummary({
   const usesRooms = bookingType === "Room Booking" || needRoom;
 
   const title =
-    bookingType === "Room Booking" ? "Room stay" : eventName || "Event booking";
+    bookingType === "Room Booking"
+      ? "Room stay"
+      : bookingType === "Party Booking"
+        ? partyOccasion || "Party booking"
+        : eventName || "Event booking";
 
   // Disabled title cases preserved for future use:
   // bookingType === "Dining Reservation" ? "Dining reservation"
   // bookingType === "Pool Booking" ? "Pool booking"
 
   const scheduleLabel =
-    bookingType === "Room Booking" || needRoom ? "Arrival" : "Event start";
+    bookingType === "Party Booking"
+      ? "Party date"
+      : bookingType === "Room Booking" || needRoom
+        ? "Arrival"
+        : "Event start";
+
+  const automaticBaseAmount =
+    bookingType === "Party Booking"
+      ? Math.max(Number(partyGuests) || 0, 0) *
+        Math.max(Number(partyPricePerHead) || 0, 0)
+      : usesRooms
+        ? getRoomCharges()
+        : 0;
 
   const baseAmount =
     Number(manualTotalAmount) > 0
       ? Number(manualTotalAmount)
-      : usesRooms
-        ? getRoomCharges()
-        : 0;
+      : automaticBaseAmount;
 
   const statusClass =
     paymentStatus === "Paid"
@@ -251,6 +281,107 @@ export default function BookingSummary({
               <p className="mt-1 text-gray-500">
                 {totalGuests || 0} expected guests
               </p>
+            </div>
+          )}
+
+          {bookingType === "Party Booking" && (
+            <div className="space-y-3 rounded-xl border border-[#eadbc4] bg-[#fffaf5] p-4 text-sm">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-gray-500">
+                  Venue
+                </span>
+                <span className="text-right font-semibold text-gray-800">
+                  {partyVenue || "Not selected"}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-gray-500">
+                  Guests
+                </span>
+                <span className="font-semibold text-gray-800">
+                  {Number(
+                    partyGuests || 0,
+                  ).toLocaleString("en-IN")}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-gray-500">
+                  Price / head
+                </span>
+                <span className="font-semibold text-[#0F2C23]">
+                  {formatCurrency(
+                    Number(
+                      partyPricePerHead || 0,
+                    ),
+                  )}
+                </span>
+              </div>
+
+              {partyOccasion && (
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-gray-500">
+                    Occasion
+                  </span>
+                  <span className="text-right font-semibold text-gray-800">
+                    {partyOccasion}
+                  </span>
+                </div>
+              )}
+
+              <div className="border-t border-[#eadbc4] pt-3">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8c6b3f]">
+                  Selected Menu
+                </p>
+
+                {Object.entries(
+                  partySelectedMenu || {},
+                ).filter(
+                  ([, items]) =>
+                    Array.isArray(items) &&
+                    items.length > 0,
+                ).length === 0 ? (
+                  <p className="mt-2 text-xs text-gray-400">
+                    No menu items selected yet.
+                  </p>
+                ) : (
+                  <div className="mt-2 space-y-2">
+                    {Object.entries(
+                      partySelectedMenu || {},
+                    )
+                      .filter(
+                        ([, items]) =>
+                          Array.isArray(items) &&
+                          items.length > 0,
+                      )
+                      .map(
+                        ([
+                          category,
+                          items,
+                        ]) => (
+                          <div
+                            key={
+                              category
+                            }
+                          >
+                            <p className="text-xs font-bold text-gray-700">
+                              {
+                                category
+                              }
+                            </p>
+
+                            <p className="mt-0.5 text-xs leading-5 text-gray-500">
+                              {items.join(
+                                ", ",
+                              )}
+                            </p>
+                          </div>
+                        ),
+                      )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

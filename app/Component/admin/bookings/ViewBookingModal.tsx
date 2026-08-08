@@ -85,6 +85,31 @@ const formatDateTime = (value: unknown) => {
 const normalizeBoolean = (value: unknown) =>
   value === true || value === 1 || String(value).trim() === "1";
 
+const parsePartySelectedMenu = (value: unknown): Record<string, string[]> => {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(
+        ([category, items]) => [
+          category,
+          Array.isArray(items)
+            ? items.map((item) => String(item ?? "").trim()).filter(Boolean)
+            : [],
+        ],
+      ),
+    );
+  }
+
+  if (typeof value === "string" && value.trim()) {
+    try {
+      return parsePartySelectedMenu(JSON.parse(value));
+    } catch {
+      return {};
+    }
+  }
+
+  return {};
+};
+
 function InfoRow({
   label,
   value,
@@ -190,6 +215,7 @@ export default function ViewBookingModal({
 
   const isRoom = bookingType === "Room Booking";
   const isEvent = bookingType === "Wedding & Event Booking";
+  const isParty = bookingType === "Party Booking";
   const isDining = bookingType === "Dining Reservation";
   const isPool = bookingType === "Pool Booking";
 
@@ -202,49 +228,57 @@ export default function ViewBookingModal({
       : [];
 
   const startDate =
+    data.party_date ||
     data.check_in_date ||
     data.start_date ||
     data.reservation_date ||
     data.booking_date;
 
-  const endDate = data.check_out_date || data.end_date;
+  const endDate = isParty ? null : data.check_out_date || data.end_date;
 
   const paymentStatus = showValue(data.payment_status, "Pending");
 
   const normalizedPaymentStatus = paymentStatus.trim().toLowerCase();
-
-  const isCheckedOut = Number(data.is_checked_out || 0) === 1;
 
   const bookingId = showValue(data.booking_id || booking?.id, "Booking");
 
   const grandTotal =
     numberValue(data.grand_total) > 0 ? data.grand_total : data.total_amount;
 
-  const guestCount = isEvent
-    ? data.expected_guests
-    : isDining
-      ? data.dining_guests_count || data.expected_guests
-      : isPool
-        ? data.pool_guests_count || data.expected_guests
-        : data.adults_count;
+  const guestCount = isParty
+    ? data.party_expected_guests
+    : isEvent
+      ? data.expected_guests
+      : isDining
+        ? data.dining_guests_count || data.expected_guests
+        : isPool
+          ? data.pool_guests_count || data.expected_guests
+          : data.adults_count;
 
   const resourceLabel = usesRooms
     ? roomNumbers.length > 0
       ? roomNumbers.join(", ")
       : showValue(data.rooms_count || data.rooms_required, "No room recorded")
-    : isEvent
-      ? showValue(data.venue_hall || data.occasion, "Venue not recorded")
-      : isDining
-        ? showValue(data.dining_occasion || data.occasion, "Dining reservation")
-        : showValue(data.pool_slot, "Pool session");
+    : isParty
+      ? showValue(data.party_venue_area, "Party venue not recorded")
+      : isEvent
+        ? showValue(data.venue_hall || data.occasion, "Venue not recorded")
+        : isDining
+          ? showValue(
+              data.dining_occasion || data.occasion,
+              "Dining reservation",
+            )
+          : showValue(data.pool_slot, "Pool session");
 
   const resourceTitle = usesRooms
     ? "Room numbers"
-    : isEvent
-      ? "Venue"
-      : isDining
-        ? "Dining"
-        : "Pool session";
+    : isParty
+      ? "Party venue"
+      : isEvent
+        ? "Venue"
+        : isDining
+          ? "Dining"
+          : "Pool session";
 
   const statusBadge =
     normalizedPaymentStatus === "paid"
@@ -255,23 +289,27 @@ export default function ViewBookingModal({
         ? "border-red-300/25 bg-red-400/15 text-red-100"
         : "border-amber-300/25 bg-amber-400/15 text-amber-100";
 
-  const recordStatus = isRoom
-    ? isCheckedOut
-      ? "Checked out"
-      : "Active stay"
-    : normalizedPaymentStatus === "cancelled"
-      ? "Cancelled"
-      : normalizedPaymentStatus === "refunded"
-        ? "Refunded"
-        : "Reservation recorded";
+  const storedBookingStatus = String(data.booking_status || "").trim();
 
-  const bookingTypeIcon = isEvent
-    ? PartyPopper
-    : isDining
-      ? Utensils
-      : isPool
-        ? Waves
-        : BedDouble;
+  const recordStatus =
+    normalizedPaymentStatus !== "paid"
+      ? "-"
+      : storedBookingStatus === "Checked In" ||
+          storedBookingStatus === "Checked Out" ||
+          storedBookingStatus === "Booked"
+        ? storedBookingStatus
+        : "Booked";
+
+  const bookingTypeIcon =
+    isEvent || isParty
+      ? PartyPopper
+      : isDining
+        ? Utensils
+        : isPool
+          ? Waves
+          : BedDouble;
+
+  const partySelectedMenu = parsePartySelectedMenu(data.party_selected_menu);
 
   const documentValue = showValue(data.id_file_name);
 
@@ -397,7 +435,7 @@ export default function ViewBookingModal({
                     />
                     <div className="min-w-0">
                       <p className="text-[10px] uppercase tracking-wider text-white/45">
-                        Start date
+                        {isParty ? "Party date" : "Start date"}
                       </p>
                       <p className="mt-0.5 truncate text-xs font-semibold text-white">
                         {formatDate(startDate)}
@@ -435,11 +473,13 @@ export default function ViewBookingModal({
                 icon={
                   usesRooms
                     ? BedDouble
-                    : isEvent
-                      ? Hotel
-                      : isDining
-                        ? Utensils
-                        : Waves
+                    : isParty
+                      ? PartyPopper
+                      : isEvent
+                        ? Hotel
+                        : isDining
+                          ? Utensils
+                          : Waves
                 }
               />
 
@@ -488,17 +528,19 @@ export default function ViewBookingModal({
                     <div>
                       <InfoRow
                         label={
-                          isEvent
-                            ? "Event start"
-                            : isRoom || usesRooms
-                              ? "Arrival date"
-                              : "Booking date"
+                          isParty
+                            ? "Party date"
+                            : isEvent
+                              ? "Event start"
+                              : isRoom || usesRooms
+                                ? "Arrival date"
+                                : "Booking date"
                         }
                         value={formatDate(startDate)}
                         icon={CalendarDays}
                       />
 
-                      {(isRoom || usesRooms || isEvent) && (
+                      {(isRoom || usesRooms || isEvent) && !isParty && (
                         <InfoRow
                           label={isEvent ? "Event end" : "Departure date"}
                           value={
@@ -548,6 +590,37 @@ export default function ViewBookingModal({
                             label="Children"
                             value={showValue(data.children_count, "0")}
                             icon={Users}
+                          />
+                        </>
+                      )}
+
+                      {isParty && (
+                        <>
+                          <InfoRow
+                            label="Venue / area"
+                            value={showValue(data.party_venue_area)}
+                            icon={MapPin}
+                          />
+
+                          <InfoRow
+                            label="Expected guests"
+                            value={showValue(data.party_expected_guests)}
+                            icon={Users}
+                          />
+
+                          <InfoRow
+                            label="Price per head"
+                            value={formatCurrency(data.party_price_per_head)}
+                            icon={BadgeIndianRupee}
+                          />
+
+                          <InfoRow
+                            label="Occasion"
+                            value={showValue(
+                              data.party_occasion,
+                              "Not specified",
+                            )}
+                            icon={PartyPopper}
                           />
                         </>
                       )}
@@ -638,6 +711,48 @@ export default function ViewBookingModal({
                     </div>
                   </div>
                 </SectionCard>
+
+                {isParty && (
+                  <SectionCard
+                    title="Selected Party Menu"
+                    description="Menu choices saved with this Party Booking"
+                    icon={Utensils}
+                  >
+                    {Object.entries(partySelectedMenu).filter(
+                      ([, items]) => items.length > 0,
+                    ).length === 0 ? (
+                      <p className="text-sm text-gray-400">
+                        No menu items were selected.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        {Object.entries(partySelectedMenu)
+                          .filter(([, items]) => items.length > 0)
+                          .map(([category, items]) => (
+                            <div
+                              key={category}
+                              className="rounded-xl border border-gray-100 bg-gray-50 p-4"
+                            >
+                              <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#8c6b3f]">
+                                {category}
+                              </p>
+
+                              <div className="mt-2 flex flex-wrap gap-2">
+                                {items.map((item) => (
+                                  <span
+                                    key={item}
+                                    className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-600"
+                                  >
+                                    {item}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+                  </SectionCard>
+                )}
 
                 <SectionCard
                   title="Guest Information"
