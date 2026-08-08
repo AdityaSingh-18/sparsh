@@ -203,9 +203,9 @@ export default function Footer() {
 
           {/* Guidelines Links */}
           <div className="flex gap-4 text-[10px] font-sans tracking-widest uppercase text-[#FCFAF5]/40">
-            <Link href="/privacy" className="hover:text-[#b89565] transition-colors">Privacy</Link>
+            <Link href="/privacy-policy" className="hover:text-[#b89565] transition-colors">Privacy</Link>
             <span className="text-[#FCFAF5]/10">•</span>
-            <Link href="/terms" className="hover:text-[#b89565] transition-colors">Terms</Link>
+            <Link href="/terms-conditions" className="hover:text-[#b89565] transition-colors">Terms</Link>
           </div>
         </div>
 

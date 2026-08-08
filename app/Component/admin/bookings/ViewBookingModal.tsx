@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
   BadgeIndianRupee,
   BedDouble,
@@ -23,6 +23,9 @@ import {
   Waves,
   X,
 } from "lucide-react";
+
+import BookingConfirmationModal from "./BookingConfirmationModal";
+import PartyQuotationModal from "./PartyQuotationModal";
 
 type ViewBookingModalProps = {
   booking: any;
@@ -169,6 +172,7 @@ function SummaryCard({
           <Icon size={18} />
         </div>
       </div>
+
     </div>
   );
 }
@@ -209,6 +213,16 @@ export default function ViewBookingModal({
   booking,
   onClose,
 }: ViewBookingModalProps) {
+  const [
+    isBookingConfirmationOpen,
+    setIsBookingConfirmationOpen,
+  ] = useState(false);
+
+  const [
+    isPartyQuotationOpen,
+    setIsPartyQuotationOpen,
+  ] = useState(false);
+
   const data = booking?.rawData || booking || {};
 
   const bookingType = data.booking_type || booking?.type?.name || "Booking";
@@ -239,6 +253,23 @@ export default function ViewBookingModal({
   const paymentStatus = showValue(data.payment_status, "Pending");
 
   const normalizedPaymentStatus = paymentStatus.trim().toLowerCase();
+
+  const bookingDbId = Number(
+    booking?.dbId ||
+      data.id ||
+      0,
+  );
+
+  const canShowBookingConfirmation =
+    isRoom &&
+    normalizedPaymentStatus === "paid" &&
+    Number.isInteger(bookingDbId) &&
+    bookingDbId > 0;
+
+  const canShowPartyQuotation =
+    isParty &&
+    Number.isInteger(bookingDbId) &&
+    bookingDbId > 0;
 
   const bookingId = showValue(data.booking_id || booking?.id, "Booking");
 
@@ -321,9 +352,21 @@ export default function ViewBookingModal({
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
+      if (event.key !== "Escape") {
+        return;
       }
+
+      if (isPartyQuotationOpen) {
+        setIsPartyQuotationOpen(false);
+        return;
+      }
+
+      if (isBookingConfirmationOpen) {
+        setIsBookingConfirmationOpen(false);
+        return;
+      }
+
+      onClose();
     };
 
     const previousOverflow = document.body.style.overflow;
@@ -337,7 +380,7 @@ export default function ViewBookingModal({
 
       document.removeEventListener("keydown", handleEscape);
     };
-  }, [onClose]);
+  }, [isBookingConfirmationOpen, isPartyQuotationOpen, onClose]);
 
   return (
     <div
@@ -363,14 +406,52 @@ export default function ViewBookingModal({
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034]"
-            aria-label="Close booking details"
-          >
-            <X size={18} strokeWidth={2.5} />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {canShowBookingConfirmation && (
+              <button
+                type="button"
+                onClick={() =>
+                  setIsBookingConfirmationOpen(true)
+                }
+                className="flex items-center justify-center gap-2 rounded-xl border border-[#e8d8bf] bg-[#fffaf2] px-3.5 py-2.5 text-xs font-bold text-[#8c6b3f] transition-colors hover:bg-[#f8f0e3] sm:px-4 sm:text-sm"
+              >
+                <ReceiptText size={17} />
+                <span className="hidden sm:inline">
+                  Booking Confirmation
+                </span>
+                <span className="sm:hidden">
+                  Confirmation
+                </span>
+              </button>
+            )}
+
+            {canShowPartyQuotation && (
+              <button
+                type="button"
+                onClick={() =>
+                  setIsPartyQuotationOpen(true)
+                }
+                className="flex items-center justify-center gap-2 rounded-xl border border-[#d8e7e1] bg-[#f3faf7] px-3.5 py-2.5 text-xs font-bold text-[#0F2C23] transition-colors hover:bg-[#e8f5ef] sm:px-4 sm:text-sm"
+              >
+                <PartyPopper size={17} />
+                <span className="hidden sm:inline">
+                  Party Quotation
+                </span>
+                <span className="sm:hidden">
+                  Quotation
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034]"
+              aria-label="Close booking details"
+            >
+              <X size={18} strokeWidth={2.5} />
+            </button>
+          </div>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto bg-[#f8faf9]">
@@ -932,6 +1013,23 @@ export default function ViewBookingModal({
           </div>
         </div>
       </div>
+      {isBookingConfirmationOpen && canShowBookingConfirmation && (
+        <BookingConfirmationModal
+          bookingDbId={bookingDbId}
+          onClose={() =>
+            setIsBookingConfirmationOpen(false)
+          }
+        />
+      )}
+
+      {isPartyQuotationOpen && canShowPartyQuotation && (
+        <PartyQuotationModal
+          bookingDbId={bookingDbId}
+          onClose={() =>
+            setIsPartyQuotationOpen(false)
+          }
+        />
+      )}
     </div>
   );
 }

@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "ugpf.s3.eu-north-1.amazonaws.com",
       },
+      {
+        protocol: "https",
+        hostname: "d14jliy97gjene.cloudfront.net",
+      },
     ],
   },
 };

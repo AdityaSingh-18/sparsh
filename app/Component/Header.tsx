@@ -81,6 +81,7 @@ export default function Header() {
     { name: "Wedding & Events", href: "/EventsWedding", tagline: "Dream Pre-Wedding & Celebrations", image: "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1200&q=80" },
     { name: "Gaming Zone", href: "/games", tagline: "Unwind with Active Indoor Play", image: "https://images.unsplash.com/photo-1611195974226-a6a9be9dd763?auto=format&fit=crop&w=1200&q=80" },
     { name: "Contact Us", href: "/Contact", tagline: "Get customized packages", image: "https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=1200&q=80" },
+    { name: "About Us", href: "/About", tagline: "The Story Behind Your Sanctuary", image: "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&q=80" },
   ];
 
   const eliteEase = "cubic-bezier(0.16, 1, 0.3, 1)";
