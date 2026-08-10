@@ -586,7 +586,7 @@ export default function BookingDetails({
         </p>
       </div>
 
-      <div className="space-y-7 p-6 sm:p-8">
+      <div className="space-y-7 p-4 sm:p-6">
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-gray-700">
@@ -794,7 +794,7 @@ export default function BookingDetails({
         )}
 
         {usesRooms && (
-          <div className="space-y-5 rounded-2xl border border-gray-100 bg-[#fbfcfb] p-5 sm:p-6">
+          <div className="space-y-5 rounded-2xl border border-gray-100 bg-[#fbfcfb] p-3 sm:p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="flex items-center gap-2">
@@ -869,8 +869,8 @@ export default function BookingDetails({
                             : "border-gray-200 bg-white hover:-translate-y-0.5 hover:border-[#b89565]/70 hover:shadow-md"
                       }`}
                     >
-                      <div className="flex min-h-[142px]">
-                        <div className="relative w-32 shrink-0 bg-gray-100">
+                      <div className="flex flex-col sm:min-h-[140px] sm:flex-row">
+                        <div className="relative h-44 w-full shrink-0 bg-gray-100 sm:h-auto sm:w-32">
                           {room.cover_image ? (
                             <img
                               src={room.cover_image}
@@ -878,7 +878,7 @@ export default function BookingDetails({
                               className="h-full w-full object-cover"
                             />
                           ) : (
-                            <div className="flex h-full items-center justify-center">
+                            <div className="flex h-full min-h-44 items-center justify-center sm:min-h-0">
                               <BedDouble size={30} className="text-gray-300" />
                             </div>
                           )}
@@ -890,7 +890,7 @@ export default function BookingDetails({
                           )}
                         </div>
 
-                        <div className="min-w-0 flex-1 p-4">
+                        <div className="min-w-0 flex-1 p-3.5 sm:p-4">
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
                               <p className="truncate font-bold text-[#0F2C23]">
@@ -949,7 +949,7 @@ export default function BookingDetails({
             )}
 
             {selectedRooms.length > 0 && (
-              <div className="grid grid-cols-1 gap-4 rounded-2xl border border-[#dce8e2] bg-white p-5 lg:grid-cols-[1fr_auto_auto] lg:items-center">
+              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#dce8e2] bg-white p-4 sm:gap-4 sm:p-5 lg:grid-cols-[1fr_auto_auto] lg:items-center">
                 <div>
                   <p className="font-bold text-[#0F2C23]">
                     Guest capacity for selected rooms
@@ -961,7 +961,7 @@ export default function BookingDetails({
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+                <div className="w-full rounded-xl border border-gray-200 bg-gray-50 p-3 lg:w-auto">
                   <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-700">
                     <Users size={16} />
                     Adults
@@ -994,7 +994,7 @@ export default function BookingDetails({
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+                <div className="w-full rounded-xl border border-gray-200 bg-gray-50 p-3 lg:w-auto">
                   <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-700">
                     <Baby size={16} />
                     Children

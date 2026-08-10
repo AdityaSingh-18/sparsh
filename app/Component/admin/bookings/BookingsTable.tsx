@@ -89,6 +89,7 @@ const tableHeaders = [
   { label: "GUEST / BOOKING" },
   { label: "PAYMENT" },
   { label: "STATUS" },
+  { label: "ROOM / VENUE" },
   { label: "CATEGORY" },
   { label: "BOOKED ON" },
   { label: "CHECK IN" },
@@ -136,78 +137,43 @@ const toIndiaDateValue = (value: unknown) => {
    * Do not pass YYYY-MM-DD through Date(), because timezone
    * conversion can shift the calendar day.
    */
-  const dateOnlyMatch = rawValue.match(
-    /^(\d{4}-\d{2}-\d{2})/,
-  );
+  const dateOnlyMatch = rawValue.match(/^(\d{4}-\d{2}-\d{2})/);
 
   if (dateOnlyMatch) {
     return dateOnlyMatch[1];
   }
 
-  const parsedDate =
-    value instanceof Date
-      ? value
-      : new Date(rawValue);
+  const parsedDate = value instanceof Date ? value : new Date(rawValue);
 
-  if (
-    Number.isNaN(
-      parsedDate.getTime(),
-    )
-  ) {
+  if (Number.isNaN(parsedDate.getTime())) {
     return "";
   }
 
-  const parts =
-    new Intl.DateTimeFormat(
-      "en-CA",
-      {
-        timeZone:
-          "Asia/Kolkata",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      },
-    ).formatToParts(
-      parsedDate,
-    );
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(parsedDate);
 
-  const values =
-    Object.fromEntries(
-      parts.map(
-        (part) => [
-          part.type,
-          part.value,
-        ],
-      ),
-    );
+  const values = Object.fromEntries(
+    parts.map((part) => [part.type, part.value]),
+  );
 
   return `${values.year}-${values.month}-${values.day}`;
 };
 
 const getIndiaTodayValue = () => {
-  const parts =
-    new Intl.DateTimeFormat(
-      "en-CA",
-      {
-        timeZone:
-          "Asia/Kolkata",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      },
-    ).formatToParts(
-      new Date(),
-    );
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
 
-  const values =
-    Object.fromEntries(
-      parts.map(
-        (part) => [
-          part.type,
-          part.value,
-        ],
-      ),
-    );
+  const values = Object.fromEntries(
+    parts.map((part) => [part.type, part.value]),
+  );
 
   return `${values.year}-${values.month}-${values.day}`;
 };
@@ -508,8 +474,7 @@ export default function BookingsTable({
    * Status eligibility must use the actual current India date.
    * Do not rely on the parent filter's `today` value for lifecycle logic.
    */
-  const statusToday =
-    getIndiaTodayValue();
+  const statusToday = getIndiaTodayValue();
 
   const [openStatusMenuId, setOpenStatusMenuId] = useState<number | null>(null);
   const [statusMenuPosition, setStatusMenuPosition] =
@@ -566,15 +531,11 @@ export default function BookingsTable({
         return;
       }
 
-      const clickedTrigger =
-        target.closest(
-          '[data-booking-status-trigger="true"]',
-        );
+      const clickedTrigger = target.closest(
+        '[data-booking-status-trigger="true"]',
+      );
 
-      const clickedMenu =
-        target.closest(
-          '[data-booking-status-menu="true"]',
-        );
+      const clickedMenu = target.closest('[data-booking-status-menu="true"]');
 
       /*
        * The dropdown is rendered through createPortal(document.body).
@@ -585,10 +546,7 @@ export default function BookingsTable({
        * point at the wrapper, causing this mousedown listener to close
        * and unmount the portal before the menu item's click fired.
        */
-      if (
-        clickedTrigger ||
-        clickedMenu
-      ) {
+      if (clickedTrigger || clickedMenu) {
         return;
       }
 
@@ -624,6 +582,46 @@ export default function BookingsTable({
   );
 
   const hasCustomDates = Boolean(fromDate || toDate !== today);
+
+  const getRoomOrVenueLabel = (booking: any) => {
+    const isRoomBooking = booking.type.name === "Room Booking";
+    const isEventBooking = booking.type.name === "Wedding & Event Booking";
+    const isPartyBooking = booking.type.name === "Party Booking";
+    const isDiningBooking = booking.type.name === "Dining Booking";
+
+    const usesRooms =
+      isRoomBooking || Boolean(Number(booking.rawData.need_room || 0));
+
+    if (usesRooms) {
+      return booking.rawData.room_no
+        ? booking.rawData.room_no
+        : booking.rawData.rooms_count ||
+            booking.rawData.rooms_required ||
+            "No room recorded";
+    }
+
+    if (isPartyBooking) {
+      return booking.rawData.party_venue_area || "Party venue not recorded";
+    }
+
+    if (isEventBooking) {
+      return (
+        booking.rawData.venue_hall ||
+        booking.rawData.occasion ||
+        "Venue not recorded"
+      );
+    }
+
+    if (isDiningBooking) {
+      return (
+        booking.rawData.dining_occasion ||
+        booking.rawData.occasion ||
+        "Dining reservation"
+      );
+    }
+
+    return booking.rawData.pool_slot || "Pool session";
+  };
 
   return (
     <div className="flex w-full flex-col rounded-2xl border border-gray-100 bg-white shadow-sm">
@@ -929,52 +927,36 @@ export default function BookingsTable({
                  * Asia/Kolkata and normalized DATE_FORMAT values.
                  * The browser no longer guesses from MySQL Date objects.
                  */
-                const startDate =
-                  String(
-                    booking.rawData
-                      .status_start_date ||
-                      "",
-                  ).trim();
+                const startDate = String(
+                  booking.rawData.status_start_date || "",
+                ).trim();
 
-                const statusToday =
-                  String(
-                    booking.rawData
-                      .status_today ||
-                      "",
-                  ).trim();
+                const statusToday = String(
+                  booking.rawData.status_today || "",
+                ).trim();
 
                 const isFutureBookedBooking =
-                  bookingStatus ===
-                    "Booked" &&
+                  bookingStatus === "Booked" &&
                   Boolean(startDate) &&
                   Boolean(statusToday) &&
-                  startDate >
-                    statusToday;
+                  startDate > statusToday;
 
                 const hasMissingBookedStartDate =
-                  bookingStatus ===
-                    "Booked" &&
-                  !startDate;
+                  bookingStatus === "Booked" && !startDate;
 
                 const canManageStatus =
                   canEdit &&
-                  Boolean(
-                    bookingStatus,
-                  ) &&
-                  Number(
-                    booking.rawData
-                      .can_update_booking_status ||
-                      0,
-                  ) === 1;
+                  Boolean(bookingStatus) &&
+                  Number(booking.rawData.can_update_booking_status || 0) === 1;
 
                 const isUpdatingStatus = updatingStatusId === booking.dbId;
+                const roomOrVenueLabel = getRoomOrVenueLabel(booking);
 
                 return (
                   <tr
                     key={booking.dbId ?? booking.id ?? index}
                     className="group border-b border-gray-50 text-center transition-colors last:border-none hover:bg-slate-50/50"
                   >
-                    {/* Guest name and booking ID */}
                     <td className="p-4 text-left align-middle">
                       <div className="flex items-center gap-4">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-[#f8fafc]">
@@ -1143,9 +1125,7 @@ export default function BookingsTable({
                               bookingStatus,
                             )}`}
                           >
-                            {getBookingStatusLabel(
-                              bookingStatus,
-                            ).toUpperCase()}
+                            {getBookingStatusLabel(bookingStatus).toUpperCase()}
                           </span>
 
                           {isFutureBookedBooking && (
@@ -1157,11 +1137,20 @@ export default function BookingsTable({
 
                           {hasMissingBookedStartDate && (
                             <span className="text-[9px] font-semibold normal-case text-red-400">
-                              Start date unavailable
+                              N/A
                             </span>
                           )}
                         </div>
                       )}
+                    </td>
+                    {/* Room / venue */}
+                    <td className="px-3 py-4 text-center align-middle">
+                      <span
+                        className="inline-block max-w-[120px] truncate whitespace-nowrap text-[13px] font-medium text-gray-500"
+                        title={String(roomOrVenueLabel)}
+                      >
+                        {roomOrVenueLabel}
+                      </span>
                     </td>
 
                     {/* Booking category */}

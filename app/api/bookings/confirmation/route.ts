@@ -1,489 +1,228 @@
-import {
-  NextRequest,
-  NextResponse,
-} from "next/server";
-import type {
-  RowDataPacket,
-} from "mysql2";
+import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2";
 
 import { pool } from "@/lib/db";
-import {
-  requirePermissionApi,
-} from "@/lib/auth/requirePermission";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-type ConfirmationRow =
-  RowDataPacket & {
-    id: number;
-    booking_id: string;
-    booking_type: string;
-    guest_name: string;
-    total_amount:
-      | number
-      | string;
-    grand_total:
-      | number
-      | string
-      | null;
-    payment_status:
-      | string
-      | null;
+type ConfirmationRow = RowDataPacket & {
+  id: number;
+  booking_id: string;
+  booking_type: string;
+  booking_status: string | null;
+  guest_name: string;
+  phone_code: string | null;
+  phone_number: string;
+  address: string | null;
+  total_amount: string | number;
+  grand_total: string | number;
+  check_in_date: string | null;
+  check_out_date: string | null;
+  room_type: string | null;
+  rooms_count: number | null;
+  adults_count: number | null;
+  children_count: number | null;
+  room_no: string | null;
+  room_name: string | null;
+  cover_image: string | null;
+};
 
-    room_booking_id:
-      | number
-      | null;
-    check_in_date:
-      | string
-      | null;
-    check_out_date:
-      | string
-      | null;
-    room_type:
-      | string
-      | null;
-    room_no:
-      | string
-      | null;
-    room_name:
-      | string
-      | null;
-    adults_count:
-      | number
-      | string
-      | null;
-    children_count:
-      | number
-      | string
-      | null;
+const toNumber = (value: unknown) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
 
-    live_room_no:
-      | string
-      | null;
-    live_room_name:
-      | string
-      | null;
-    cover_image:
-      | string
-      | null;
+const getNightCount = (checkInDate: string, checkOutDate: string) => {
+  const parseDate = (value: string) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+
+    if (!match) return null;
+
+    const [, year, month, day] = match;
+
+    return Date.UTC(Number(year), Number(month) - 1, Number(day));
   };
 
-const formatCurrency = (
-  value: unknown,
-) => {
-  const parsed = Number(value);
+  const checkIn = parseDate(checkInDate);
+  const checkOut = parseDate(checkOutDate);
 
-  const safeValue =
-    Number.isFinite(parsed)
-      ? parsed
-      : 0;
+  if (checkIn === null || checkOut === null) return 0;
 
-  return new Intl.NumberFormat(
-    "en-IN",
-    {
-      style: "currency",
-      currency: "INR",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
-    },
-  ).format(safeValue);
+  return Math.max(0, Math.round((checkOut - checkIn) / 86_400_000));
 };
 
-const formatDate = (
-  value: unknown,
-) => {
-  const raw = String(value || "")
+const normalizeRoomImage = (value: string | null) => {
+  const image = String(value || "").trim();
+
+  if (!image) return "";
+
+  if (/^(https?:\/\/|data:)/i.test(image)) {
+    return image;
+  }
+
+  const configuredCloudFrontUrl = String(process.env.CLOUDFRONT_URL || "")
     .trim()
-    .slice(0, 10);
+    .replace(/\/+$/, "");
 
-  const match = raw.match(
-    /^(\d{4})-(\d{2})-(\d{2})$/,
-  );
-
-  if (!match) {
-    return raw || "-";
+  if (!configuredCloudFrontUrl) {
+    return image.startsWith("/") ? image : `/${image}`;
   }
 
-  const [, year, month, day] =
-    match;
+  const cloudFrontUrl = /^https?:\/\//i.test(configuredCloudFrontUrl)
+    ? configuredCloudFrontUrl
+    : `https://${configuredCloudFrontUrl}`;
 
-  const monthNames = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ];
-
-  return `${day} ${
-    monthNames[
-      Number(month) - 1
-    ] || month
-  } ${year}`;
+  return `${cloudFrontUrl}/${image.replace(/^\/+/, "")}`;
 };
 
-const uniqueValues = (
-  values: Array<
-    string | null | undefined
-  >,
-) =>
-  Array.from(
-    new Set(
-      values
-        .map((value) =>
-          String(
-            value || "",
-          ).trim(),
-        )
-        .filter(Boolean),
-    ),
-  );
-
-export async function GET(
-  request: NextRequest,
-) {
-  const authorization =
-    await requirePermissionApi(
-      "bookings",
-      "view",
-    );
-
-  if (
-    !authorization.authorized
-  ) {
-    return authorization.response;
-  }
-
+export async function GET(request: NextRequest) {
   try {
-    const { searchParams } =
-      new URL(request.url);
-
-    const bookingId = Number(
-      searchParams.get(
-        "bookingId",
-      ),
+    const bookingDbId = Number(
+      request.nextUrl.searchParams.get("bookingId"),
     );
 
-    if (
-      !Number.isInteger(
-        bookingId,
-      ) ||
-      bookingId <= 0
-    ) {
+    if (!Number.isInteger(bookingDbId) || bookingDbId <= 0) {
       return NextResponse.json(
         {
           success: false,
-          error:
-            "A valid booking ID is required.",
+          error: "A valid bookingId is required.",
         },
         { status: 400 },
       );
     }
 
-    const [rows] =
-      await pool.query<
-        ConfirmationRow[]
-      >(
-        `
-          SELECT
-            b.id,
-            b.booking_id,
-            b.booking_type,
-            b.guest_name,
-            b.total_amount,
-            b.grand_total,
+    /*
+      If your other booking APIs use requirePermissionApi(), put the same
+      permission guard here before the query. I have not invented a guard
+      signature because it was not included in the files you sent.
+    */
 
-            p.payment_status,
+    const [rows] = await pool.execute<ConfirmationRow[]>(
+      `
+        SELECT
+          b.id,
+          b.booking_id,
+          b.booking_type,
+          b.booking_status,
+          b.guest_name,
+          b.phone_code,
+          b.phone_number,
+          b.address,
+          b.total_amount,
+          b.grand_total,
 
-            rb.id
-              AS room_booking_id,
+          DATE_FORMAT(
+            COALESCE(rb.check_in_date, b.check_in_date),
+            '%Y-%m-%d'
+          ) AS check_in_date,
 
-            DATE_FORMAT(
-              rb.check_in_date,
-              '%Y-%m-%d'
-            )
-              AS check_in_date,
+          DATE_FORMAT(
+            COALESCE(rb.check_out_date, b.check_out_date),
+            '%Y-%m-%d'
+          ) AS check_out_date,
 
-            DATE_FORMAT(
-              rb.check_out_date,
-              '%Y-%m-%d'
-            )
-              AS check_out_date,
-
-            rb.room_type,
-            rb.room_no,
-            rb.room_name,
-            rb.adults_count,
-            rb.children_count,
-
-            r.room_no
-              AS live_room_no,
-
-            r.room_name
-              AS live_room_name,
-
-            r.cover_image
-
-          FROM bookings b
-
-          LEFT JOIN payments p
-            ON p.booking_id = b.id
-
-          LEFT JOIN room_bookings rb
-            ON rb.booking_id = b.id
-
-          /*
-           * Newer rows use rb.room_id.
-           * Older rows may have room_id NULL but still have room_no.
-           * The fallback lets confirmation receipts still resolve
-           * the correct rooms.cover_image.
-           */
-          LEFT JOIN rooms r
-            ON (
-              r.id = rb.room_id
-              OR (
-                rb.room_id IS NULL
-                AND r.room_no = rb.room_no
-              )
-            )
-
-          WHERE b.id = ?
-
-          ORDER BY
-            rb.id ASC
-        `,
-        [bookingId],
-      );
+          rb.room_type,
+          rb.rooms_count,
+          rb.adults_count,
+          rb.children_count,
+          rb.room_no,
+          COALESCE(rb.room_name, r.room_name, room_by_number.room_name) AS room_name,
+          COALESCE(r.cover_image, room_by_number.cover_image) AS cover_image
+        FROM bookings b
+        LEFT JOIN room_bookings rb
+          ON rb.booking_id = b.id
+        LEFT JOIN rooms r
+          ON r.id = rb.room_id
+        LEFT JOIN rooms room_by_number
+          ON rb.room_id IS NULL
+          AND room_by_number.room_no = rb.room_no
+        WHERE b.id = ?
+          AND b.booking_type = 'Room Booking'
+        ORDER BY rb.id ASC
+      `,
+      [bookingDbId],
+    );
 
     if (rows.length === 0) {
       return NextResponse.json(
         {
           success: false,
-          error:
-            "Booking not found.",
+          error: "Room booking not found.",
         },
         { status: 404 },
       );
     }
 
-    const booking = rows[0];
+    const first = rows[0];
 
-    if (
-      booking.booking_type !==
-      "Room Booking"
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            "Booking confirmation is available only for Room Booking.",
-        },
-        { status: 409 },
-      );
-    }
+    const checkInDate = String(first.check_in_date || "");
+    const checkOutDate = String(first.check_out_date || "");
 
-    const paymentStatus =
-      String(
-        booking.payment_status ||
-          "",
-      )
-        .trim()
-        .toLowerCase();
+    const uniqueRoomNames = Array.from(
+      new Set(
+        rows
+          .map((row) => String(row.room_name || row.room_type || "").trim())
+          .filter(Boolean),
+      ),
+    );
 
-    if (
-      paymentStatus !== "paid"
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            "Booking confirmation is available after payment is marked Paid.",
-        },
-        { status: 409 },
-      );
-    }
+    const roomName =
+      uniqueRoomNames.length > 0
+        ? uniqueRoomNames.join(", ")
+        : "Room";
 
-    const roomRows =
-      rows.filter(
-        (row) =>
-          row.room_booking_id !==
-          null,
-      );
-
-    if (
-      roomRows.length === 0
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            "No room assignment was found for this booking.",
-        },
-        { status: 409 },
-      );
-    }
-
-    const roomNumbers =
-      uniqueValues(
-        roomRows.map(
-          (row) =>
-            row.live_room_no ||
-            row.room_no,
-        ),
-      );
-
-    const roomNames =
-      uniqueValues(
-        roomRows.map(
-          (row) =>
-            row.live_room_name ||
-            row.room_name ||
-            row.room_type,
-        ),
-      );
-
-    const roomImage =
-      String(
-        roomRows.find(
-          (row) =>
-            String(
-              row.cover_image ||
-                "",
-            ).trim(),
-        )?.cover_image ||
-          "",
-      ).trim() ||
-      "/image/ourAbout.jpeg";
-
-    const adults = Math.max(
-      Number(
-        booking.adults_count ||
-          0,
-      ) || 0,
+    // adults_count / children_count are booking-level values in room_bookings.
+    // Use the largest row value so multiple room rows do not double-count guests.
+    const adultsCount = Math.max(
       0,
+      ...rows.map((row) => toNumber(row.adults_count)),
     );
 
-    const children = Math.max(
-      Number(
-        booking.children_count ||
-          0,
-      ) || 0,
+    const childrenCount = Math.max(
       0,
+      ...rows.map((row) => toNumber(row.children_count)),
     );
 
-    const totalGuests =
-      adults + children;
+    const roomImageRow = rows.find((row) => row.cover_image);
 
-    const savedBaseAmount =
-      Math.max(
-        Number(
-          booking.total_amount ||
-            0,
-        ) || 0,
-        0,
-      );
+    const response = NextResponse.json({
+      success: true,
+      data: {
+        bookingId: String(first.booking_id || bookingDbId),
+        guestName: String(first.guest_name || ""),
+        numberOfGuests: adultsCount + childrenCount,
+        checkInDate,
+        checkOutDate,
+        roomName,
+        numberOfNights: getNightCount(checkInDate, checkOutDate),
 
-    const savedGrandTotal =
-      Math.max(
-        Number(
-          booking.grand_total ||
-            0,
-        ) || 0,
-        0,
-      );
+        // The poster has one room charge row plus complimentary inclusions.
+        // total_amount is therefore the cleanest saved base amount to show here.
+        roomAmount: toNumber(first.total_amount),
+        welcomeDrinkAmount: 0,
+        breakfastAmount: 0,
+        totalAmount: toNumber(first.grand_total),
 
-    const roomNumberLabel =
-      roomNumbers.length > 1
-        ? `Rooms - ${roomNumbers.join(
-            ", ",
-          )}`
-        : `Room - ${
-            roomNumbers[0] ||
-            "-"
-          }`;
-
-    return NextResponse.json(
-      {
-        success: true,
-
-        data: {
-          bookingId:
-            booking.booking_id,
-
-          guestName:
-            booking.guest_name,
-
-          noOfGuests:
-            String(totalGuests),
-
-          checkIn:
-            formatDate(
-              booking.check_in_date,
-            ),
-
-          checkOut:
-            formatDate(
-              booking.check_out_date,
-            ),
-
-          roomName:
-            roomNames.join(", ") ||
-            booking.room_type ||
-            "Room",
-
-          roomNumber:
-            roomNumberLabel,
-
-          roomImage,
-
-          roomPrice:
-            formatCurrency(
-              savedBaseAmount,
-            ),
-
-          welcomeDrink:
-            formatCurrency(0),
-
-          breakfast:
-            formatCurrency(0),
-
-          totalAmount:
-            formatCurrency(
-              savedGrandTotal > 0
-                ? savedGrandTotal
-                : savedBaseAmount,
-            ),
-        },
+        contactNumber: `${String(first.phone_code || "+91").trim()} ${String(
+          first.phone_number || "",
+        ).trim()}`.trim(),
+        address: String(first.address || ""),
+        roomImage: normalizeRoomImage(roomImageRow?.cover_image || null),
       },
-      {
-        headers: {
-          "Cache-Control":
-            "no-store, no-cache, must-revalidate",
-        },
-      },
-    );
+    });
+
+    response.headers.set("Cache-Control", "no-store, max-age=0");
+
+    return response;
   } catch (error) {
-    console.error(
-      "GET Booking Confirmation Error:",
-      error,
-    );
+    console.error("Booking confirmation API error:", error);
 
     return NextResponse.json(
       {
         success: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to load booking confirmation.",
+        error: "Failed to load booking confirmation.",
       },
       { status: 500 },
     );

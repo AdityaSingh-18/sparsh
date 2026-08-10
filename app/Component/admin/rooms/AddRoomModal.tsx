@@ -5,14 +5,9 @@ import "react-quill-new/dist/quill.snow.css";
 
 import { Loader2, Minus, Plus, Trash2, UploadCloud, X } from "lucide-react";
 
-type RoomStatus =
-  | "Active"
-  | "Maintenance"
-  | "Inactive";
+type RoomStatus = "Active" | "Maintenance" | "Inactive";
 
-const normalizeRoomStatus = (
-  value: unknown,
-): RoomStatus => {
+const normalizeRoomStatus = (value: unknown): RoomStatus => {
   const normalized = String(value || "")
     .trim()
     .toLowerCase();
@@ -89,7 +84,6 @@ export default function AddRoomModal({
   handleAmenityToggle,
   handleSaveRoom,
 }: any) {
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-3 sm:p-5"
@@ -109,7 +103,8 @@ export default function AddRoomModal({
               {modalMode === "add" ? "Add New Room" : "Edit Room"}
             </h2>
             <p className="text-xs sm:text-sm text-gray-500 mt-1">
-              Add the room information, capacity, images, amenities and policies.
+              Add the room information, capacity, images, amenities and
+              policies.
             </p>
           </div>
 
@@ -128,9 +123,12 @@ export default function AddRoomModal({
           <div className="space-y-5">
             <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5">
               <div className="mb-4">
-                <h3 className="text-sm font-bold text-[#0F2C23]">Room Images</h3>
+                <h3 className="text-sm font-bold text-[#0F2C23]">
+                  Room Images
+                </h3>
                 <p className="text-xs text-gray-500 mt-1">
-                  Upload one main image and optional gallery images.
+                  Select one main image and optional gallery images. Images
+                  upload only when you save the room.
                 </p>
               </div>
 
@@ -152,7 +150,9 @@ export default function AddRoomModal({
                     {isUploadingCover ? (
                       <div className="flex flex-col items-center gap-2 text-gray-400">
                         <Loader2 size={26} className="animate-spin" />
-                        <span className="text-xs font-semibold">Uploading image...</span>
+                        <span className="text-xs font-semibold">
+                          Uploading image...
+                        </span>
                       </div>
                     ) : formData.cover_image ? (
                       <>
@@ -172,8 +172,12 @@ export default function AddRoomModal({
                         <div className="w-11 h-11 rounded-full bg-white border border-gray-200 flex items-center justify-center mb-3 shadow-sm">
                           <UploadCloud size={21} className="text-[#0F2C23]" />
                         </div>
-                        <p className="text-sm font-bold text-gray-700">Upload cover image</p>
-                        <p className="text-xs text-gray-400 mt-1">PNG, JPG or WEBP</p>
+                        <p className="text-sm font-bold text-gray-700">
+                          Upload cover image
+                        </p>
+                        <p className="text-xs text-gray-400 mt-1">
+                          PNG, JPG or WEBP
+                        </p>
                       </div>
                     )}
                   </label>
@@ -193,14 +197,20 @@ export default function AddRoomModal({
                           className="hidden"
                           onChange={handleGalleryUpload}
                           disabled={isUploadingGallery}
+                          multiple
                         />
 
                         {isUploadingGallery ? (
-                          <Loader2 size={18} className="animate-spin text-gray-400" />
+                          <Loader2
+                            size={18}
+                            className="animate-spin text-gray-400"
+                          />
                         ) : (
                           <>
                             <Plus size={19} className="text-[#0F2C23]" />
-                            <span className="text-[10px] font-bold text-gray-500 mt-1">Add</span>
+                            <span className="text-[10px] font-bold text-gray-500 mt-1">
+                              Add Images
+                            </span>
                           </>
                         )}
                       </label>
@@ -240,7 +250,9 @@ export default function AddRoomModal({
 
             <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5">
               <div className="mb-4">
-                <h3 className="text-sm font-bold text-[#0F2C23]">Basic Information</h3>
+                <h3 className="text-sm font-bold text-[#0F2C23]">
+                  Basic Information
+                </h3>
                 <p className="text-xs text-gray-500 mt-1">
                   Enter the room identity, location and nightly rate.
                 </p>
@@ -249,16 +261,18 @@ export default function AddRoomModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-gray-600 mb-1.5">
-                    Room Name{" "}
-                    <span className="text-red-500">*</span> 
+                    Room Name <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
                     value={formData.room_name}
-                    onChange={(event) =>
-                      setFormData({ ...formData, room_name: event.target.value })
-                    }
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (/^[a-zA-Z\s]*$/.test(value)) {
+                        setFormData({ ...formData, room_name: value });
+                      }
+                    }}
                     placeholder="e.g. Royal Garden Suite"
                     className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#b89565] focus:bg-white transition-colors"
                   />
@@ -266,16 +280,17 @@ export default function AddRoomModal({
 
                 <div>
                   <label className="block text-xs font-bold text-gray-600 mb-1.5">
-                    Room Number{" "}
-                    <span className="text-red-500">*</span>
+                    Room Number <span className="text-red-500">*</span>
                   </label>
                   <input
-                    type="text"
+                    type="number"
+                    min="0"
                     required
                     value={formData.room_no}
-                    onChange={(event) =>
-                      setFormData({ ...formData, room_no: event.target.value })
-                    }
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setFormData({ ...formData, room_no: value });
+                    }}
                     placeholder="e.g. 204"
                     className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#b89565] focus:bg-white transition-colors"
                   />
@@ -283,14 +298,16 @@ export default function AddRoomModal({
 
                 <div>
                   <label className="block text-xs font-bold text-gray-600 mb-1.5">
-                    Room Type{" "}
-                    <span className="text-red-500">*</span>
+                    Room Type <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={formData.room_type}
                     required
                     onChange={(event) =>
-                      setFormData({ ...formData, room_type: event.target.value })
+                      setFormData({
+                        ...formData,
+                        room_type: event.target.value,
+                      })
                     }
                     className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#b89565] focus:bg-white transition-colors"
                   >
@@ -307,11 +324,13 @@ export default function AddRoomModal({
                     Room Size (Sq.ft)
                   </label>
                   <input
-                    type="text"
+                    type="number"
+                    min="0"
                     value={formData.sqft}
-                    onChange={(event) =>
-                      setFormData({ ...formData, sqft: event.target.value })
-                    }
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setFormData({ ...formData, sqft: value });
+                    }}
                     placeholder="e.g. 450"
                     className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#b89565] focus:bg-white transition-colors"
                   />
@@ -321,11 +340,10 @@ export default function AddRoomModal({
                   <label className="mb-1.5 block text-xs font-bold text-gray-600">
                     Floor
                   </label>
-
                   <select
                     value={
                       formData.floor === null ||
-                      formData.floor === undefined || 
+                      formData.floor === undefined ||
                       formData.floor === ""
                         ? ""
                         : String(formData.floor)
@@ -348,56 +366,47 @@ export default function AddRoomModal({
                     <option value="3">3rd Floor</option>
                   </select>
                 </div>
+                {modalMode === "add" ? (
+                  ""
+                ) : (
+                  <div>
+                    <label className="block text-xs font-bold text-gray-600 mb-1.5">
+                      Room Status
+                    </label>
+                    <select
+                      value={normalizeRoomStatus(formData.status)}
+                      onChange={(event) =>
+                        setFormData({
+                          ...formData,
+                          status: event.target.value,
+                        })
+                      }
+                      className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#b89565] focus:bg-white transition-colors"
+                    >
+                      <option value="Active">Active</option>
+                      <option value="Maintenance">Maintenance</option>
+                      <option value="Inactive">Inactive</option>
+                    </select>
+                    <p className="mt-1.5 text-xs leading-4 text-gray-500">
+                      Only Active rooms are available for booking.
+                    </p>
+                  </div>
+                )}
 
-                {modalMode === "add" ? "" : <div>
-                  <label className="block text-xs font-bold text-gray-600 mb-1.5">
-                    Room Status
-                  </label>
-
-                  <select
-                    value={normalizeRoomStatus(
-                      formData.status,
-                    )}
-                    onChange={(event) =>
-                      setFormData({
-                        ...formData,
-                        status:
-                          event.target
-                            .value as RoomStatus,
-                      })
-                    }
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#b89565] focus:bg-white transition-colors"
-                  >
-                    <option value="Active">
-                      Active
-                    </option>
-                    <option value="Maintenance">
-                      Maintenance
-                    </option>
-                    <option value="Inactive">
-                      Inactive
-                    </option>
-                  </select>
-
-                  <p className="mt-1.5 text-xs leading-4 text-gray-500">
-                    Only Active rooms are available for
-                    booking.
-                  </p>
-                </div>}
-
+                {/* 7. Price / Night - सिर्फ नंबर्स (0-9) */}
                 <div>
                   <label className="block text-xs font-bold text-gray-600 mb-1.5">
-                    Price / Night (₹){" "}
-                    <span className="text-red-500">*</span>
+                    Price / Night (₹) <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="number"
                     min="0"
                     required
                     value={formData.price}
-                    onChange={(event) =>
-                      setFormData({ ...formData, price: event.target.value })
-                    }
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setFormData({ ...formData, price: value });
+                    }}
                     placeholder="e.g. 6500"
                     className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:border-[#b89565] focus:bg-white transition-colors"
                   />
@@ -407,17 +416,24 @@ export default function AddRoomModal({
 
             <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5">
               <div className="mb-4">
-                <h3 className="text-sm font-bold text-[#0F2C23]">Guest Capacity</h3>
+                <h3 className="text-sm font-bold text-[#0F2C23]">
+                  Guest Capacity
+                </h3>
                 <p className="text-xs text-gray-500 mt-1">
-                  Set the maximum number of adults and kids allowed in this room.
+                  Set the maximum number of adults and kids allowed in this
+                  room.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4 flex items-center justify-between gap-4">
                   <div>
-                    <p className="text-sm font-bold text-gray-800">Max Adults</p>
-                    <p className="text-xs text-gray-500 mt-1">Maximum adult guests</p>
+                    <p className="text-sm font-bold text-gray-800">
+                      Max Adults
+                    </p>
+                    <p className="text-xs text-gray-500 mt-1">
+                      Maximum adult guests
+                    </p>
                   </div>
 
                   <div className="flex items-center gap-3 rounded-full bg-white border border-gray-200 p-1.5 shadow-sm">
@@ -426,7 +442,10 @@ export default function AddRoomModal({
                       onClick={() =>
                         setFormData((previous: typeof formData) => ({
                           ...previous,
-                          max_adults: Math.max(Number(previous.max_adults || 0) - 1, 0),
+                          max_adults: Math.max(
+                            Number(previous.max_adults || 0) - 1,
+                            0,
+                          ),
                         }))
                       }
                       disabled={Number(formData.max_adults || 0) === 0}
@@ -445,7 +464,8 @@ export default function AddRoomModal({
                       onClick={() =>
                         setFormData((previous: typeof formData) => ({
                           ...previous,
-                          max_adults: Math.max(Number(previous.max_adults || 0), 0) + 1,
+                          max_adults:
+                            Math.max(Number(previous.max_adults || 0), 0) + 1,
                         }))
                       }
                       className="w-9 h-9 rounded-full bg-[#0F2C23] text-white flex items-center justify-center hover:bg-[#1a4034] transition-colors"
@@ -459,7 +479,9 @@ export default function AddRoomModal({
                 <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4 flex items-center justify-between gap-4">
                   <div>
                     <p className="text-sm font-bold text-gray-800">Max Kids</p>
-                    <p className="text-xs text-gray-500 mt-1">Maximum child guests</p>
+                    <p className="text-xs text-gray-500 mt-1">
+                      Maximum child guests
+                    </p>
                   </div>
 
                   <div className="flex items-center gap-3 rounded-full bg-white border border-gray-200 p-1.5 shadow-sm">
@@ -468,7 +490,10 @@ export default function AddRoomModal({
                       onClick={() =>
                         setFormData((previous: typeof formData) => ({
                           ...previous,
-                          max_children: Math.max(Number(previous.max_children || 0) - 1, 0),
+                          max_children: Math.max(
+                            Number(previous.max_children || 0) - 1,
+                            0,
+                          ),
                         }))
                       }
                       disabled={Number(formData.max_children || 0) === 0}
@@ -487,7 +512,8 @@ export default function AddRoomModal({
                       onClick={() =>
                         setFormData((previous: typeof formData) => ({
                           ...previous,
-                          max_children: Math.max(Number(previous.max_children || 0), 0) + 1,
+                          max_children:
+                            Math.max(Number(previous.max_children || 0), 0) + 1,
                         }))
                       }
                       className="w-9 h-9 rounded-full bg-[#0F2C23] text-white flex items-center justify-center hover:bg-[#1a4034] transition-colors"
@@ -502,7 +528,9 @@ export default function AddRoomModal({
 
             <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5">
               <div className="mb-4">
-                <h3 className="text-sm font-bold text-[#0F2C23]">Room Amenities</h3>
+                <h3 className="text-sm font-bold text-[#0F2C23]">
+                  Room Amenities
+                </h3>
                 <p className="text-xs text-gray-500 mt-1">
                   Select all amenities available with this room.
                 </p>
@@ -527,7 +555,9 @@ export default function AddRoomModal({
                         onChange={() => handleAmenityToggle(amenity)}
                         className="w-4 h-4 accent-[#0F2C23] rounded"
                       />
-                      <span className="text-sm font-medium text-gray-650">{amenity}</span>
+                      <span className="text-sm font-medium text-gray-650">
+                        {amenity}
+                      </span>
                     </label>
                   );
                 })}
@@ -536,7 +566,9 @@ export default function AddRoomModal({
 
             <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5">
               <div className="mb-4">
-                <h3 className="text-sm font-bold text-[#0F2C23]">Room Overview</h3>
+                <h3 className="text-sm font-bold text-[#0F2C23]">
+                  Room Overview
+                </h3>
                 <p className="text-xs text-gray-500 mt-1">
                   Add a detailed description of the room and its highlights.
                 </p>
@@ -570,7 +602,9 @@ export default function AddRoomModal({
                   setFormData({ ...formData, policies: event.target.value })
                 }
                 className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm resize-none outline-none focus:border-[#b89565] focus:bg-white transition-colors"
-                placeholder={"e.g. Standard check-in is 2:00 PM.\nNo smoking inside rooms."}
+                placeholder={
+                  "e.g. Standard check-in is 2:00 PM.\nNo smoking inside rooms."
+                }
               />
             </section>
           </div>

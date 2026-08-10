@@ -990,6 +990,7 @@ export default function AddEmployeeModal({
                   </label>
                   <textarea
                     name="address"
+                    required
                     value={formData.address}
                     onChange={handleChange}
                     rows={3}

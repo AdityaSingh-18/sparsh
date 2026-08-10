@@ -4,8 +4,8 @@ import {
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
-import { 
-  requirePermissionApi 
+import {
+  requirePermissionApi,
 } from "@/lib/auth/requirePermission";
 
 import { s3Client } from "@/lib/aws";
@@ -14,7 +14,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const MAX_PROFILE_PHOTO_SIZE = 5 * 1024 * 1024;
+const MAX_PROFILE_PHOTO_SIZE =
+  5 * 1024 * 1024;
 
 const ALLOWED_IMAGE_TYPES =
   new Map<string, string>([
@@ -33,8 +34,10 @@ const sanitizeFileName = (
     .replace(/-+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-  return cleanedName ||
-    "employee-profile-photo";
+  return (
+    cleanedName ||
+    "employee-profile-photo"
+  );
 };
 
 export async function POST(
@@ -111,12 +114,20 @@ export async function POST(
 
     const bucketName =
       process.env.AWS_BUCKET_NAME;
+
     const region =
       process.env.AWS_REGION;
 
-    if (!bucketName || !region) {
+    const cloudFrontUrl =
+      process.env.CLOUDFRONT_URL;
+
+    if (
+      !bucketName ||
+      !region ||
+      !cloudFrontUrl
+    ) {
       throw new Error(
-        "AWS bucket configuration is missing.",
+        "AWS S3 or CloudFront configuration is missing.",
       );
     }
 
@@ -138,6 +149,12 @@ export async function POST(
       `employees/profile-photos/` +
       fileName;
 
+    /*
+     * Upload image to private S3 bucket.
+     *
+     * The image will be served publicly
+     * through CloudFront.
+     */
     await s3Client.send(
       new PutObjectCommand({
         Bucket: bucketName,
@@ -145,20 +162,69 @@ export async function POST(
         Body: fileBuffer,
         ContentType:
           fileEntry.type,
+
         ContentDisposition:
           `inline; filename="${safeFileName}"`,
+
+        // Safe because every image has
+        // a unique filename.
+        CacheControl:
+          "public, max-age=31536000, immutable",
       }),
     );
 
-    const fileUrl =
-      `https://${bucketName}.s3.` +
-      `${region}.amazonaws.com/` +
-      key;
+    /*
+     * Normalize the CloudFront domain.
+     *
+     * Supports:
+     *
+     * CLOUDFRONT_URL=d14example.cloudfront.net
+     *
+     * or
+     *
+     * CLOUDFRONT_URL=https://d14example.cloudfront.net
+     */
+    const normalizedCloudFrontUrl =
+      cloudFrontUrl.startsWith(
+        "http://",
+      ) ||
+      cloudFrontUrl.startsWith(
+        "https://",
+      )
+        ? cloudFrontUrl.replace(
+            /\/+$/,
+            "",
+          )
+        : `https://${cloudFrontUrl.replace(
+            /\/+$/,
+            "",
+          )}`;
 
     /*
-      This endpoint uploads only. The returned URL is passed to 
-      POST /api/staff and saved in employees.profile_photo.
-    */
+     * Encode individual path segments
+     * without encoding "/" separators.
+     */
+    const encodedKey = key
+      .split("/")
+      .map(encodeURIComponent)
+      .join("/");
+
+    /*
+     * IMPORTANT:
+     * Store/return the CloudFront URL,
+     * NOT the private S3 URL.
+     */
+    const fileUrl =
+      `${normalizedCloudFrontUrl}/` +
+      encodedKey;
+
+    /*
+     * This endpoint uploads only.
+     *
+     * The returned CloudFront URL is
+     * passed to POST /api/staff and
+     * saved in employees.profile_photo.
+     */
     return NextResponse.json({
       success: true,
       url: fileUrl,

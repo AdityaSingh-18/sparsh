@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   if (!authorization.authorized) {
     return authorization.response;
   }
-  
+
   try {
     const formData = await req.formData();
     const file = formData.get("file");
@@ -51,7 +51,8 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Only JPG, PNG, WEBP and PDF files are allowed.",
+          error:
+            "Only JPG, PNG, WEBP and PDF files are allowed.",
         },
         { status: 400 },
       );
@@ -61,22 +62,41 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Identity document must be smaller than 5 MB.",
+          error:
+            "Identity document must be smaller than 5 MB.",
         },
         { status: 400 },
       );
     }
 
-    const bucketName = process.env.AWS_BUCKET_NAME;
-    const region = process.env.AWS_REGION;
+    const bucketName =
+      process.env.AWS_BUCKET_NAME;
 
-    if (!bucketName || !region) {
-      throw new Error("AWS_BUCKET_NAME or AWS_REGION is missing.");
+    const region =
+      process.env.AWS_REGION;
+
+    const cloudFrontUrl =
+      process.env.CLOUDFRONT_URL;
+
+    if (
+      !bucketName ||
+      !region ||
+      !cloudFrontUrl
+    ) {
+      throw new Error(
+        "AWS_BUCKET_NAME, AWS_REGION or CLOUDFRONT_URL is missing.",
+      );
     }
 
-    const fileBuffer = Buffer.from(await file.arrayBuffer());
-    const fileName = `${Date.now()}-${randomUUID()}${extension}`;
-    const s3Key = `booking-id-proofs/${fileName}`;
+    const fileBuffer = Buffer.from(
+      await file.arrayBuffer(),
+    );
+
+    const fileName =
+      `${Date.now()}-${randomUUID()}${extension}`;
+
+    const s3Key =
+      `booking-id-proofs/${fileName}`;
 
     await s3Client.send(
       new PutObjectCommand({
@@ -84,11 +104,27 @@ export async function POST(req: Request) {
         Key: s3Key,
         Body: fileBuffer,
         ContentType: file.type,
-        ContentDisposition: `inline; filename="${fileName}"`,
+        ContentDisposition:
+          `inline; filename="${fileName}"`,
       }),
     );
 
-    const fileUrl = `https://${bucketName}.s3.${region}.amazonaws.com/${s3Key}`;
+    const normalizedCloudFrontUrl =
+      cloudFrontUrl.startsWith("http://") ||
+      cloudFrontUrl.startsWith("https://")
+        ? cloudFrontUrl.replace(/\/+$/, "")
+        : `https://${cloudFrontUrl.replace(
+            /\/+$/,
+            "",
+          )}`;
+
+    const encodedKey = s3Key
+      .split("/")
+      .map(encodeURIComponent)
+      .join("/");
+
+    const fileUrl =
+      `${normalizedCloudFrontUrl}/${encodedKey}`;
 
     return NextResponse.json({
       success: true,
@@ -97,7 +133,10 @@ export async function POST(req: Request) {
       fileType: file.type,
     });
   } catch (error: any) {
-    console.error("Identity document upload error:", error);
+    console.error(
+      "Identity document upload error:",
+      error,
+    );
 
     return NextResponse.json(
       {

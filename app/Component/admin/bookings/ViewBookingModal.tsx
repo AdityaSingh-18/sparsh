@@ -172,7 +172,6 @@ function SummaryCard({
           <Icon size={18} />
         </div>
       </div>
-
     </div>
   );
 }
@@ -213,15 +212,13 @@ export default function ViewBookingModal({
   booking,
   onClose,
 }: ViewBookingModalProps) {
-  const [
-    isBookingConfirmationOpen,
-    setIsBookingConfirmationOpen,
-  ] = useState(false);
+  const [isBookingConfirmationOpen, setIsBookingConfirmationOpen] =
+    useState(false);
 
-  const [
-    isPartyQuotationOpen,
-    setIsPartyQuotationOpen,
-  ] = useState(false);
+  const [isPartyQuotationOpen, setIsPartyQuotationOpen] = useState(false);
+
+  const [isDocumentPreviewOpen, setIsDocumentPreviewOpen] =
+    useState(false);
 
   const data = booking?.rawData || booking || {};
 
@@ -254,11 +251,7 @@ export default function ViewBookingModal({
 
   const normalizedPaymentStatus = paymentStatus.trim().toLowerCase();
 
-  const bookingDbId = Number(
-    booking?.dbId ||
-      data.id ||
-      0,
-  );
+  const bookingDbId = Number(booking?.dbId || data.id || 0);
 
   const canShowBookingConfirmation =
     isRoom &&
@@ -267,9 +260,7 @@ export default function ViewBookingModal({
     bookingDbId > 0;
 
   const canShowPartyQuotation =
-    isParty &&
-    Number.isInteger(bookingDbId) &&
-    bookingDbId > 0;
+    isParty && Number.isInteger(bookingDbId) && bookingDbId > 0;
 
   const bookingId = showValue(data.booking_id || booking?.id, "Booking");
 
@@ -342,17 +333,38 @@ export default function ViewBookingModal({
 
   const partySelectedMenu = parsePartySelectedMenu(data.party_selected_menu);
 
-  const documentValue = showValue(data.id_file_name);
+  const documentValue = showValue(data.id_proof_file);
+
+  const documentUrl = hasValue(data.id_proof_file)
+    ? String(data.id_proof_file).trim()
+    : "";
 
   const canOpenDocument =
-    hasValue(data.id_file_name) &&
-    (String(data.id_file_name).startsWith("/") ||
-      String(data.id_file_name).startsWith("http://") ||
-      String(data.id_file_name).startsWith("https://"));
+    Boolean(documentUrl) &&
+    (documentUrl.startsWith("/") ||
+      documentUrl.startsWith("http://") ||
+      documentUrl.startsWith("https://"));
+
+  const documentPath = documentUrl
+    .split("?")[0]
+    .split("#")[0]
+    .toLowerCase();
+
+  const isDocumentPdf =
+    documentPath.endsWith(".pdf");
+
+  const documentTitle = hasValue(data.id_proof_type)
+    ? `${String(data.id_proof_type)} document`
+    : "Identity document";
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") {
+        return;
+      }
+
+      if (isDocumentPreviewOpen) {
+        setIsDocumentPreviewOpen(false);
         return;
       }
 
@@ -380,7 +392,12 @@ export default function ViewBookingModal({
 
       document.removeEventListener("keydown", handleEscape);
     };
-  }, [isBookingConfirmationOpen, isPartyQuotationOpen, onClose]);
+  }, [
+    isBookingConfirmationOpen,
+    isPartyQuotationOpen,
+    isDocumentPreviewOpen,
+    onClose,
+  ]);
 
   return (
     <div
@@ -410,36 +427,24 @@ export default function ViewBookingModal({
             {canShowBookingConfirmation && (
               <button
                 type="button"
-                onClick={() =>
-                  setIsBookingConfirmationOpen(true)
-                }
+                onClick={() => setIsBookingConfirmationOpen(true)}
                 className="flex items-center justify-center gap-2 rounded-xl border border-[#e8d8bf] bg-[#fffaf2] px-3.5 py-2.5 text-xs font-bold text-[#8c6b3f] transition-colors hover:bg-[#f8f0e3] sm:px-4 sm:text-sm"
               >
                 <ReceiptText size={17} />
-                <span className="hidden sm:inline">
-                  Booking Confirmation
-                </span>
-                <span className="sm:hidden">
-                  Confirmation
-                </span>
+                <span className="hidden sm:inline">Booking Confirmation</span>
+                <span className="sm:hidden">Confirmation</span>
               </button>
             )}
 
             {canShowPartyQuotation && (
               <button
                 type="button"
-                onClick={() =>
-                  setIsPartyQuotationOpen(true)
-                }
+                onClick={() => setIsPartyQuotationOpen(true)}
                 className="flex items-center justify-center gap-2 rounded-xl border border-[#d8e7e1] bg-[#f3faf7] px-3.5 py-2.5 text-xs font-bold text-[#0F2C23] transition-colors hover:bg-[#e8f5ef] sm:px-4 sm:text-sm"
               >
                 <PartyPopper size={17} />
-                <span className="hidden sm:inline">
-                  Party Quotation
-                </span>
-                <span className="sm:hidden">
-                  Quotation
-                </span>
+                <span className="hidden sm:inline">Party Quotation</span>
+                <span className="sm:hidden">Quotation</span>
               </button>
             )}
 
@@ -887,14 +892,15 @@ export default function ViewBookingModal({
                         label="Identity document"
                         value={
                           canOpenDocument ? (
-                            <a
-                              href={String(data.id_file_name)}
-                              target="_blank"
-                              rel="noreferrer"
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setIsDocumentPreviewOpen(true)
+                              }
                               className="text-blue-600 hover:underline"
                             >
                               View document
-                            </a>
+                            </button>
                           ) : (
                             documentValue
                           )
@@ -1013,21 +1019,77 @@ export default function ViewBookingModal({
           </div>
         </div>
       </div>
+      {isDocumentPreviewOpen && canOpenDocument && (
+        <div
+          className="fixed inset-0 z-[150] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (
+              event.target ===
+              event.currentTarget
+            ) {
+              setIsDocumentPreviewOpen(false);
+            }
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Identity document preview"
+        >
+          <div className="flex h-[90vh] max-h-[900px] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#b89565]">
+                  Document Preview
+                </p>
+
+                <h2 className="mt-0.5 truncate font-serif text-xl font-bold text-[#0F2C23]">
+                  {documentTitle}
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setIsDocumentPreviewOpen(false)
+                }
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034]"
+                aria-label="Close identity document preview"
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-hidden bg-[#f4f6f5] pb-6">
+              <div className="relative h-full w-full overflow-hidden rounded-xl">
+                {isDocumentPdf ? (
+                  <iframe
+                    src={documentUrl}
+                    title="Identity document PDF preview"
+                    className="h-full w-full border-0 bg-white"
+                  />
+                ) : (
+                  <img
+                    src={documentUrl}
+                    alt={documentTitle}
+                    className="h-full w-full object-contain"
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {isBookingConfirmationOpen && canShowBookingConfirmation && (
         <BookingConfirmationModal
           bookingDbId={bookingDbId}
-          onClose={() =>
-            setIsBookingConfirmationOpen(false)
-          }
+          onClose={() => setIsBookingConfirmationOpen(false)}
         />
       )}
 
       {isPartyQuotationOpen && canShowPartyQuotation && (
         <PartyQuotationModal
           bookingDbId={bookingDbId}
-          onClose={() =>
-            setIsPartyQuotationOpen(false)
-          }
+          onClose={() => setIsPartyQuotationOpen(false)}
         />
       )}
     </div>

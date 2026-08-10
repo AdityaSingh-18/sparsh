@@ -29,9 +29,7 @@ type GuestInformationProps = {
   idProofNumber: string;
   setIdProofNumber: (value: string) => void;
   idFileName: string;
-  handleFileChange: (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => void;
+  handleFileChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   previewUrl?: string;
   previewMimeType?: string;
   onClearFile?: () => void;
@@ -40,7 +38,8 @@ type GuestInformationProps = {
 const inputClass =
   "w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-800 outline-none transition focus:border-[#b89565] focus:bg-white focus:ring-2 focus:ring-[#b89565]/10";
 
-const emailRegex = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+const emailRegex =
+  /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 
 export default function GuestInformation({
   guestName,
@@ -63,56 +62,55 @@ export default function GuestInformation({
   previewMimeType,
   onClearFile,
 }: GuestInformationProps) {
-  const [isPreviewOpen, setIsPreviewOpen] =
-    useState(false);
-  const [isEmailTouched, setIsEmailTouched] =
-    useState(false);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [isEmailTouched, setIsEmailTouched] = useState(false);
 
   useEffect(() => {
     if (!isPreviewOpen) return;
 
-    const previousOverflow =
-      document.body.style.overflow;
+    const previousOverflow = document.body.style.overflow;
 
     document.body.style.overflow = "hidden";
 
-    const handleEscape = (
-      event: KeyboardEvent,
-    ) => {
+    const handleEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setIsPreviewOpen(false);
       }
     };
 
-    window.addEventListener(
-      "keydown",
-      handleEscape,
-    );
+    window.addEventListener("keydown", handleEscape);
 
     return () => {
-      document.body.style.overflow =
-        previousOverflow;
+      document.body.style.overflow = previousOverflow;
 
-      window.removeEventListener(
-        "keydown",
-        handleEscape,
-      );
+      window.removeEventListener("keydown", handleEscape);
     };
   }, [isPreviewOpen]);
 
   const normalizedEmail = email.trim();
 
   const isEmailInvalid =
-    normalizedEmail.length > 0 &&
-    !emailRegex.test(normalizedEmail);
+    normalizedEmail.length > 0 && !emailRegex.test(normalizedEmail);
 
-  const showEmailError =
-    isEmailTouched && isEmailInvalid;
+  const showEmailError = isEmailTouched && isEmailInvalid;
 
   const canPreview = Boolean(previewUrl);
 
-  const isPdf =
-    previewMimeType === "application/pdf";
+  const isPdf = previewMimeType === "application/pdf";
+
+  const hasIdProofType = Boolean(idProofType.trim());
+
+  const hasIdProofNumber = Boolean(idProofNumber.trim());
+
+  const hasIdDocument = Boolean(idFileName.trim());
+
+  const hasAnyIdentityValue =
+    hasIdProofType || hasIdProofNumber || hasIdDocument;
+
+  const hasCompleteIdentity =
+    hasIdProofType && hasIdProofNumber && hasIdDocument;
+
+  const showIdentityError = hasAnyIdentityValue && !hasCompleteIdentity;
 
   return (
     <>
@@ -127,7 +125,8 @@ export default function GuestInformation({
           </h2>
 
           <p className="mt-1 text-sm text-gray-500">
-            Add the primary guest&apos;s contact information and an optional identity document.
+            Add the primary guest&apos;s contact information and an optional
+            identity document.
           </p>
         </div>
 
@@ -138,10 +137,7 @@ export default function GuestInformation({
                 htmlFor="booking-guest-name"
                 className="mb-1.5 block text-sm font-semibold text-gray-700"
               >
-                Primary guest name{" "}
-                <span className="text-red-500">
-                  *
-                </span>
+                Primary guest name <span className="text-red-500">*</span>
               </label>
 
               <div className="relative">
@@ -155,11 +151,7 @@ export default function GuestInformation({
                   required
                   type="text"
                   value={guestName}
-                  onChange={(event) =>
-                    setGuestName(
-                      event.target.value,
-                    )
-                  }
+                  onChange={(event) => setGuestName(event.target.value)}
                   placeholder="Enter the guest's full name"
                   className={`${inputClass} pl-10`}
                 />
@@ -171,19 +163,14 @@ export default function GuestInformation({
                 htmlFor="booking-guest-email"
                 className="mb-1.5 block text-sm font-semibold text-gray-700"
               >
-                Email address{" "}
-                <span className="text-red-500">
-                  *
-                </span>
+                Email address <span className="text-red-500">*</span>
               </label>
 
               <div className="relative">
                 <Mail
                   size={17}
                   className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 ${
-                    showEmailError
-                      ? "text-red-400"
-                      : "text-gray-400"
+                    showEmailError ? "text-red-400" : "text-gray-400"
                   }`}
                 />
 
@@ -192,19 +179,13 @@ export default function GuestInformation({
                   required
                   type="email"
                   value={email}
-                  onChange={(event) =>
-                    setEmail(event.target.value)
-                  }
-                  onBlur={() =>
-                    setIsEmailTouched(true)
-                  }
+                  onChange={(event) => setEmail(event.target.value)}
+                  onBlur={() => setIsEmailTouched(true)}
                   pattern="[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+"
                   placeholder="guest@example.com"
                   aria-invalid={showEmailError}
                   aria-describedby={
-                    showEmailError
-                      ? "booking-email-error"
-                      : undefined
+                    showEmailError ? "booking-email-error" : undefined
                   }
                   className={`${inputClass} pl-10 ${
                     showEmailError
@@ -229,34 +210,21 @@ export default function GuestInformation({
                 htmlFor="booking-phone-number"
                 className="mb-1.5 block text-sm font-semibold text-gray-700"
               >
-                Contact{" "}
-                <span className="text-red-500">
-                  *
-                </span>
+                Contact <span className="text-red-500">*</span>
               </label>
 
               <div className="flex">
                 <select
                   value={phoneCode}
-                  onChange={(event) =>
-                    setPhoneCode(
-                      event.target.value,
-                    )
-                  }
+                  onChange={(event) => setPhoneCode(event.target.value)}
                   className="rounded-l-xl border border-r-0 border-gray-200 bg-gray-50 px-3 py-3 text-sm text-gray-700 outline-none transition focus:border-[#b89565] focus:bg-white focus:ring-2 focus:ring-[#b89565]/10"
                   aria-label="Phone country code"
                 >
-                  <option value="+91">
-                    +91
-                  </option>
+                  <option value="+91">+91</option>
 
-                  <option value="+1">
-                    +1
-                  </option>
+                  <option value="+1">+1</option>
 
-                  <option value="+44">
-                    +44
-                  </option>
+                  <option value="+44">+44</option>
                 </select>
 
                 <div className="relative min-w-0 flex-1">
@@ -276,9 +244,7 @@ export default function GuestInformation({
                     value={phoneNumber}
                     onChange={(event) =>
                       setPhoneNumber(
-                        event.target.value
-                          .replace(/\D/g, "")
-                          .slice(0, 10),
+                        event.target.value.replace(/\D/g, "").slice(0, 10),
                       )
                     }
                     placeholder="Enter phone number"
@@ -306,11 +272,7 @@ export default function GuestInformation({
               <textarea
                 id="booking-guest-address"
                 value={address}
-                onChange={(event) =>
-                  setAddress(
-                    event.target.value,
-                  )
-                }
+                onChange={(event) => setAddress(event.target.value)}
                 rows={2}
                 placeholder="Enter the complete residential address"
                 className={`${inputClass} resize-none pl-10`}
@@ -333,37 +295,27 @@ export default function GuestInformation({
               <div>
                 <label className="mb-1.5 block text-sm font-semibold text-gray-700">
                   Document type
+                  {hasAnyIdentityValue && (
+                    <span className="ml-1 text-red-500">*</span>
+                  )}
                 </label>
 
                 <div className="relative">
                   <select
                     value={idProofType}
-                    onChange={(event) =>
-                      setIdProofType(
-                        event.target.value,
-                      )
-                    }
+                    required={hasAnyIdentityValue}
+                    onChange={(event) => setIdProofType(event.target.value)}
                     className={`${inputClass} appearance-none pr-10`}
                   >
-                    <option value="">
-                      Select document type
-                    </option>
+                    <option value="">Select document type</option>
 
-                    <option value="Aadhaar Card">
-                      Aadhaar Card
-                    </option>
+                    <option value="Aadhaar Card">Aadhaar Card</option>
 
-                    <option value="Passport">
-                      Passport
-                    </option>
+                    <option value="Passport">Passport</option>
 
-                    <option value="Driving License">
-                      Driving License
-                    </option>
+                    <option value="Driving License">Driving License</option>
 
-                    <option value="Voter ID">
-                      Voter ID
-                    </option>
+                    <option value="Voter ID">Voter ID</option>
                   </select>
 
                   <ChevronDown
@@ -376,16 +328,16 @@ export default function GuestInformation({
               <div>
                 <label className="mb-1.5 block text-sm font-semibold text-gray-700">
                   Document number
+                  {hasAnyIdentityValue && (
+                    <span className="ml-1 text-red-500">*</span>
+                  )}
                 </label>
 
                 <input
                   type="text"
                   value={idProofNumber}
-                  onChange={(event) =>
-                    setIdProofNumber(
-                      event.target.value,
-                    )
-                  }
+                  required={hasAnyIdentityValue}
+                  onChange={(event) => setIdProofNumber(event.target.value)}
                   placeholder="Enter the document number"
                   className={inputClass}
                 />
@@ -394,22 +346,23 @@ export default function GuestInformation({
               <div>
                 <label className="mb-1.5 block text-sm font-semibold text-gray-700">
                   Identity document
+                  {hasAnyIdentityValue && (
+                    <span className="ml-1 text-red-500">*</span>
+                  )}
                 </label>
 
                 <input
                   type="file"
                   id="booking-id-upload"
-                  className="hidden"
+                  required={hasAnyIdentityValue && !hasIdDocument}
+                  className="sr-only"
                   accept="image/jpeg,image/png,image/webp,application/pdf"
                   onChange={handleFileChange}
                 />
 
                 {idFileName ? (
                   <div className="flex min-h-[48px] items-center gap-2 rounded-xl border border-gray-200 bg-white px-3">
-                    <FileText
-                      size={18}
-                      className="shrink-0 text-[#b89565]"
-                    />
+                    <FileText size={18} className="shrink-0 text-[#b89565]" />
 
                     <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-700">
                       {idFileName}
@@ -417,10 +370,7 @@ export default function GuestInformation({
 
                     <button
                       type="button"
-                      onClick={() =>
-                        canPreview &&
-                        setIsPreviewOpen(true)
-                      }
+                      onClick={() => canPreview && setIsPreviewOpen(true)}
                       disabled={!canPreview}
                       className="rounded-lg p-2 text-gray-500 transition hover:bg-blue-50 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40"
                       title="Preview document"
@@ -451,6 +401,13 @@ export default function GuestInformation({
                   </label>
                 )}
               </div>
+
+              {showIdentityError && (
+                <p className="mt-1 text-xs font-medium text-red-500 lg:col-span-2">
+                  Document type, document number and identity document must all
+                  be provided together.
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -460,10 +417,7 @@ export default function GuestInformation({
         <div
           className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
           onMouseDown={(event) => {
-            if (
-              event.target ===
-              event.currentTarget
-            ) {
+            if (event.target === event.currentTarget) {
               setIsPreviewOpen(false);
             }
           }}
@@ -479,16 +433,13 @@ export default function GuestInformation({
                 </p>
 
                 <h2 className="mt-0.5 truncate font-serif text-xl font-bold text-[#0F2C23]">
-                  {idFileName ||
-                    "Identity document"}
+                  {idFileName || "Identity document"}
                 </h2>
               </div>
 
               <button
                 type="button"
-                onClick={() =>
-                  setIsPreviewOpen(false)
-                }
+                onClick={() => setIsPreviewOpen(false)}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034]"
                 aria-label="Close identity document preview"
               >
@@ -507,10 +458,7 @@ export default function GuestInformation({
                 ) : (
                   <img
                     src={previewUrl}
-                    alt={
-                      idFileName ||
-                      "Identity document preview"
-                    }
+                    alt={idFileName || "Identity document preview"}
                     className="h-full w-full object-contain"
                   />
                 )}

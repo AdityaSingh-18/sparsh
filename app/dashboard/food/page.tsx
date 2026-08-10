@@ -166,6 +166,8 @@ export default function FoodMenuPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
+  const [pendingImagePreview, setPendingImagePreview] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -336,9 +338,35 @@ export default function FoodMenuPage() {
     pagination.totalItems,
   );
 
+  const clearPendingImage = () => {
+    if (pendingImagePreview) {
+      URL.revokeObjectURL(pendingImagePreview);
+    }
+
+    setPendingImageFile(null);
+    setPendingImagePreview("");
+  };
+
+  const setAddModalOpen = (value: boolean) => {
+    if (!value) {
+      clearPendingImage();
+    }
+
+    setIsAddModalOpen(value);
+  };
+
+  const setEditModalOpen = (value: boolean) => {
+    if (!value) {
+      clearPendingImage();
+    }
+
+    setIsEditModalOpen(value);
+  };
+
   const openAddModal = () => {
     if (!canAdd) return;
 
+    clearPendingImage();
     setFormData(createEmptyFormData());
     setIsEditModalOpen(false);
     setIsAddModalOpen(true);
@@ -348,6 +376,8 @@ export default function FoodMenuPage() {
     foodItem: FoodItem,
   ) => {
     if (!canEdit)   return;
+
+    clearPendingImage();
 
     const toVariantValue = (
       value:
@@ -426,7 +456,39 @@ export default function FoodMenuPage() {
     setIsViewModalOpen(true);
   };
 
-  const handleImageUpload = async (
+  const uploadFoodImage = async (
+    file: File,
+    action: "add" | "edit",
+  ) => {
+    const uploadData = new FormData();
+    uploadData.append("file", file);
+
+    const response = await fetch(
+      `/api/food/upload?action=${action}`,
+      {
+        method: "POST",
+        body: uploadData,
+      },
+    );
+
+    const result =
+      await response.json();
+
+    if (
+      !response.ok ||
+      !result.success ||
+      !result.url
+    ) {
+      throw new Error(
+        result.error ||
+          "Image upload failed.",
+      );
+    }
+
+    return String(result.url);
+  };
+
+  const handleImageUpload = (
     event: React.ChangeEvent<HTMLInputElement>,
     action: "add" | "edit",
   ) => {
@@ -442,7 +504,10 @@ export default function FoodMenuPage() {
     }
 
     const file = event.target.files?.[0];
-    if (!file)   return;
+
+    event.target.value = "";
+
+    if (!file) return;
 
     const allowedTypes = [
       "image/jpeg",
@@ -452,65 +517,33 @@ export default function FoodMenuPage() {
 
     if (!allowedTypes.includes(file.type)) {
       showToast("Please select a JPG, PNG or WEBP image", "error");
-      event.target.value = "";
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
       showToast("Food image must be smaller than 5 MB", "error");
-      event.target.value = "";
       return;
     }
 
-    const uploadData = new FormData();
-    uploadData.append("file", file);
-
-    setIsUploadingImage(true);
-    try {
-      const response = await fetch(
-        `/api/food/upload?action=${action}`,
-        {
-          method: "POST",
-          body: uploadData,
-        },
-      );
-
-      const result =
-        await response.json();
-
-      if (
-        !response.ok ||
-        !result.success ||
-        !result.url
-      ) {
-        throw new Error(
-          result.error ||
-            "Image upload failed.",
-        );
-      }
-
-      setFormData((previous) => ({
-        ...previous,
-        image_url: result.url,
-      }));
-
-      showToast("Image uploaded successfully");
-    } catch (error) {
-      console.error(
-        "Food image upload error:",
-        error,
-      );
-
-      showToast(
-        error instanceof Error
-          ? error.message
-          : "Image upload failed",
-          "error"
-      );
-    } finally {
-      setIsUploadingImage(false);
-      event.target.value = "";
+    if (file.size <= 0) {
+      showToast("The selected food image is empty", "error");
+      return;
     }
+
+    if (pendingImagePreview) {
+      URL.revokeObjectURL(pendingImagePreview);
+    }
+
+    const previewUrl =
+      URL.createObjectURL(file);
+
+    setPendingImageFile(file);
+    setPendingImagePreview(previewUrl);
+
+    setFormData((previous) => ({
+      ...previous,
+      image_url: previewUrl,
+    }));
   };
 
   const handleAddImageUpload = (
@@ -607,8 +640,52 @@ export default function FoodMenuPage() {
 
       const payload = getFoodItemPayload();
       if (!payload)   return;
+
+      if (
+        payload.image_url.startsWith("blob:") &&
+        !pendingImageFile
+      ) {
+        showToast("Please select the food image again", "error");
+        return;
+      }
+
       setIsSaving(true);
       try {
+        let finalPayload = payload;
+
+        if (pendingImageFile) {
+          setIsUploadingImage(true);
+
+          try {
+            const imageUrl =
+              await uploadFoodImage(
+                pendingImageFile,
+                "add",
+              );
+
+            finalPayload = {
+              ...payload,
+              image_url: imageUrl,
+            };
+
+            if (pendingImagePreview) {
+              URL.revokeObjectURL(
+                pendingImagePreview,
+              );
+            }
+
+            setPendingImageFile(null);
+            setPendingImagePreview("");
+
+            setFormData((previous) => ({
+              ...previous,
+              image_url: imageUrl,
+            }));
+          } finally {
+            setIsUploadingImage(false);
+          }
+        }
+
         const response = await fetch(
           "/api/food",
           {
@@ -618,7 +695,7 @@ export default function FoodMenuPage() {
                 "application/json",
             },
             body: JSON.stringify(
-              payload,
+              finalPayload,
             ),
           },
         );
@@ -637,6 +714,7 @@ export default function FoodMenuPage() {
         }
 
         showToast("Food item added successfully");
+        clearPendingImage();
         setIsAddModalOpen(false);
         setFormData(createEmptyFormData());
 
@@ -655,6 +733,7 @@ export default function FoodMenuPage() {
             "error"
         );
       } finally {
+        setIsUploadingImage(false);
         setIsSaving(false);
       }
     };
@@ -683,9 +762,53 @@ export default function FoodMenuPage() {
         getFoodItemPayload();
 
       if (!payload)   return;
+
+      if (
+        payload.image_url.startsWith("blob:") &&
+        !pendingImageFile
+      ) {
+        showToast("Please select the food image again", "error");
+        return;
+      }
+
       setIsSaving(true);
 
       try{
+        let finalPayload = payload;
+
+        if (pendingImageFile) {
+          setIsUploadingImage(true);
+
+          try {
+            const imageUrl =
+              await uploadFoodImage(
+                pendingImageFile,
+                "edit",
+              );
+
+            finalPayload = {
+              ...payload,
+              image_url: imageUrl,
+            };
+
+            if (pendingImagePreview) {
+              URL.revokeObjectURL(
+                pendingImagePreview,
+              );
+            }
+
+            setPendingImageFile(null);
+            setPendingImagePreview("");
+
+            setFormData((previous) => ({
+              ...previous,
+              image_url: imageUrl,
+            }));
+          } finally {
+            setIsUploadingImage(false);
+          }
+        }
+
         const response = await fetch(
           `/api/food/${foodItemId}`,
           {
@@ -695,7 +818,7 @@ export default function FoodMenuPage() {
                 "application/json",
             },
             body: JSON.stringify(
-              payload,
+              finalPayload,
             ),
           },
         );
@@ -714,6 +837,7 @@ export default function FoodMenuPage() {
         }
 
         showToast("Food item updated successfully");
+        clearPendingImage();
         setIsEditModalOpen(false);
         setFormData(
           createEmptyFormData(),
@@ -732,6 +856,7 @@ export default function FoodMenuPage() {
             "error"
         );
       } finally {
+        setIsUploadingImage(false);
         setIsSaving(false);
       }
     };
@@ -934,7 +1059,7 @@ export default function FoodMenuPage() {
             isUploadingImage
           }
           setIsModalOpen={
-            setIsAddModalOpen
+            setAddModalOpen
           }
           handleImageUpload={
             handleAddImageUpload
@@ -955,7 +1080,7 @@ export default function FoodMenuPage() {
             isUploadingImage
           }
           setIsModalOpen={
-            setIsEditModalOpen
+            setEditModalOpen
           }
           handleImageUpload={
             handleEditImageUpload

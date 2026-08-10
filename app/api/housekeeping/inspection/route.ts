@@ -242,16 +242,24 @@ export async function POST(request: Request) {
 
     const bucketName = process.env.AWS_BUCKET_NAME;
     const awsRegion = process.env.AWS_REGION;
+    const cloudFrontUrl = process.env.CLOUDFRONT_URL;
 
-    if (files.length > 0 && (!bucketName || !awsRegion)) {
+    if (files.length > 0 && (!bucketName || !awsRegion || !cloudFrontUrl)) {
       return NextResponse.json(
         {
           success: false,
-          error: "AWS image upload configuration is missing.",
+          error: "AWS S3 or CloudFront image upload configuration is missing.",
         },
         { status: 500 },
       );
     }
+
+    const normalizedCloudFrontUrl = cloudFrontUrl
+      ? cloudFrontUrl.startsWith("http://") ||
+        cloudFrontUrl.startsWith("https://")
+        ? cloudFrontUrl.replace(/\/+$/, "")
+        : `https://${cloudFrontUrl.replace(/\/+$/, "")}`
+      : "";
 
     for (const file of files) {
       if (!file.type.startsWith("image/")) {
@@ -293,9 +301,9 @@ export async function POST(request: Request) {
         }),
       );
 
-      uploadedUrls.push(
-        `https://${bucketName}.s3.${awsRegion}.amazonaws.com/${objectKey}`,
-      );
+      const encodedKey = objectKey.split("/").map(encodeURIComponent).join("/");
+
+      uploadedUrls.push(`${normalizedCloudFrontUrl}/${encodedKey}`);
     }
 
     const [insertResult] = await pool.execute<ResultSetHeader>(

@@ -24,19 +24,22 @@ type PartyQuotationRow = RowDataPacket & {
   selected_menu: string | Record<string, unknown> | null;
 };
 
+type PartyMenuCategoryRow = RowDataPacket & {
+  id: number;
+  category_name: string;
+  max_selection: number;
+  items: string;
+  sort_order: number;
+  is_active: number;
+};
+
 type SelectedMenu = Record<string, string[]>;
 
-const formatCurrency = (value: unknown) => {
-  const parsed = Number(value);
-
-  const safeValue = Number.isFinite(parsed) ? parsed : 0;
-
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(safeValue);
+type PartyQuotationMenuEntry = {
+  categoryId: number;
+  category: string;
+  sortOrder: number;
+  items: string[];
 };
 
 const formatDate = (value: unknown) => {
@@ -70,6 +73,12 @@ const formatDate = (value: unknown) => {
   return `${day} ${monthNames[Number(month) - 1] || month} ${year}`;
 };
 
+const normalizeCategoryName = (value: string) =>
+  value
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+
 const parseSelectedMenu = (value: unknown): SelectedMenu => {
   if (typeof value === "string" && value.trim()) {
     try {
@@ -92,7 +101,13 @@ const parseSelectedMenu = (value: unknown): SelectedMenu => {
       continue;
     }
 
-    result[category] = items
+    const cleanCategory = String(category || "").trim();
+
+    if (!cleanCategory) {
+      continue;
+    }
+
+    result[cleanCategory] = items
       .map((item) => String(item ?? "").trim())
       .filter(Boolean);
   }
@@ -100,47 +115,70 @@ const parseSelectedMenu = (value: unknown): SelectedMenu => {
   return result;
 };
 
-const normalizeCategoryName = (value: string) =>
-  value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+const buildQuotationMenu = (
+  categories: PartyMenuCategoryRow[],
+  selectedMenu: SelectedMenu,
+): PartyQuotationMenuEntry[] => {
+  const selectedByCategory = new Map<string, string[]>();
 
-const getCategoryItems = (menu: SelectedMenu, aliases: string[]) => {
-  const normalizedAliases = aliases.map(normalizeCategoryName);
-
-  for (const [category, items] of Object.entries(menu)) {
-    const normalizedCategory = normalizeCategoryName(category);
-
-    if (normalizedAliases.includes(normalizedCategory)) {
-      return items;
-    }
+  for (const [category, items] of Object.entries(selectedMenu)) {
+    selectedByCategory.set(
+      normalizeCategoryName(category),
+      items,
+    );
   }
 
-  return [];
+  return categories
+    .map((category) => ({
+      categoryId: Number(category.id),
+      category: String(
+        category.category_name || "",
+      ).trim(),
+      sortOrder: Number(
+        category.sort_order || 0,
+      ),
+      items:
+        selectedByCategory.get(
+          normalizeCategoryName(
+            category.category_name,
+          ),
+        ) || [],
+    }))
+    .filter(
+      (category) =>
+        category.category.length > 0,
+    );
 };
 
-const joinMenuItems = (items: string[]) =>
-  items.length > 0 ? items.join(", ") : "-";
-
 export async function GET(request: NextRequest) {
-  const authorization = await requirePermissionApi("bookings", "view");
+  const authorization =
+    await requirePermissionApi(
+      "bookings",
+      "view",
+    );
 
   if (!authorization.authorized) {
     return authorization.response;
   }
 
   try {
-    const { searchParams } = new URL(request.url);
+    const { searchParams } = new URL(
+      request.url,
+    );
 
-    const bookingId = Number(searchParams.get("bookingId"));
+    const bookingId = Number(
+      searchParams.get("bookingId"),
+    );
 
-    if (!Number.isInteger(bookingId) || bookingId <= 0) {
+    if (
+      !Number.isInteger(bookingId) ||
+      bookingId <= 0
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "A valid booking ID is required.",
+          error:
+            "A valid booking ID is required.",
         },
         {
           status: 400,
@@ -148,8 +186,23 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const [rows] = await pool.query<PartyQuotationRow[]>(
-      `
+    /*
+     * Fetch the booking and the live menu-category configuration.
+     *
+     * party_menu_categories is the source of truth for:
+     * - category_name
+     * - sort_order
+     * - is_active
+     *
+     * party_bookings.selected_menu only stores the selections
+     * made for this specific booking.
+     */
+    const [
+      bookingResult,
+      categoryResult,
+    ] = await Promise.all([
+      pool.query<PartyQuotationRow[]>(
+        `
           SELECT
             b.id,
             b.booking_id,
@@ -161,8 +214,7 @@ export async function GET(request: NextRequest) {
             DATE_FORMAT(
               pb.party_date,
               '%Y-%m-%d'
-            )
-              AS party_date,
+            ) AS party_date,
 
             pb.expected_guests,
             pb.venue_area,
@@ -179,8 +231,33 @@ export async function GET(request: NextRequest) {
 
           LIMIT 1
         `,
-      [bookingId],
-    );
+        [bookingId],
+      ),
+
+      pool.query<PartyMenuCategoryRow[]>(
+        `
+          SELECT
+            id,
+            category_name,
+            max_selection,
+            items,
+            sort_order,
+            is_active
+
+          FROM party_menu_categories
+
+          WHERE is_active = 1
+
+          ORDER BY
+            sort_order ASC,
+            id ASC
+        `,
+      ),
+    ]);
+
+    const rows = bookingResult[0];
+    const categories =
+      categoryResult[0];
 
     if (rows.length === 0) {
       return NextResponse.json(
@@ -196,11 +273,15 @@ export async function GET(request: NextRequest) {
 
     const booking = rows[0];
 
-    if (booking.booking_type !== "Party Booking") {
+    if (
+      booking.booking_type !==
+      "Party Booking"
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "Party quotation is available only for Party Booking.",
+          error:
+            "Party quotation is available only for Party Booking.",
         },
         {
           status: 409,
@@ -212,7 +293,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: "Party booking details were not found.",
+          error:
+            "Party booking details were not found.",
         },
         {
           status: 409,
@@ -220,101 +302,43 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const selectedMenu = parseSelectedMenu(booking.selected_menu);
+    const selectedMenu =
+      parseSelectedMenu(
+        booking.selected_menu,
+      );
 
-    /*
-     * CURRENT PARTY MENU CATEGORIES
-     *
-     * Welcome Drink
-     * Starters
-     * Paneer
-     * Vegetable
-     * Dal
-     * Rice
-     * Bread
-     * Dessert
-     *
-     * These map 1:1 to the quotation artwork.
-     */
-    const welcomeDrink = getCategoryItems(selectedMenu, [
-      "Welcome Drink",
-      "Welcome Drinks",
-    ]);
+    const menu =
+      buildQuotationMenu(
+        categories,
+        selectedMenu,
+      );
 
-    const starters = getCategoryItems(selectedMenu, ["Starters"]);
+    const savedGrandTotal =
+      Number(
+        booking.grand_total || 0,
+      ) || 0;
 
-    let paneer = getCategoryItems(selectedMenu, ["Paneer"]);
+    const savedTotalAmount =
+      Number(
+        booking.total_amount || 0,
+      ) || 0;
 
-    let vegetable = getCategoryItems(selectedMenu, ["Vegetable", "Vegetables"]);
+    const guests = Math.max(
+      Number(
+        booking.expected_guests || 0,
+      ) || 0,
+      0,
+    );
 
-    let dal = getCategoryItems(selectedMenu, ["Dal"]);
+    const pricePerHead = Math.max(
+      Number(
+        booking.price_per_head || 0,
+      ) || 0,
+      0,
+    );
 
-    let rice = getCategoryItems(selectedMenu, ["Rice"]);
-
-    const bread = getCategoryItems(selectedMenu, ["Bread", "Breads"]);
-
-    const dessert = getCategoryItems(selectedMenu, ["Dessert", "Desserts"]);
-
-    /*
-     * Backward compatibility:
-     *
-     * Older Party Bookings may have selected_menu saved using:
-     *   Main Course / Sabzi
-     *   Dal & Rice
-     *
-     * Only use these old grouped categories when the new direct
-     * category is missing.
-     */
-    if (paneer.length === 0 || vegetable.length === 0) {
-      const oldMainCourse = getCategoryItems(selectedMenu, [
-        "Main Course / Sabzi",
-        "Main Course",
-        "Sabzi",
-      ]);
-
-      if (paneer.length === 0) {
-        paneer = oldMainCourse.filter((item) =>
-          item.toLowerCase().includes("paneer"),
-        );
-      }
-
-      if (vegetable.length === 0) {
-        vegetable = oldMainCourse.filter(
-          (item) => !item.toLowerCase().includes("paneer"),
-        );
-      }
-    }
-
-    if (dal.length === 0 || rice.length === 0) {
-      const oldDalAndRice = getCategoryItems(selectedMenu, [
-        "Dal & Rice",
-        "Dal and Rice",
-      ]);
-
-      if (dal.length === 0) {
-        dal = oldDalAndRice.filter((item) =>
-          item.toLowerCase().includes("dal"),
-        );
-      }
-
-      if (rice.length === 0) {
-        rice = oldDalAndRice.filter((item) => {
-          const normalized = item.toLowerCase();
-
-          return normalized.includes("rice") || normalized.includes("pulao");
-        });
-      }
-    }
-
-    const savedGrandTotal = Number(booking.grand_total || 0) || 0;
-
-    const savedTotalAmount = Number(booking.total_amount || 0) || 0;
-
-    const guests = Math.max(Number(booking.expected_guests || 0) || 0, 0);
-
-    const pricePerHead = Math.max(Number(booking.price_per_head || 0) || 0, 0);
-
-    const calculatedPartyTotal = guests * pricePerHead;
+    const calculatedPartyTotal =
+      guests * pricePerHead;
 
     const finalTotal =
       savedGrandTotal > 0
@@ -328,43 +352,45 @@ export async function GET(request: NextRequest) {
         success: true,
 
         data: {
-          bookingId: String(booking.booking_id || booking.id),
+          bookingId: String(
+            booking.booking_id ||
+              booking.id,
+          ),
 
-          partyType: String(booking.occasion || "Party Booking"),
+          partyType: String(
+            booking.occasion ||
+              "Party Booking",
+          ),
 
-          guestName: String(booking.guest_name || "-"),
+          guestName: String(
+            booking.guest_name || "-",
+          ),
 
-          eventDate: formatDate(booking.party_date),
+          eventDate: formatDate(
+            booking.party_date,
+          ),
 
-          totalPrice: formatCurrency(finalTotal),
+          /*
+           * Raw number on purpose.
+           * The modal renders the single ₹ symbol.
+           */
+          totalPrice: finalTotal,
 
-          menu: {
-            welcomeDrink: joinMenuItems(welcomeDrink),
-
-            starters: joinMenuItems(starters),
-
-            paneer: joinMenuItems(paneer),
-
-            vegetable: joinMenuItems(vegetable),
-
-            dal: joinMenuItems(dal),
-
-            rice: joinMenuItems(rice),
-
-            bread: joinMenuItems(bread),
-
-            dessert: joinMenuItems(dessert),
-          },
+          menu,
         },
       },
       {
         headers: {
-          "Cache-Control": "no-store, no-cache, must-revalidate",
+          "Cache-Control":
+            "no-store, no-cache, must-revalidate",
         },
       },
     );
   } catch (error) {
-    console.error("GET Party Quotation Error:", error);
+    console.error(
+      "GET Party Quotation Error:",
+      error,
+    );
 
     return NextResponse.json(
       {

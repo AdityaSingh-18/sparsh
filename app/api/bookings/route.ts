@@ -392,14 +392,33 @@ const validateBookingPayload = (
   data: any,
   options: {
     allowPastStartDate?: boolean;
+    existingIdProofFile?: unknown;
   } = {},
 ) => {
   const bookingType = String(data.bookingType || "").trim();
   const needRoom = Boolean(data.needRoom);
   const roomIds = normalizeRoomIds(data.roomIds);
 
+  const idProofType = String(data.idProofType || "").trim();
+  const idProofNumber = String(data.idProofNumber || "").trim();
+  const idProofFile = String(
+    data.idProofFile || options.existingIdProofFile || "",
+  ).trim();
+
+  const hasAnyIdentityValue = Boolean(
+    idProofType || idProofNumber || idProofFile,
+  );
+
+  const hasCompleteIdentity = Boolean(
+    idProofType && idProofNumber && idProofFile,
+  );
+
   if (!isSupportedBookingType(bookingType)) {
     return "Only room, wedding/event and party bookings are supported.";
+  }
+
+  if (hasAnyIdentityValue && !hasCompleteIdentity) {
+    return "Identity document type, document number and document file must all be provided together, or all left empty.";
   }
 
   // Dining validation is disabled for now.
@@ -1862,20 +1881,6 @@ export async function PUT(req: Request) {
       );
     }
 
-    const validationError = validateBookingPayload(data, {
-      allowPastStartDate: true,
-    });
-
-    if (validationError) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: validationError,
-        },
-        { status: 400 },
-      );
-    }
-
     const bookingType = String(data.bookingType).trim();
 
     const needRoom =
@@ -1922,7 +1927,8 @@ export async function PUT(req: Request) {
       `
         SELECT
           id,
-          booking_status
+          booking_status,
+          id_proof_file
         FROM bookings
         WHERE id = ?
         LIMIT 1
@@ -1940,6 +1946,23 @@ export async function PUT(req: Request) {
           error: "Booking not found.",
         },
         { status: 404 },
+      );
+    }
+
+    const validationError = validateBookingPayload(data, {
+      allowPastStartDate: true,
+      existingIdProofFile: bookingRows[0]?.id_proof_file,
+    });
+
+    if (validationError) {
+      await connection.rollback();
+
+      return NextResponse.json(
+        {
+          success: false,
+          error: validationError,
+        },
+        { status: 400 },
       );
     }
 
