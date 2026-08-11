@@ -150,7 +150,7 @@ const validateRequestedOrder = (
 export async function GET() {
   const authorization =
     await requirePermissionApi(
-      "bookings",
+      "party_menu",
       "view",
     );
 
@@ -231,7 +231,7 @@ export async function POST(
 ) {
   const authorization =
     await requirePermissionApi(
-      "bookings",
+      "party_menu",
       "add",
     );
 
@@ -448,7 +448,7 @@ export async function PUT(
 ) {
   const authorization =
     await requirePermissionApi(
-      "bookings",
+      "party_menu",
       "edit",
     );
 
@@ -801,7 +801,7 @@ export async function DELETE(
 ) {
   const authorization =
     await requirePermissionApi(
-      "bookings",
+      "party_menu",
       "delete",
     );
 

@@ -70,9 +70,9 @@ const formatCurrency = (value: number) =>
 export default function PartyMenuPage() {
   const { can } = useDashboardAccess();
 
-  const canAdd = can("bookings", "add");
-  const canEdit = can("bookings", "edit");
-  const canDelete = can("bookings", "delete");
+  const canAdd = can("party_menu", "add");
+  const canEdit = can("party_menu", "edit");
+  const canDelete = can("party_menu", "delete");
 
   const [pricePerHead, setPricePerHead] = useState("850");
   const [categories, setCategories] = useState<PartyMenuCategory[]>([]);
@@ -514,17 +514,6 @@ export default function PartyMenuPage() {
               These categories and item names will be shown while creating a Party Booking.
             </p>
           </div>
-
-          {canAdd && (
-            <button
-              type="button"
-              onClick={openAddCategory}
-              className="flex items-center justify-center gap-2 rounded-lg border border-[#eadbc4] bg-[#fdfaf5] px-4 py-2.5 text-xs font-bold text-[#8c6b3f] transition-colors hover:bg-[#f8f3eb]"
-            >
-              <Plus size={15} />
-              New Category
-            </button>
-          )}
         </div>
 
         {isLoading ? (

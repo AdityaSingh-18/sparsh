@@ -1430,105 +1430,56 @@ export async function GET(req: Request) {
         bookingIds,
       );
 
-      const statusToday =
-        getIndiaDateValue();
+      const statusToday = getIndiaDateValue();
 
-      rows = bookingRows.map(
-        (row: any) => {
-          const paymentIsPaid =
-            String(
-              row.payment_status ||
-                "",
-            )
-              .trim()
-              .toLowerCase() ===
-            "paid";
+      rows = bookingRows.map((row: any) => {
+        const paymentIsPaid =
+          String(row.payment_status || "")
+            .trim()
+            .toLowerCase() === "paid";
 
-          const storedStatus =
-            String(
-              row.booking_status ||
-                "",
-            ).trim();
+        const storedStatus = String(row.booking_status || "").trim();
 
-          const currentStatus:
-            BookingStatus =
-            isBookingStatus(
-              storedStatus,
-            )
-              ? storedStatus
-              : "Booked";
+        const currentStatus: BookingStatus = isBookingStatus(storedStatus)
+          ? storedStatus
+          : "Booked";
 
-          const startDate =
-            String(
-              row.status_start_date ||
-                "",
-            ).trim();
+        const startDate = String(row.status_start_date || "").trim();
 
-          const endDate =
-            String(
-              row.status_end_date ||
-                "",
-            ).trim();
+        const endDate = String(row.status_end_date || "").trim();
 
-          const supportsLifecycle =
-            row.booking_type ===
-              "Room Booking" ||
-            row.booking_type ===
-              "Wedding & Event Booking" ||
-            row.booking_type ===
-              "Party Booking" ||
-            Boolean(
-              Number(
-                row.need_room || 0,
-              ),
-            );
+        const supportsLifecycle =
+          row.booking_type === "Room Booking" ||
+          row.booking_type === "Wedding & Event Booking" ||
+          row.booking_type === "Party Booking" ||
+          Boolean(Number(row.need_room || 0));
 
-          const endDateHasPassed =
-            isValidDateValue(
-              endDate,
-            ) &&
-            endDate <
-              statusToday;
+        const endDateHasPassed =
+          isValidDateValue(endDate) && endDate < statusToday;
 
-          const finalizedPastCheckout =
-            currentStatus ===
-              "Checked Out" &&
-            endDateHasPassed;
+        const finalizedPastCheckout =
+          currentStatus === "Checked Out" && endDateHasPassed;
 
-          const bookedCanStart =
-            currentStatus ===
-              "Booked" &&
-            isValidDateValue(
-              startDate,
-            ) &&
-            startDate <=
-              statusToday;
+        const bookedCanStart =
+          currentStatus === "Booked" &&
+          isValidDateValue(startDate) &&
+          startDate <= statusToday;
 
-          const canUpdateStatus =
-            paymentIsPaid &&
-            supportsLifecycle &&
-            !finalizedPastCheckout &&
-            (
-              currentStatus ===
-                "Booked"
-                ? bookedCanStart
-                : currentStatus ===
-                    "Checked In" ||
-                  currentStatus ===
-                    "Checked Out"
-            );
+        const canUpdateStatus =
+          paymentIsPaid &&
+          supportsLifecycle &&
+          !finalizedPastCheckout &&
+          (currentStatus === "Booked"
+            ? bookedCanStart
+            : currentStatus === "Checked In" ||
+              currentStatus === "Checked Out");
 
-          return {
-            ...row,
-            status_today:
-              statusToday,
-            can_update_booking_status:
-              canUpdateStatus
-                ? 1
-                : 0,
-          };
-        },
-      );
+        return {
+          ...row,
+          status_today: statusToday,
+          can_update_booking_status: canUpdateStatus ? 1 : 0,
+        };
+      });
     }
 
     const stats = statsRows[0] || {};

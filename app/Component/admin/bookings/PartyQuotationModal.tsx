@@ -343,7 +343,7 @@ function BookingConfirmationPoster({
             DYNAMIC MIDDLE AREA
         ====================================================== */}
 
-        <main className="relative w-full bg-[#fffdfa] before:pointer-events-none before:absolute before:bottom-0 before:left-[6px] before:top-0 before:z-30 before:w-[2px] before:bg-[#dc9d47] after:pointer-events-none after:absolute after:bottom-0 after:right-[6px] after:top-0 after:z-30 after:w-[2px] after:bg-[#dc9d47]">
+        <main className="relative w-full bg-[#fdf8ed] before:pointer-events-none before:absolute before:bottom-0 before:left-[6px] before:top-0 before:z-30 before:w-[2px] before:bg-[#dc9d47] after:pointer-events-none after:absolute after:bottom-0 after:right-[6px] after:top-0 after:z-30 after:w-[2px] after:bg-[#dc9d47]">
           {/* ===================================================
               BOOKING INFORMATION
           ==================================================== */}
@@ -607,6 +607,7 @@ export default function PartyQuotationModal({
   bookingDbId,
   onClose,
 }: PartyQuotationModalProps) {
+  const previewViewportRef = useRef<HTMLDivElement>(null);
   const posterContainerRef = useRef<HTMLDivElement>(null);
 
   const [partyData, setPartyData] = useState<PartyQuotationData | null>(null);
@@ -616,6 +617,12 @@ export default function PartyQuotationModal({
   const [isDownloading, setIsDownloading] = useState(false);
 
   const [error, setError] = useState("");
+
+  const [previewScale, setPreviewScale] = useState(1);
+  const [previewSize, setPreviewSize] = useState({
+    width: 0,
+    height: 0,
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -664,6 +671,54 @@ export default function PartyQuotationModal({
 
     return () => controller.abort();
   }, [bookingDbId]);
+
+  useEffect(() => {
+    if (!partyData) return;
+
+    const viewport = previewViewportRef.current;
+    const posterContainer = posterContainerRef.current;
+
+    if (!viewport || !posterContainer) return;
+
+    let frameId = 0;
+
+    const updatePreviewScale = () => {
+      window.cancelAnimationFrame(frameId);
+
+      frameId = window.requestAnimationFrame(() => {
+        const naturalWidth = posterContainer.scrollWidth;
+        const naturalHeight = posterContainer.scrollHeight;
+        const availableWidth = viewport.clientWidth;
+
+        if (!naturalWidth || !naturalHeight || !availableWidth) {
+          return;
+        }
+
+        const nextScale = Math.min(1, availableWidth / naturalWidth);
+
+        setPreviewScale(nextScale);
+        setPreviewSize({
+          width: Math.ceil(naturalWidth * nextScale),
+          height: Math.ceil(naturalHeight * nextScale),
+        });
+      });
+    };
+
+    updatePreviewScale();
+
+    const resizeObserver = new ResizeObserver(updatePreviewScale);
+
+    resizeObserver.observe(viewport);
+    resizeObserver.observe(posterContainer);
+
+    window.addEventListener("resize", updatePreviewScale);
+
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", updatePreviewScale);
+    };
+  }, [partyData]);
 
   const handleDownload = async () => {
     if (!partyData || isDownloading) return;
@@ -717,7 +772,7 @@ export default function PartyQuotationModal({
 
   return (
     <div
-      className="fixed inset-0 z-[170] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[170] flex items-center justify-center bg-black/70 p-0 backdrop-blur-sm sm:p-3 lg:p-5"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !isDownloading) {
           onClose();
@@ -727,15 +782,15 @@ export default function PartyQuotationModal({
       aria-modal="true"
       aria-label="Party quotation preview"
     >
-      <div className="flex max-h-[94vh] w-full max-w-[1180px] flex-col overflow-hidden rounded-2xl bg-[#f4f6f5] shadow-2xl sm:rounded-3xl">
+      <div className="flex h-[100dvh] w-full max-w-[1180px] flex-col overflow-hidden bg-[#f4f6f5] shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:rounded-2xl lg:rounded-3xl">
         {/* Modal title/header copied from the existing PartyQuotationModal */}
-        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-gray-200 bg-white px-5 py-4 sm:px-6">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-200 bg-white px-4 py-3 sm:gap-4 sm:px-6 sm:py-4">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#b89565]">
               Party Booking
             </p>
 
-            <h2 className="mt-0.5 font-serif text-xl font-bold text-[#0F2C23]">
+            <h2 className="mt-0.5 font-serif text-lg font-bold text-[#0F2C23] sm:text-xl">
               Party Quotation
             </h2>
           </div>
@@ -744,16 +799,16 @@ export default function PartyQuotationModal({
             type="button"
             onClick={onClose}
             disabled={isDownloading}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60"
             aria-label="Close party quotation"
           >
             <X size={18} strokeWidth={2.5} />
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2 sm:p-4 lg:p-6">
           {isLoading ? (
-            <div className="flex min-h-[500px] items-center justify-center">
+            <div className="flex min-h-[320px] items-center justify-center sm:min-h-[500px]">
               <div className="text-center">
                 <Loader2
                   size={34}
@@ -766,8 +821,8 @@ export default function PartyQuotationModal({
               </div>
             </div>
           ) : error ? (
-            <div className="flex min-h-[420px] items-center justify-center">
-              <div className="max-w-md rounded-2xl border border-red-100 bg-white p-6 text-center shadow-sm">
+            <div className="flex min-h-[280px] items-center justify-center sm:min-h-[420px]">
+              <div className="mx-2 max-w-md rounded-2xl border border-red-100 bg-white p-5 text-center shadow-sm sm:p-6">
                 <p className="font-semibold text-red-600">{error}</p>
 
                 <button
@@ -780,30 +835,49 @@ export default function PartyQuotationModal({
               </div>
             </div>
           ) : partyData ? (
-            <div ref={posterContainerRef} className="mx-auto w-fit">
-              {/*
-                IMPORTANT:
-                The entire inner quotation/poster below is the new component.
-                Its UI/styles are unchanged. Only API data is passed into it.
-              */}
-              <BookingConfirmationPoster
-                partyType={partyData.partyType}
-                name={partyData.guestName}
-                date={partyData.eventDate}
-                totalPrice={partyData.totalPrice}
-                menu={partyData.menu}
-              />
+            <div
+              ref={previewViewportRef}
+              className="mx-auto flex w-full justify-center overflow-hidden"
+            >
+              <div
+                className="relative shrink-0"
+                style={{
+                  width: previewSize.width || undefined,
+                  height: previewSize.height || undefined,
+                }}
+              >
+                <div
+                  ref={posterContainerRef}
+                  className="absolute left-0 top-0 w-fit origin-top-left"
+                  style={{
+                    transform: `scale(${previewScale})`,
+                  }}
+                >
+                  {/*
+                    The poster itself keeps its original fixed-size design.
+                    Only this modal preview is scaled to fit smaller screens.
+                    The PNG download still captures the original 1024px poster.
+                  */}
+                  <BookingConfirmationPoster
+                    partyType={partyData.partyType}
+                    name={partyData.guestName}
+                    date={partyData.eventDate}
+                    totalPrice={partyData.totalPrice}
+                    menu={partyData.menu}
+                  />
+                </div>
+              </div>
             </div>
           ) : null}
         </div>
 
         {!isLoading && !error && partyData && (
-          <div className="flex shrink-0 items-center justify-end gap-3 border-t border-gray-200 bg-white px-5 py-4 sm:px-6">
+          <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-gray-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-end sm:gap-3 sm:px-6 sm:py-4">
             <button
               type="button"
               onClick={onClose}
               disabled={isDownloading}
-              className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+              className="w-full rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
               Close
             </button>
@@ -812,7 +886,7 @@ export default function PartyQuotationModal({
               type="button"
               onClick={handleDownload}
               disabled={isDownloading}
-              className="flex items-center justify-center gap-2 rounded-xl bg-[#0F2C23] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0F2C23] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
               {isDownloading ? (
                 <Loader2 size={17} className="animate-spin" />

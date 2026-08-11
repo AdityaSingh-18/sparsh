@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import {
   BedDouble,
@@ -21,11 +21,7 @@ import {
   X,
 } from "lucide-react";
 
-import {
-  Cormorant_Garamond,
-  Great_Vibes,
-  Montserrat,
-} from "next/font/google";
+import { Cormorant_Garamond, Great_Vibes, Montserrat } from "next/font/google";
 
 const cormorant = Cormorant_Garamond({
   subsets: ["latin"],
@@ -55,6 +51,7 @@ type BookingConfirmationCardProps = {
   checkOutDate?: string;
 
   roomName?: string;
+  roomNo?: string | number;
   numberOfNights?: number | string;
 
   roomAmount?: number | string;
@@ -62,9 +59,6 @@ type BookingConfirmationCardProps = {
   breakfastAmount?: number | string;
 
   totalAmount?: number | string;
-
-  contactNumber?: string;
-  address?: string;
 
   roomImage?: string;
 };
@@ -76,6 +70,7 @@ type BookingConfirmationData = {
   checkInDate: string;
   checkOutDate: string;
   roomName: string;
+  roomNo?: string | number;
   numberOfNights: number;
   roomAmount: number;
   welcomeDrinkAmount: number;
@@ -116,11 +111,7 @@ const CREAM = "#fffaf1";
 const TEXT = "#111111";
 
 const money = (amount?: number | string) => {
-  if (
-    amount === undefined ||
-    amount === null ||
-    amount === ""
-  ) {
+  if (amount === undefined || amount === null || amount === "") {
     return "";
   }
 
@@ -148,8 +139,7 @@ function GoldSeparator() {
           className="absolute -left-[13px] top-0 h-[60px] w-[40px]"
           style={{
             background: "#9a6200",
-            clipPath:
-              "polygon(0 0,100% 0,75% 50%,100% 100%,0 100%,25% 50%)",
+            clipPath: "polygon(0 0,100% 0,75% 50%,100% 100%,0 100%,25% 50%)",
           }}
         />
 
@@ -158,8 +148,7 @@ function GoldSeparator() {
           className="absolute -right-[13px] top-0 h-[60px] w-[40px]"
           style={{
             background: "#9a6200",
-            clipPath:
-              "polygon(0 0,100% 0,75% 50%,100% 100%,0 100%,25% 50%)",
+            clipPath: "polygon(0 0,100% 0,75% 50%,100% 100%,0 100%,25% 50%)",
           }}
         />
 
@@ -174,14 +163,12 @@ function GoldSeparator() {
         />
 
         <div className="flex items-center gap-[16px] text-[#fff9ec]">
-          <span className="text-[27px] font-light opacity-80">
-            ❧
-          </span>
+          <span className="text-[27px] font-light opacity-80">❧</span>
 
           <h2
             className={`${cormorant.className} whitespace-nowrap text-[32px] font-semibold tracking-[1px]`}
           >
-            BOOKING CONFIRMATION &amp; QUOTATION
+            BOOKING CONFIRMATION & QUOTATION
           </h2>
 
           <span className="scale-x-[-1] text-[27px] font-light opacity-80">
@@ -193,32 +180,14 @@ function GoldSeparator() {
   );
 }
 
-function CornerLeaves({
-  side,
-}: {
-  side: "left" | "right";
-}) {
-  const leafStyle =
-    "absolute h-[17px] w-[44px] rounded-[100%_0_100%_0]";
-
+function CornerLeaves({ side }: { side: "left" | "right" }) {
   return (
     <div
       className={`pointer-events-none absolute top-0 h-[130px] w-[150px] overflow-hidden ${
-        side === "left"
-          ? "left-0 scale-x-[-1]"
-          : "right-0 "
+        side === "left" ? "left-0 scale-x-[-1]" : "right-0 "
       }`}
     >
-      <div
-        className="absolute -left-[25px] -top-[15px] h-[130px] w-[130px] rotate-[30deg]"
-        style={{
-          borderColor: "rgba(156,101,0,.55)",
-        }}
-      />
-
-      <img 
-      src="/image/flowerborder.png"
-      />
+      <img src="/image/flowerborder.png" />
     </div>
   );
 }
@@ -239,8 +208,7 @@ function ResortLogo() {
         <div
           className="absolute bottom-[1px] left-1/2 h-[19px] w-[38px] -translate-x-1/2 rounded-t-full"
           style={{
-            background:
-              "linear-gradient(180deg,#a62a1b,#74170d)",
+            background: "linear-gradient(180deg,#a62a1b,#74170d)",
           }}
         />
 
@@ -298,11 +266,7 @@ function Feature({
 }) {
   return (
     <div className="flex h-full flex-1 flex-col items-center justify-center px-[10px] text-center">
-      <Icon
-        size={49}
-        strokeWidth={1.6}
-        style={{ color: GOLD }}
-      />
+      <Icon size={49} strokeWidth={1.6} style={{ color: GOLD }} />
 
       <div
         className={`${montserrat.className} mt-[10px] text-[14px] font-medium leading-[20px]`}
@@ -342,11 +306,7 @@ function BookingInformation({
               borderColor: "#d7a449",
             }}
           >
-            <UserRound
-              size={44}
-              strokeWidth={1.5}
-              style={{ color: GOLD }}
-            />
+            <UserRound size={44} strokeWidth={1.5} style={{ color: GOLD }} />
           </div>
 
           <div className="ml-[17px] min-w-0 flex-1">
@@ -372,11 +332,7 @@ function BookingInformation({
 
         {/* STATUS */}
         <div className="relative flex items-center px-[22px]">
-          <CalendarDays
-            size={56}
-            strokeWidth={1.5}
-            style={{ color: GOLD }}
-          />
+          <CalendarDays size={56} strokeWidth={1.5} style={{ color: GOLD }} />
 
           <div className="ml-[20px]">
             <p
@@ -397,11 +353,7 @@ function BookingInformation({
                 className="flex h-[34px] w-[34px] items-center justify-center rounded-full border-2"
                 style={{ borderColor: GOLD }}
               >
-                <Check
-                  size={20}
-                  strokeWidth={2}
-                  style={{ color: GOLD }}
-                />
+                <Check size={20} strokeWidth={2} style={{ color: GOLD }} />
               </div>
             </div>
           </div>
@@ -414,11 +366,7 @@ function BookingInformation({
 
         {/* GUEST COUNT */}
         <div className="relative flex items-center px-[25px]">
-          <UsersRound
-            size={56}
-            strokeWidth={1.5}
-            style={{ color: GOLD }}
-          />
+          <UsersRound size={56} strokeWidth={1.5} style={{ color: GOLD }} />
 
           <div className="ml-[17px] flex-1">
             <p
@@ -446,11 +394,7 @@ function BookingInformation({
 
         {/* DATES */}
         <div className="flex items-center px-[20px]">
-          <CalendarDays
-            size={54}
-            strokeWidth={1.5}
-            style={{ color: GOLD }}
-          />
+          <CalendarDays size={54} strokeWidth={1.5} style={{ color: GOLD }} />
 
           <div className="ml-[17px] flex-1">
             <p
@@ -487,9 +431,11 @@ function BookingInformation({
 
 function RoomDetails({
   roomName,
+  roomNo,
   roomImage,
 }: {
   roomName?: string;
+  roomNo?: string | number;
   roomImage?: string;
 }) {
   return (
@@ -513,16 +459,15 @@ function RoomDetails({
         <div
           className={`${montserrat.className} absolute right-[24px] top-[5px] rounded-b-[9px] px-[25px] py-[10px] text-[15px] font-semibold text-white`}
           style={{
-            background:
-              "linear-gradient(180deg,#b07a10,#976000)",
+            background: "linear-gradient(180deg,#b07a10,#976000)",
           }}
         >
           ROOM BOOKED
         </div>
 
-        <div className="absolute left-[18px] right-[18px] top-[113px]">
+        <div className="absolute left-[18px] right-[18px] top-[91px]">
           <div
-            className={`${cormorant.className} border-b pb-[8px] text-center text-[24px] font-semibold`}
+            className={`${cormorant.className} border-b pb-[7px] text-center text-[24px] font-semibold`}
             style={{
               borderColor: "#d1a460",
               color: GOLD_DARK,
@@ -532,14 +477,22 @@ function RoomDetails({
           </div>
 
           <div
-            className="mt-[27px] space-y-[20px]"
+            className={`${montserrat.className} mt-[8px] border-b pb-[6px] text-center text-[13px] font-semibold`}
+            style={{
+              borderColor: "#d1a460",
+              color: GOLD_DARK,
+            }}
           >
+            {roomNo !== undefined &&
+            roomNo !== null &&
+            String(roomNo).trim()
+              ? `ROOM NO. ${roomNo}`
+              : ""}
+          </div>
+
+          <div className="mt-[17px] space-y-[14px]">
             <div className="flex items-center gap-[18px]">
-              <BedDouble
-                size={38}
-                strokeWidth={1.6}
-                style={{ color: GOLD }}
-              />
+              <BedDouble size={38} strokeWidth={1.6} style={{ color: GOLD }} />
 
               <span
                 className={`${montserrat.className} text-[14px] font-medium`}
@@ -549,11 +502,7 @@ function RoomDetails({
             </div>
 
             <div className="flex items-center gap-[18px]">
-              <UsersRound
-                size={38}
-                strokeWidth={1.6}
-                style={{ color: GOLD }}
-              />
+              <UsersRound size={38} strokeWidth={1.6} style={{ color: GOLD }} />
 
               <span
                 className={`${montserrat.className} text-[14px] font-medium`}
@@ -590,11 +539,7 @@ function RoomDetails({
         }}
       >
         <div className="flex flex-1 items-center justify-center gap-[14px]">
-          <GlassWater
-            size={43}
-            strokeWidth={1.6}
-            style={{ color: GOLD }}
-          />
+          <GlassWater size={43} strokeWidth={1.6} style={{ color: GOLD }} />
 
           <span
             className={`${montserrat.className} text-[13px] font-semibold leading-[18px]`}
@@ -608,11 +553,7 @@ function RoomDetails({
         <div className="h-[48px] w-px bg-[#d4aa67]" />
 
         <div className="flex flex-[1.08] items-center justify-center gap-[16px]">
-          <Bell
-            size={44}
-            strokeWidth={1.6}
-            style={{ color: GOLD }}
-          />
+          <Bell size={44} strokeWidth={1.6} style={{ color: GOLD }} />
 
           <span
             className={`${montserrat.className} text-[13px] font-semibold leading-[18px]`}
@@ -626,11 +567,7 @@ function RoomDetails({
         <div className="h-[48px] w-px bg-[#d4aa67]" />
 
         <div className="flex flex-[.78] items-center justify-center gap-[13px]">
-          <CircleCheckBig
-            size={42}
-            strokeWidth={1.5}
-            style={{ color: GOLD }}
-          />
+          <CircleCheckBig size={42} strokeWidth={1.5} style={{ color: GOLD }} />
 
           <span
             className={`${montserrat.className} text-[13px] font-semibold leading-[18px]`}
@@ -685,9 +622,7 @@ function PriceDetails({
             DESCRIPTION
           </div>
 
-          <div className="flex items-center justify-center">
-            AMOUNT (₹)
-          </div>
+          <div className="flex items-center justify-center">AMOUNT (₹)</div>
         </div>
 
         <PriceRow
@@ -701,16 +636,11 @@ function PriceDetails({
           amount={money(roomAmount)}
         />
 
-        <PriceRow
-          label="Welcome Drink"
-          amount={money(welcomeDrinkAmount)}
-        />
+        <PriceRow label="Welcome Drink" amount={money(welcomeDrinkAmount)} />
 
         <PriceRow
           label={`Morning Breakfast${
-            numberOfGuests
-              ? ` (${numberOfGuests} Guests)`
-              : ""
+            numberOfGuests ? ` (${numberOfGuests} Guests)` : ""
           }`}
           amount={money(breakfastAmount)}
         />
@@ -719,21 +649,17 @@ function PriceDetails({
       <div
         className="flex h-[150px] flex-col items-center justify-center text-white"
         style={{
-          background:
-            "linear-gradient(135deg,#9f6800,#b27b0e 50%,#956000)",
+          background: "linear-gradient(135deg,#9f6800,#b27b0e 50%,#956000)",
         }}
       >
-        <p
-          className={`${montserrat.className} text-[14px] font-semibold`}
-        >
+        <p className={`${montserrat.className} text-[14px] font-semibold`}>
           TOTAL AMOUNT PAYABLE
         </p>
 
         <p
           className={`${cormorant.className} mt-[13px] min-h-[43px] text-[35px] font-semibold`}
         >
-          {totalAmount !== undefined &&
-          totalAmount !== ""
+          {totalAmount !== undefined && totalAmount !== ""
             ? `₹ ${money(totalAmount)}`
             : ""}
         </p>
@@ -750,13 +676,7 @@ function PriceDetails({
   );
 }
 
-function PriceRow({
-  label,
-  amount,
-}: {
-  label: string;
-  amount: string;
-}) {
+function PriceRow({ label, amount }: { label: string; amount: string }) {
   return (
     <div
       className={`${montserrat.className} grid h-[61px] grid-cols-[1fr_110px] border-t text-[13px]`}
@@ -790,11 +710,7 @@ function InclusionItem({
 }) {
   return (
     <div className="relative flex h-[112px] flex-1 flex-col items-center justify-start px-[8px] text-center">
-      <Icon
-        size={45}
-        strokeWidth={1.55}
-        style={{ color: GOLD }}
-      />
+      <Icon size={45} strokeWidth={1.55} style={{ color: GOLD }} />
 
       <div
         className={`${montserrat.className} mt-[10px] text-[11.5px] font-medium leading-[16px]`}
@@ -841,8 +757,7 @@ function PackageInclusions({
       >
         <InclusionItem icon={BedDouble}>
           {roomName || "Room"}
-          <br />
-          ({numberOfGuests || "-"} Person Occupancy)
+          <br />({numberOfGuests || "-"} Person Occupancy)
         </InclusionItem>
 
         <div className="h-[92px] w-px bg-[#d6a75c]" />
@@ -851,8 +766,7 @@ function PackageInclusions({
           Complimentary
           <br />
           Morning Breakfast
-          <br />
-          ({numberOfGuests || "-"} Guests)
+          <br />({numberOfGuests || "-"} Guests)
         </InclusionItem>
 
         <div className="h-[92px] w-px bg-[#d6a75c]" />
@@ -901,13 +815,7 @@ function PackageInclusions({
   );
 }
 
-function BottomInformation({
-  contactNumber,
-  address,
-}: {
-  contactNumber?: string;
-  address?: string;
-}) {
+function BottomInformation() {
   return (
     <div className="grid h-[116px] grid-cols-[355px_1fr_330px] gap-[20px] px-[30px] pt-[12px]">
       {/* IMPORTANT */}
@@ -925,24 +833,18 @@ function BottomInformation({
         <ul
           className={`${montserrat.className} mt-[2px] list-disc pl-[13px] text-[8.8px] font-medium leading-[11.5px]`}
         >
+          <li>Check-in &amp; Check-out as per resort policy.</li>
+
+          <li>Extra guest charges (if applicable): ₹500 per person.</li>
+
           <li>
-            Check-in &amp; Check-out as per resort
-            policy.
+            Any additional food, beverages or services will be charged
+            separately.
           </li>
 
           <li>
-            Extra guest charges (if applicable):
-            ₹500 per person.
-          </li>
-
-          <li>
-            Any additional food, beverages or
-            services will be charged separately.
-          </li>
-
-          <li>
-            Guests are requested to carry a valid
-            Government Photo ID at check-in.
+            Guests are requested to carry a valid Government Photo ID at
+            check-in.
           </li>
         </ul>
       </div>
@@ -992,7 +894,7 @@ function BottomInformation({
         />
 
         <div className="mt-[8px] flex items-center gap-[14px]">
-          <div className="flex h-[27px] w-[27px] items-center justify-center rounded-full bg-black">
+          <div className="flex h-[27px] w-[27px] shrink-0 items-center justify-center rounded-full bg-black">
             <Phone
               size={15}
               strokeWidth={2.5}
@@ -1001,15 +903,15 @@ function BottomInformation({
           </div>
 
           <div
-            className={`${montserrat.className} flex-1 border-b pb-[3px] text-[10px] font-semibold`}
+            className={`${montserrat.className} flex min-h-[27px] flex-1 items-center border-b pb-[4px] text-xs font-medium leading-[12px] tracking-[0.15px]`}
             style={{ borderColor: "#777" }}
           >
-            {contactNumber || ""}
+            +91 8955981214
           </div>
         </div>
 
-        <div className="mt-[9px] flex items-center gap-[14px]">
-          <div className="flex h-[27px] w-[27px] items-center justify-center rounded-full bg-black">
+        <div className="mt-[9px] flex items-start gap-[14px]">
+          <div className="flex h-[27px] w-[27px] shrink-0 items-center justify-center rounded-full bg-black">
             <MapPin
               size={15}
               strokeWidth={2.5}
@@ -1018,10 +920,10 @@ function BottomInformation({
           </div>
 
           <div
-            className={`${montserrat.className} flex-1 border-b pb-[3px] text-[9px] font-semibold`}
+            className={`${montserrat.className} min-w-0 flex-1 border-b pb-[4px] text-xs font-medium leading-[12px] tracking-[0.1px]`}
             style={{ borderColor: "#777" }}
           >
-            {address || ""}
+            Sparsh Canopy Resort, Jaisinghpura, Bhankrota, Jaipur
           </div>
         </div>
       </div>
@@ -1036,6 +938,7 @@ function BookingConfirmationCard({
   checkOutDate = "",
 
   roomName = "",
+  roomNo = "",
   numberOfNights = "",
 
   roomAmount = "",
@@ -1043,18 +946,10 @@ function BookingConfirmationCard({
   breakfastAmount = "",
   totalAmount = "",
 
-  contactNumber = "",
-  address = "",
-
   roomImage,
 }: BookingConfirmationCardProps) {
   return (
     <div className="w-full overflow-auto bg-[#e9e9e9] p-5">
-      {/*
-        IMPORTANT:
-        Keep this inner element exactly 1102 x 1408.
-        Capture THIS element when generating PNG.
-      */}
       <main
         id="booking-confirmation-Modal"
         className="relative mx-auto h-[1408px] w-[1102px] overflow-hidden"
@@ -1062,8 +957,7 @@ function BookingConfirmationCard({
           color: TEXT,
           background:
             "radial-gradient(circle at 48% 35%,#fffdf8 0%,#fffaf0 38%,#faf1e2 100%)",
-          boxShadow:
-            "0 16px 60px rgba(67,43,0,.18)",
+          boxShadow: "0 16px 60px rgba(67,43,0,.18)",
         }}
       >
         {/* PAPER TEXTURE */}
@@ -1081,12 +975,7 @@ function BookingConfirmationCard({
         <CornerLeaves side="left" />
         <CornerLeaves side="right" />
 
-        {/* =====================================================
-            HEADER
-        ====================================================== */}
         <section className="relative z-10 grid h-[368px] grid-cols-[432px_1fr]">
-
-      
           {/* LOGO */}
           <div className="flex items-start justify-end pr-[29px] pt-[20px]">
             <ResortLogo />
@@ -1098,8 +987,7 @@ function BookingConfirmationCard({
               className={`${greatVibes.className} ml-[103px] text-[52px] leading-[68px]`}
               style={{
                 color: GOLD,
-                textShadow:
-                  "0 1px 0 rgba(255,255,255,.8)",
+                textShadow: "0 1px 0 rgba(255,255,255,.8)",
               }}
             >
               Experience Luxury
@@ -1129,15 +1017,12 @@ function BookingConfirmationCard({
               <span>CELEBRATE</span>
             </div>
 
-            {/* PRIVATE RESORT RIBBON */}
             <div
               className="relative mt-[27px] flex h-[42px] w-[551px] items-center justify-center"
               style={{
                 color: "white",
-                background:
-                  "linear-gradient(90deg,#a66b00,#c08819,#a56b00)",
-                clipPath:
-                  "polygon(3% 0,97% 0,93% 50%,97% 100%,3% 100%,7% 50%)",
+                background: "linear-gradient(90deg,#a66b00,#c08819,#a56b00)",
+                clipPath: "polygon(3% 0,97% 0,93% 50%,97% 100%,3% 100%,7% 50%)",
               }}
             >
               <span
@@ -1182,14 +1067,8 @@ function BookingConfirmationCard({
           </div>
         </section>
 
-        {/* =====================================================
-            BOOKING RIBBON
-        ====================================================== */}
         <GoldSeparator />
 
-        {/* =====================================================
-            BOOKING INFORMATION
-        ====================================================== */}
         <BookingInformation
           guestName={guestName}
           numberOfGuests={numberOfGuests}
@@ -1197,12 +1076,10 @@ function BookingConfirmationCard({
           checkOutDate={checkOutDate}
         />
 
-        {/* =====================================================
-            ROOM + PRICE SECTION
-        ====================================================== */}
         <div className="grid h-[459px] grid-cols-[671px_356px] gap-[10px] px-[31px] pt-[19px]">
           <RoomDetails
             roomName={roomName}
+            roomNo={roomNo}
             roomImage={roomImage}
           />
 
@@ -1217,35 +1094,23 @@ function BookingConfirmationCard({
           />
         </div>
 
-        {/* =====================================================
-            PACKAGE INCLUSIONS
-        ====================================================== */}
-        <PackageInclusions roomName={roomName} numberOfGuests={numberOfGuests} />
-
-        {/* =====================================================
-            BOTTOM
-        ====================================================== */}
-        <BottomInformation
-          contactNumber={contactNumber}
-          address={address}
+        <PackageInclusions
+          roomName={roomName}
+          numberOfGuests={numberOfGuests}
         />
 
-        {/* =====================================================
-            FOOTER
-        ====================================================== */}
+        <BottomInformation />
+
         <footer
           className="absolute bottom-0 left-0 right-0 flex h-[42px] items-center justify-center"
           style={{
-            background:
-              "linear-gradient(90deg,#986100,#b37b0a 50%,#956000)",
+            background: "linear-gradient(90deg,#986100,#b37b0a 50%,#956000)",
           }}
         >
           <div className="flex items-center gap-[14px] text-white">
             <div className="h-px w-[55px] bg-white/80" />
 
-            <div
-              className={`${montserrat.className} text-center`}
-            >
+            <div className={`${montserrat.className} text-center`}>
               <p className="text-[14px] font-medium tracking-[7px] leading-[14px]">
                 SPARSH CANOPY RESORT ♡
               </p>
@@ -1267,10 +1132,20 @@ export default function BookingConfirmationModal({
   bookingDbId,
   onClose,
 }: BookingConfirmationModalProps) {
-  const [confirmation, setConfirmation] = useState<BookingConfirmationData | null>(null);
+  const previewViewportRef = useRef<HTMLDivElement>(null);
+  const posterContainerRef = useRef<HTMLDivElement>(null);
+
+  const [confirmation, setConfirmation] =
+    useState<BookingConfirmationData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [isDownloading, setIsDownloading] = useState(false);
+
+  const [previewScale, setPreviewScale] = useState(1);
+  const [previewSize, setPreviewSize] = useState({
+    width: 0,
+    height: 0,
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -1292,12 +1167,17 @@ export default function BookingConfirmationModal({
         const result = (await response.json()) as BookingConfirmationResponse;
 
         if (!response.ok || !result.success || !result.data) {
-          throw new Error(result.error || "Unable to load booking confirmation.");
+          throw new Error(
+            result.error || "Unable to load booking confirmation.",
+          );
         }
 
         setConfirmation(result.data);
       } catch (fetchError) {
-        if (fetchError instanceof DOMException && fetchError.name === "AbortError") {
+        if (
+          fetchError instanceof DOMException &&
+          fetchError.name === "AbortError"
+        ) {
           return;
         }
 
@@ -1317,6 +1197,54 @@ export default function BookingConfirmationModal({
 
     return () => controller.abort();
   }, [bookingDbId]);
+
+  useEffect(() => {
+    if (!confirmation) return;
+
+    const viewport = previewViewportRef.current;
+    const posterContainer = posterContainerRef.current;
+
+    if (!viewport || !posterContainer) return;
+
+    let frameId = 0;
+
+    const updatePreviewScale = () => {
+      window.cancelAnimationFrame(frameId);
+
+      frameId = window.requestAnimationFrame(() => {
+        const naturalWidth = posterContainer.scrollWidth;
+        const naturalHeight = posterContainer.scrollHeight;
+        const availableWidth = viewport.clientWidth;
+
+        if (!naturalWidth || !naturalHeight || !availableWidth) {
+          return;
+        }
+
+        const nextScale = Math.min(1, availableWidth / naturalWidth);
+
+        setPreviewScale(nextScale);
+        setPreviewSize({
+          width: Math.ceil(naturalWidth * nextScale),
+          height: Math.ceil(naturalHeight * nextScale),
+        });
+      });
+    };
+
+    updatePreviewScale();
+
+    const resizeObserver = new ResizeObserver(updatePreviewScale);
+
+    resizeObserver.observe(viewport);
+    resizeObserver.observe(posterContainer);
+
+    window.addEventListener("resize", updatePreviewScale);
+
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", updatePreviewScale);
+    };
+  }, [confirmation]);
 
   const handleDownload = async () => {
     if (!confirmation || isDownloading) return;
@@ -1383,9 +1311,9 @@ export default function BookingConfirmationModal({
 
   return (
     <div
-      className="fixed inset-0 z-[150] flex items-center justify-center bg-black/55 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[150] flex items-center justify-center bg-black/55 p-0 backdrop-blur-sm sm:p-3 lg:p-5"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) {
+        if (event.target === event.currentTarget && !isDownloading) {
           onClose();
         }
       }}
@@ -1393,10 +1321,10 @@ export default function BookingConfirmationModal({
       aria-modal="true"
       aria-label="Booking confirmation"
     >
-      <div className="flex max-h-[94vh] w-full max-w-[1180px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:rounded-3xl">
-        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-gray-100 bg-white px-5 py-4 sm:px-7">
+      <div className="flex h-[100dvh] w-full max-w-[1180px] flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:rounded-2xl lg:rounded-3xl">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-100 bg-white px-4 py-3 sm:gap-4 sm:px-7 sm:py-4">
           <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#b89565]">
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#b89565] sm:text-[11px]">
               Booking document
             </p>
 
@@ -1408,75 +1336,118 @@ export default function BookingConfirmationModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034]"
+            disabled={isDownloading}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2C23] text-white transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60"
             aria-label="Close booking confirmation"
           >
             <X size={18} strokeWidth={2.5} />
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-auto bg-[#f8faf9]">
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#f8faf9] p-2 sm:p-4 lg:p-6">
           {isLoading ? (
-            <div className="flex min-h-[520px] items-center justify-center">
+            <div className="flex min-h-[320px] items-center justify-center sm:min-h-[500px]">
               <div className="flex flex-col items-center text-[#0F2C23]">
                 <Loader2 className="h-8 w-8 animate-spin text-[#b89565]" />
-                <p className="mt-3 text-sm font-semibold">Loading confirmation...</p>
+
+                <p className="mt-3 text-sm font-semibold">
+                  Loading confirmation...
+                </p>
               </div>
             </div>
           ) : error && !confirmation ? (
-            <div className="flex min-h-[520px] items-center justify-center p-6">
-              <div className="max-w-md rounded-2xl border border-red-100 bg-red-50 p-5 text-center">
+            <div className="flex min-h-[280px] items-center justify-center sm:min-h-[420px]">
+              <div className="mx-2 max-w-md rounded-2xl border border-red-100 bg-red-50 p-5 text-center sm:p-6">
                 <p className="text-sm font-semibold text-red-700">{error}</p>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="mt-4 rounded-xl bg-[#0F2C23] px-5 py-2.5 text-sm font-semibold text-white"
+                >
+                  Close
+                </button>
               </div>
             </div>
           ) : confirmation ? (
-            <BookingConfirmationCard
-              guestName={confirmation.guestName}
-              numberOfGuests={confirmation.numberOfGuests}
-              checkInDate={formatStayDate(confirmation.checkInDate)}
-              checkOutDate={formatStayDate(confirmation.checkOutDate)}
-              roomName={confirmation.roomName}
-              numberOfNights={confirmation.numberOfNights}
-              roomAmount={confirmation.roomAmount}
-              welcomeDrinkAmount={confirmation.welcomeDrinkAmount}
-              breakfastAmount={confirmation.breakfastAmount}
-              totalAmount={confirmation.totalAmount}
-              contactNumber={confirmation.contactNumber}
-              address={confirmation.address}
-              roomImage={confirmation.roomImage || undefined}
-            />
+            <div
+              ref={previewViewportRef}
+              className="mx-auto flex w-full justify-center overflow-hidden"
+            >
+              <div
+                className="relative shrink-0"
+                style={{
+                  width: previewSize.width || undefined,
+                  height: previewSize.height || undefined,
+                }}
+              >
+                <div
+                  ref={posterContainerRef}
+                  className="absolute left-0 top-0 w-fit origin-top-left"
+                  style={{
+                    transform: `scale(${previewScale})`,
+                  }}
+                >
+                  {/*
+                    Keep the original confirmation artwork exactly as-is.
+                    Only this modal preview is scaled to fit smaller screens.
+                    PNG download still captures the original 1102 x 1408 poster.
+                  */}
+                  <BookingConfirmationCard
+                    guestName={confirmation.guestName}
+                    numberOfGuests={confirmation.numberOfGuests}
+                    checkInDate={formatStayDate(confirmation.checkInDate)}
+                    checkOutDate={formatStayDate(confirmation.checkOutDate)}
+                    roomName={confirmation.roomName}
+                    roomNo={confirmation.roomNo}
+                    numberOfNights={confirmation.numberOfNights}
+                    roomAmount={confirmation.roomAmount}
+                    welcomeDrinkAmount={confirmation.welcomeDrinkAmount}
+                    breakfastAmount={confirmation.breakfastAmount}
+                    totalAmount={confirmation.totalAmount}
+                    roomImage={confirmation.roomImage || undefined}
+                  />
+                </div>
+              </div>
+            </div>
           ) : null}
         </div>
 
-        <div className="shrink-0 border-t border-gray-100 bg-white px-5 py-4 sm:px-7">
-          {error && confirmation && (
-            <p className="mb-3 text-center text-xs font-medium text-red-600">{error}</p>
-          )}
+        {!isLoading && confirmation && (
+          <div className="shrink-0 border-t border-gray-100 bg-white">
+            {error && (
+              <p className="px-4 pt-3 text-center text-xs font-medium text-red-600 sm:px-7">
+                {error}
+              </p>
+            )}
 
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-bold text-gray-600 transition-colors hover:bg-gray-50"
-            >
-              Close
-            </button>
+            <div className="flex flex-col-reverse gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-end sm:gap-3 sm:px-7 sm:py-4">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isDownloading}
+                className="w-full rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              >
+                Close
+              </button>
 
-            <button
-              type="button"
-              onClick={handleDownload}
-              disabled={!confirmation || isDownloading}
-              className="flex items-center justify-center gap-2 rounded-xl bg-[#0F2C23] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isDownloading ? (
-                <Loader2 size={17} className="animate-spin" />
-              ) : (
-                <Download size={17} />
-              )}
-              {isDownloading ? "Preparing PNG..." : "Download PNG"}
-            </button>
+              <button
+                type="button"
+                onClick={handleDownload}
+                disabled={!confirmation || isDownloading}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0F2C23] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#1a4034] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              >
+                {isDownloading ? (
+                  <Loader2 size={17} className="animate-spin" />
+                ) : (
+                  <Download size={17} />
+                )}
+
+                {isDownloading ? "Generating..." : "Download"}
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

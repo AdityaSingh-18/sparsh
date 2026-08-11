@@ -7,6 +7,7 @@ export const PERMISSION_PAGE_KEYS = [
   "rooms",
   "staff",
   "food_menu",
+  "party_menu",
   "gallery",
 ] as const;
 
@@ -155,6 +156,17 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     sortOrder: 8,
   },
   {
+    pageKey: "party_menu",
+    pageName: "Party Menu",
+    route: "/dashboard/party-menu",
+    description:
+      "Manage party menu items, categories, order and availability.",
+    supportsAdd: true,
+    supportsEdit: true,
+    supportsDelete: true,
+    sortOrder: 9,
+  },
+  {
     pageKey: "gallery",
     pageName: "Gallery",
     route: "/dashboard/gallery",
@@ -163,7 +175,7 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     supportsAdd: true,
     supportsEdit: false,
     supportsDelete: true,
-    sortOrder: 9,
+    sortOrder: 10,
   },
 ] as const;
 
