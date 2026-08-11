@@ -386,7 +386,7 @@ export default function StaffTable({
                         aria-label={`View ${employee.fullName}`}
                         title="View employee"
                       >
-                        <Eye size={16} />
+                        <Eye className="h-5 w-5 sm:h-4 sm:w-4" />
                       </button>
 
                       {canEdit && (
@@ -397,7 +397,7 @@ export default function StaffTable({
                           aria-label={`Edit ${employee.fullName}`}
                           title="Edit employee"
                         >
-                          <Edit2 size={16} />
+                          <Edit2 className="h-5 w-5 sm:h-4 sm:w-4" />
                         </button>
                       )}
 
@@ -409,7 +409,7 @@ export default function StaffTable({
                           aria-label={`Delete ${employee.fullName}`}
                           title="Delete employee"
                         >
-                          <Trash2 size={16} />
+                          <Trash2 className="h-5 w-5 sm:h-4 sm:w-4" />
                         </button>
                       )}
                     </div>

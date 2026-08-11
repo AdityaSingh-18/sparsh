@@ -857,7 +857,7 @@ export default function FoodOrdersTable({
                           title="View food-order details"
                           aria-label={`View ${order.orderNumber}`}
                         >
-                          <Eye size={16} />
+                          <Eye className="h-5 w-5 sm:h-4 sm:w-4" />
                         </button>
 
                         {canEdit &&
@@ -870,7 +870,7 @@ export default function FoodOrdersTable({
                               title="Edit food order"
                               aria-label={`Edit ${order.orderNumber}`}
                             >
-                              <Edit2 size={16} />
+                              <Edit2 className="h-5 w-5 sm:h-4 sm:w-4" />
                             </button>
                           )}
 
@@ -882,7 +882,7 @@ export default function FoodOrdersTable({
                             title="Update payment"
                             aria-label={`Update payment for ${order.orderNumber}`}
                           >
-                            <CreditCard size={16} />
+                            <CreditCard className="h-5 w-5 sm:h-4 sm:w-4" />
                           </button>
                         )}
 
@@ -897,7 +897,7 @@ export default function FoodOrdersTable({
                               title="Mark order delivered"
                               aria-label={`Mark ${order.orderNumber} delivered`}
                             >
-                              <CheckCircle2 size={16} />
+                              <CheckCircle2 className="h-5 w-5 sm:h-4 sm:w-4" />
                             </button>
                           )}
 
@@ -909,7 +909,7 @@ export default function FoodOrdersTable({
                             title="Delete food order"
                             aria-label={`Delete ${order.orderNumber}`}
                           >
-                            <Trash2 size={16} />
+                            <Trash2 className="h-5 w-5 sm:h-4 sm:w-4" />
                           </button>
                         )}
                       </div>

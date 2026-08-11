@@ -9,7 +9,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  TreePine,
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -207,16 +206,11 @@ export default function KitchenLayout({
     <div className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 border-b border-white/10">
         <div className="flex flex-col items-center justify-center px-6 py-3 text-center sm:px-8 sm:py-4">
-          <TreePine
-            className="mb-2 h-11 w-11 text-[#b89565] sm:h-12 sm:w-12"
-            strokeWidth={1.5}
-          />
-
+          <img src="/image/logo.png" className="w-20 h-20 mb-1"/>
           <h1 className="font-serif text-2xl leading-tight tracking-widest text-[#b89565]">
             SPARSH
           </h1>
-
-          <p className="mt-1 text-[10px] uppercase tracking-widest text-gray-400">
+          <p className="mt-1 text-[9.5px] uppercase tracking-widest text-gray-300">
             Canopy Resort
           </p>
         </div>

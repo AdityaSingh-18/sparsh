@@ -335,7 +335,7 @@ export default function UsersTable({
                         aria-label={`View ${user.name}`}
                         title="View user"
                       >
-                        <Eye size={16} />
+                        <Eye className="h-5 w-5 sm:h-4 sm:w-4" />
                       </button>
 
                       <button
@@ -345,7 +345,7 @@ export default function UsersTable({
                         aria-label={`Edit ${user.name}`}
                         title="Edit user"
                       >
-                        <Edit2 size={16} />
+                        <Edit2 className="h-5 w-5 sm:h-4 sm:w-4" />
                       </button>
 
                       <button
@@ -355,7 +355,7 @@ export default function UsersTable({
                         aria-label={`Delete ${user.name}`}
                         title="Delete user"
                       >
-                        <Trash2 size={16} />
+                        <Trash2 className="h-5 w-5 sm:h-4 sm:w-4" />
                       </button>
                     </div>
                   </td>

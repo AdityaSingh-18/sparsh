@@ -623,7 +623,7 @@ export default function RoomInspectionTable({
                               : "bg-[#0F2C23] text-white shadow-md hover:bg-[#1a4034]"
                           }`}
                         >
-                          {isCleaned && <Eye size={15} />}
+                          {isCleaned && <Eye className="h-5 w-5 sm:h-4 sm:w-4" />}
 
                           {isCleaned ? "View Report" : "Inspect & Clean"}
                         </button>

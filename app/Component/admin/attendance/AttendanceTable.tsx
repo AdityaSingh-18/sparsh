@@ -664,7 +664,7 @@ export default function AttendanceTable({
                         aria-label={`View ${employee.name} attendance details`}
                         title="View attendance details"
                       >
-                        <Eye size={16} />
+                        <Eye className="h-5 w-5 sm:h-4 sm:w-4" />
                       </button>
 
                       {canMarkAttendance && (
@@ -675,7 +675,7 @@ export default function AttendanceTable({
                           aria-label={`Mark attendance for ${employee.name}`}
                           title="Mark attendance"
                         >
-                          <Clock size={16} />
+                          <Clock className="h-5 w-5 sm:h-4 sm:w-4" />
                         </button>
                       )}
                     </div>

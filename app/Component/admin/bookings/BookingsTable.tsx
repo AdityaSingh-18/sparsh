@@ -1205,7 +1205,7 @@ export default function BookingsTable({
                           title="View booking details"
                           aria-label={`View ${booking.id}`}
                         >
-                          <Eye size={16} />
+                          <Eye className="h-5 w-5 sm:h-4 sm:w-4" />
                         </button>
 
                         {canEdit && (
@@ -1216,7 +1216,7 @@ export default function BookingsTable({
                             title="Edit booking"
                             aria-label={`Edit ${booking.id}`}
                           >
-                            <Edit2 size={16} />
+                            <Edit2 className="h-5 w-5 sm:h-4 sm:w-4" />
                           </button>
                         )}
                         {canDelete && (
@@ -1230,7 +1230,7 @@ export default function BookingsTable({
                             title="Delete booking"
                             aria-label={`Delete ${booking.id}`}
                           >
-                            <Trash2 size={16} />
+                            <Trash2 className="h-5 w-5 sm:h-4 sm:w-4" />
                           </button>
                         )}
                       </div>

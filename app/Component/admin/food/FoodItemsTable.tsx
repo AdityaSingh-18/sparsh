@@ -436,9 +436,7 @@ export default function FoodItemsTable({
                             aria-label={`View ${foodItem.item_name}`}
                             title="View food item"
                           >
-                            <Eye
-                              size={16}
-                            />
+                            <Eye className="h-5 w-5 sm:h-4 sm:w-4" />
                           </button>
 
                           {canEdit && (
@@ -451,9 +449,7 @@ export default function FoodItemsTable({
                               aria-label={`Edit ${foodItem.item_name}`}
                               title="Edit food item"
                             >
-                              <Edit2
-                                size={16}
-                              />
+                              <Edit2 className="h-5 w-5 sm:h-4 sm:w-4" />
                             </button>
                           )}
 
@@ -467,9 +463,7 @@ export default function FoodItemsTable({
                               aria-label={`Delete ${foodItem.item_name}`}
                               title="Delete food item"
                             >
-                              <Trash2
-                                size={16}
-                              />
+                              <Trash2 className="h-5 w-5 sm:h-4 sm:w-4" />
                             </button>
                           )}
                         </div>

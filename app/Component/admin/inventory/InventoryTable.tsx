@@ -666,7 +666,7 @@ export default function InventoryTable({
                         aria-label={`View ${row.itemName}`}
                         title="View item details"
                       >
-                        <Eye size={16} />
+                        <Eye className="h-5 w-5 sm:h-4 sm:w-4" />
                       </button>
 
                       {canEdit && (
@@ -677,7 +677,7 @@ export default function InventoryTable({
                           aria-label={`Edit ${row.itemName}`}
                           title="Edit item"
                         >
-                          <Edit2 size={16} />
+                          <Edit2 className="h-5 w-5 sm:h-4 sm:w-4" />
                         </button>
                       )}
 
@@ -689,7 +689,7 @@ export default function InventoryTable({
                           aria-label={`Delete ${row.itemName}`}
                           title="Delete item"
                         >
-                          <Trash2 size={16} />
+                          <Trash2 className="h-5 w-5 sm:h-4 sm:w-4" />
                         </button>
                       )}
                     </div>

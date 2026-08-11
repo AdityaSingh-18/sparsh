@@ -404,9 +404,7 @@ export default function InspectionsTable({
                           }
                           className="flex items-center justify-center gap-1 border border-gray-200 bg-[#0F2C23] px-4 py-2 rounded-lg shadow-sm transition-all text-white hover:bg-[#1a4034]"
                         >
-                          <Eye
-                            size={15}
-                          />
+                          <Eye className="h-5 w-5 sm:h-4 sm:w-4" />
 
                           <span className="font-medium">View Report</span>
                         </button>
@@ -416,9 +414,7 @@ export default function InspectionsTable({
                           disabled
                           className="flex cursor-not-allowed items-center justify-center gap-1 rounded-lg border border-purple-100 bg-purple-50 px-4 py-2 text-purple-500"
                         >
-                          <Lock
-                            size={15}
-                          />
+                          <Lock className="h-5 w-5 sm:h-4 sm:w-4" />
 
                           <span className="font-medium">Guest Inside</span>
                         </button>
