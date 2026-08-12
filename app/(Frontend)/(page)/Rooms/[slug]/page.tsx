@@ -399,6 +399,10 @@ export default function RoomDetail() {
   // 🔥 Room Availability States
   const [isCheckingAvailability, setIsCheckingAvailability] = useState(false);
   const [isRoomAvailable, setIsRoomAvailable] = useState<boolean | null>(null);
+  const [availabilityError, setAvailabilityError] = useState("");
+  const [confirmedGrandTotal, setConfirmedGrandTotal] = useState<number | null>(
+    null,
+  );
 
   const [bookingForm, setBookingForm] = useState({
     ...INITIAL_BOOKING_FORM,
@@ -413,6 +417,8 @@ export default function RoomDetail() {
     setIsSubmitting(false);
     setIsCheckingAvailability(false);
     setIsRoomAvailable(null);
+    setAvailabilityError("");
+    setConfirmedGrandTotal(null);
     setBookingForm({
       ...INITIAL_BOOKING_FORM,
     });
@@ -436,23 +442,35 @@ export default function RoomDetail() {
   useEffect(() => {
     if (!roomSlugFromUrl) return;
 
+    setActiveImageIndex(0);
+    setModalImageIndex(0);
+    setIsModalOpen(false);
+
     const fetchRoomDetail = async () => {
+      setIsLoading(true);
+
       try {
-        const res = await fetch(`/api/rooms/${roomSlugFromUrl}`, {
+        const res = await fetch(`/api/public/rooms/${roomSlugFromUrl}`, {
           cache: "no-store",
         });
+
         const data = await res.json();
-        if (data.success && data.room) {
-          setRoomData(data.room);
-        } else {
+
+        if (!res.ok || !data.success || !data.room) {
           setRoomData(null);
+          return;
         }
+
+        setRoomData(data.room);
       } catch (error) {
         console.error("Failed to fetch room details:", error);
+
+        setRoomData(null);
       } finally {
         setIsLoading(false);
       }
     };
+
     fetchRoomDetail();
   }, [roomSlugFromUrl]);
 
@@ -461,28 +479,54 @@ export default function RoomDetail() {
     const checkAvailability = async () => {
       if (!bookingForm.checkInDate || !bookingForm.checkOutDate || !roomData) {
         setIsRoomAvailable(null);
+        setAvailabilityError("");
         return;
       }
 
-      setIsCheckingAvailability(true); // Loading start
+      setIsCheckingAvailability(true);
+      setAvailabilityError("");
+
       try {
-        const url = `/api/rooms/availability?in=${bookingForm.checkInDate}&out=${bookingForm.checkOutDate}`;
-        const res = await fetch(url);
+        const url =
+          `/api/public/rooms/availability` +
+          `?in=${encodeURIComponent(bookingForm.checkInDate)}` +
+          `&out=${encodeURIComponent(bookingForm.checkOutDate)}`;
+
+        const res = await fetch(url, {
+          cache: "no-store",
+        });
+
         const data = await res.json();
 
-        if (data.success && data.rooms) {
-          const currentRoom = data.rooms.find(
-            (r: any) => String(r.id) === String(roomData.id),
+        if (!res.ok || !data.success || !Array.isArray(data.rooms)) {
+          setIsRoomAvailable(null);
+          setAvailabilityError(
+            data.error || "Unable to check availability. Please try again.",
           );
-          setIsRoomAvailable(currentRoom ? !currentRoom.isBooked : true);
-        } else {
-          setIsRoomAvailable(true); // Error aaye toh default available
+          return;
         }
+
+        const currentRoom = data.rooms.find(
+          (room: any) => String(room.id) === String(roomData.id),
+        );
+
+        if (!currentRoom) {
+          setIsRoomAvailable(null);
+          setAvailabilityError(
+            "Unable to check availability. Please try again.",
+          );
+          return;
+        }
+
+        setAvailabilityError("");
+        setIsRoomAvailable(!Boolean(currentRoom.isBooked));
       } catch (error) {
-        console.error("Error:", error);
-        setIsRoomAvailable(true);
+        console.error("Failed to check room availability:", error);
+
+        setIsRoomAvailable(null);
+        setAvailabilityError("Unable to check availability. Please try again.");
       } finally {
-        setIsCheckingAvailability(false); // Loading stop
+        setIsCheckingAvailability(false);
       }
     };
 
@@ -501,6 +545,7 @@ export default function RoomDetail() {
       }));
 
       setIsRoomAvailable(null);
+      setAvailabilityError("");
     }
   }, [bookingForm.checkInDate, bookingForm.checkOutDate]);
 
@@ -510,7 +555,7 @@ export default function RoomDetail() {
       !bookingForm.checkInDate ||
       !bookingForm.checkOutDate ||
       !roomData ||
-      isRoomAvailable === false
+      isRoomAvailable !== true
     ) {
       return {
         nights: 0,
@@ -580,80 +625,101 @@ export default function RoomDetail() {
   const handleBookNow = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // 1. FINAL CHECK: Booking create karne se pehle phir se confirm karo
-    setIsSubmitting(true);
-    try {
-      const checkRes = await fetch(
-        `/api/rooms/availability?in=${bookingForm.checkInDate}&out=${bookingForm.checkOutDate}`,
-      );
-      const checkData = await checkRes.json();
-
-      const currentRoom = checkData.rooms?.find(
-        (r: any) => String(r.id) === String(roomData.id),
-      );
-
-      // Agar room ab "isBooked: true" hai, toh booking mat karne do
-      if (currentRoom && currentRoom.isBooked) {
-        toast.error("Sorry! This room has been booked by someone else");
-        setIsSubmitting(false);
-        return;
-      }
-    } catch (err) {
-      toast.error("Error checking availability. Try again.");
-      setIsSubmitting(false);
+    if (!roomData || !bookingForm.checkInDate || !bookingForm.checkOutDate) {
+      toast.error("Please select valid booking dates.");
       return;
     }
 
-    // 2. Agar available hai, tabhi aage ka process (Payment/Submit)
-    const datePart = new Date()
-      .toLocaleDateString("en-GB")
-      .replace(/\//g, "")
-      .slice(0, 4);
-    const newBookingId = `BK-${datePart}-${Math.floor(1000 + Math.random() * 9000)}`;
-    const billNumber = `BILL-${datePart}-${Math.floor(10000 + Math.random() * 90000)}`;
-
-    const payload = {
-      bookingId: newBookingId,
-      billNumber: billNumber,
-      guestName: bookingForm.guestName,
-      email: bookingForm.email,
-      phoneCode: "+91",
-      phoneNumber: bookingForm.phoneNumber,
-      bookingType: "Room Booking",
-      checkInDate: bookingForm.checkInDate,
-      checkOutDate: bookingForm.checkOutDate,
-      needRoom: true,
-      roomsCount: 1,
-      adultsCount: roomData.max_adults || 2,
-      childrenCount: roomData.max_children || 0,
-      roomType: roomData.room_type,
-      roomIds: [roomData.id],
-      taxPercentage: taxDetails.percent,
-      cgstAmount: taxDetails.cgst,
-      sgstAmount: taxDetails.sgst,
-      totalTaxAmount: taxDetails.totalTax,
-      totalAmount: grandTotal,
-      paymentMethod: "Manual (WhatsApp)",
-      paymentStatus: "Pending",
-      transactionId: "",
-    };
+    setIsSubmitting(true);
 
     try {
-      const response = await fetch("/api/bookings", {
+      const checkRes = await fetch(
+        `/api/public/rooms/availability?in=${encodeURIComponent(
+          bookingForm.checkInDate,
+        )}&out=${encodeURIComponent(bookingForm.checkOutDate)}`,
+        {
+          cache: "no-store",
+        },
+      );
+
+      const checkData = await checkRes.json();
+
+      if (
+        !checkRes.ok ||
+        !checkData.success ||
+        !Array.isArray(checkData.rooms)
+      ) {
+        throw new Error(
+          checkData.error || "Could not verify room availability.",
+        );
+      }
+
+      const currentRoom = checkData.rooms.find(
+        (room: any) => String(room.id) === String(roomData.id),
+      );
+
+      if (!currentRoom) {
+        toast.error("This room is currently unavailable.");
+        return;
+      }
+
+      if (currentRoom.isBooked) {
+        toast.error("Sorry! This room has been booked for these dates.");
+        return;
+      }
+
+      const payload = {
+        guestName: bookingForm.guestName,
+        email: bookingForm.email,
+        phoneCode: "+91",
+        phoneNumber: bookingForm.phoneNumber,
+        bookingType: "Room Booking",
+        checkInDate: bookingForm.checkInDate,
+        checkOutDate: bookingForm.checkOutDate,
+        needRoom: true,
+        roomsCount: 1,
+        adultsCount: roomData.max_adults || 2,
+        childrenCount: roomData.max_children || 0,
+        roomType: roomData.room_type,
+        roomIds: [roomData.id],
+        paymentMethod: "Manual (WhatsApp)",
+        paymentStatus: "Pending",
+        transactionId: "",
+      };
+
+      const response = await fetch("/api/public/bookings", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify(payload),
       });
+
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Failed to book room.");
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || "Failed to submit booking request.");
+      }
 
       toast.success("Request Submitted! Please complete the payment.", {
         duration: 3000,
       });
-      setGeneratedBookingId(newBookingId);
+
+      const backendGrandTotal = Number(data.financials?.grandTotal);
+
+      if (!Number.isFinite(backendGrandTotal)) {
+        throw new Error("Invalid booking total received from server.");
+      }
+
+      setGeneratedBookingId(data.bookingId);
+      setConfirmedGrandTotal(backendGrandTotal);
       setBookingStep(2);
     } catch (error: any) {
-      toast.error(error.message || "Room is already booked on these dates.");
+      console.error("Booking error:", error);
+
+      toast.error(
+        error.message || "Unable to submit booking. Please try again.",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -697,7 +763,13 @@ export default function RoomDetail() {
   const highlights = [
     { icon: Users, label: `Up to ${roomData.max_adults || 2} Adults` },
     { icon: Maximize, label: roomData.sqft || "N/A Sqft" },
-    { icon: Home, label: roomData.floor || "N/A Floor" },
+    {
+      icon: Home,
+      label:
+        Number(roomData.floor) === 0
+          ? "Ground Floor"
+          : roomData.floor || "N/A Floor",
+    },
     { icon: BedDouble, label: roomData.room_type || "Luxury" },
   ];
   const getAmenityIcon = (name: string) => {
@@ -1068,6 +1140,7 @@ export default function RoomDetail() {
                             }));
 
                             setIsRoomAvailable(null);
+                            setAvailabilityError("");
                           }}
                         />
                       </div>
@@ -1088,6 +1161,7 @@ export default function RoomDetail() {
                             }));
 
                             setIsRoomAvailable(null);
+                            setAvailabilityError("");
                           }}
                         />
                       </div>
@@ -1115,6 +1189,14 @@ export default function RoomDetail() {
                               className="mt-0.5 shrink-0"
                             />
                             Room is available for the selected dates.
+                          </div>
+                        ) : availabilityError ? (
+                          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">
+                            <AlertCircle
+                              size={17}
+                              className="mt-0.5 shrink-0"
+                            />
+                            {availabilityError}
                           </div>
                         ) : null}
                       </div>
@@ -1202,7 +1284,7 @@ export default function RoomDetail() {
                     </div>
                   </section>
 
-                  {nights > 0 && isRoomAvailable !== false && (
+                  {nights > 0 && isRoomAvailable === true && (
                     <section className="rounded-2xl border border-[#e8e2d2] bg-[#fcfaf5] p-4 sm:p-5">
                       <div className="flex items-center justify-between gap-4">
                         <div>
@@ -1253,7 +1335,7 @@ export default function RoomDetail() {
                     disabled={
                       isSubmitting ||
                       nights <= 0 ||
-                      isRoomAvailable === false ||
+                      isRoomAvailable !== true ||
                       isCheckingAvailability
                     }
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0F2C23] px-5 py-3.5 text-sm font-bold uppercase tracking-[0.12em] text-white shadow-lg transition-colors hover:bg-[#b89565] disabled:cursor-not-allowed disabled:opacity-50"
@@ -1298,7 +1380,10 @@ export default function RoomDetail() {
                     </p>
 
                     <p className="mt-1 font-serif text-3xl font-bold text-[#0F2C23]">
-                      ₹{grandTotal.toLocaleString("en-IN")}
+                      ₹
+                      {(confirmedGrandTotal ?? grandTotal).toLocaleString(
+                        "en-IN",
+                      )}
                     </p>
                   </div>
 

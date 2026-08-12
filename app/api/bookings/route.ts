@@ -1256,12 +1256,14 @@ export async function GET(req: Request) {
     // are loaded only for these twenty bookings.
     const [bookingIdRows]: any = await pool.query(
       `
-        SELECT DISTINCT b.id
+        SELECT DISTINCT
+          b.id,
+          ${sortColumn} AS sort_value
         FROM bookings b
         LEFT JOIN payments p
           ON p.booking_id = b.id
         ${whereSql}
-        ORDER BY ${sortColumn} DESC, b.id DESC
+        ORDER BY sort_value DESC, b.id DESC
         LIMIT ? OFFSET ?
       `,
       [...filterValues, PAGE_SIZE, offset],

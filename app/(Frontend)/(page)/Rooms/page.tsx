@@ -20,31 +20,38 @@ export default function RoomsPage() {
   // Ye categories DB options ke hisaab se update kar di hain
   const roomTypes = ["All", "Deluxe Room", "Premium Room", "Suite", "Cottage"];
   const amenitiesList = [
-    "Air Conditioning", 
-    "High-Speed Wi-Fi", 
-    "Electric Kettle", 
-    "Pool Access", 
-    "Private Balcony", 
-    "Room Service"
+    "Air Conditioning",
+    "High-Speed Wi-Fi",
+    "Electric Kettle",
+    "Pool Access",
+    "Private Balcony",
+    "Room Service",
+    "Smart Home",
+    "Flat Screen TV",
+    "Safe Locker",
   ];
 
   useEffect(() => {
     const fetchRooms = async () => {
       setIsLoading(true);
       try {
-        const res = await fetch("/api/rooms", { cache: "no-store" });
+        const res = await fetch("/api/public/rooms", {cache: "no-store"});
         const data = await res.json();
-        
-        // 🔥 YE LINE ADD KARO DEBUG KARNE KE LIYE
-        console.log("API Response Data:", data); 
 
-        if (data.success) {
-          const activeRooms = data.rooms.filter((r: any) => r.status?.toLowerCase() !== 'inactive');
-          console.log("Active Rooms:", activeRooms); // Check karo array khali toh nahi?
-          setRooms(activeRooms);
+        if (!res.ok || !data.success || !Array.isArray(data.rooms)) {
+          throw new Error(data.error || "Failed to fetch rooms.");
         }
+
+        const visibleRooms =
+          data.rooms.filter((room: any) => String(room.status || "")
+            .trim()
+            .toLowerCase() !== "inactive",
+          );
+
+        setRooms(visibleRooms);
       } catch (error) {
         console.error("Failed to fetch rooms:", error);
+        setRooms([]);
       } finally {
         setIsLoading(false);
       }

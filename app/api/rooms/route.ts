@@ -275,7 +275,7 @@ export async function GET(
      * after filtering the full rooms table.
      */
     const [rows] =
-      await pool.execute<RoomRow[]>(
+      await pool.query<RoomRow[]>(
         `
           SELECT *
           FROM rooms
