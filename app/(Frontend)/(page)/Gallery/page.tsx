@@ -27,7 +27,7 @@ export default function ResortGallery() {
     const fetchImages = async () => {
       try {
         // Bina limit ke fetch karo taaki Lightbox me sab available ho
-        const res = await fetch('/api/gallery');
+        const res = await fetch('/api/public/gallery');
         if (res.ok) {
           const data = await res.json();
           

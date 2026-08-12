@@ -31,7 +31,7 @@ export default function EventGallery() {
   useEffect(() => {
     const fetchEventImages = async () => {
       try {
-        const res = await fetch('/api/gallery');
+        const res = await fetch('/api/public/gallery');
         if (res.ok) {
           const data = await res.json();
           

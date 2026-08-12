@@ -162,7 +162,7 @@ export async function GET(request: NextRequest) {
      * food_orders table. They are not limited
      * by the seven-day chart date range.
      */
-    const [statsRows] = await connection.execute<DashboardStatsRow[]>(
+    const [statsRows] = await connection.query<DashboardStatsRow[]>(
       `
         SELECT
           COUNT(*) AS total_orders,
@@ -214,7 +214,7 @@ export async function GET(request: NextRequest) {
      * all dates. Unfinished orders must not
      * disappear when the calendar day changes.
      */
-    const [latestOrderRows] = await connection.execute<OrderQueueRow[]>(
+    const [latestOrderRows] = await connection.query<OrderQueueRow[]>(
       `
         SELECT
           o.id,
@@ -311,7 +311,7 @@ export async function GET(request: NextRequest) {
      * Seven days ending on the
      * selected dashboard date.
      */
-    const [chartRows] = await connection.execute<ChartRow[]>(
+    const [chartRows] = await connection.query<ChartRow[]>(
       `
         SELECT
           DATE_FORMAT(
@@ -375,10 +375,10 @@ export async function GET(request: NextRequest) {
             )
 
         GROUP BY
-          DATE(created_at)
+          DATE_FORMAT(created_at, '%Y-%m-%d')
 
         ORDER BY
-          DATE(created_at) ASC
+          order_date ASC
       `,
       [selectedDate, selectedDate],
     );

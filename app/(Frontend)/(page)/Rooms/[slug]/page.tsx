@@ -228,7 +228,7 @@ function BookingDatePicker({
   const todayValue = getIndiaDateValue();
 
   return (
-    <div ref={containerRef} className="relative z-40 min-w-0">
+    <div ref={containerRef} className={`relative min-w-0 ${isOpen ? "z-[200]" : "z-40"}`}>
       <button
         type="button"
         onClick={() => setIsOpen((previous) => !previous)}

@@ -88,7 +88,7 @@ export async function GET(
     }
 
     const [orderRows] =
-      await pool.execute<
+      await pool.query<
         OrderRow[]
       >(
         `
@@ -120,7 +120,7 @@ export async function GET(
     }
 
     const [itemRows] =
-      await pool.execute<
+      await pool.query<
         ItemRow[]
       >(
         `

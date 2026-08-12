@@ -361,7 +361,7 @@ export async function GET(request: NextRequest) {
 
     const offset = (currentPage - 1) * PAGE_SIZE;
 
-    const [foodItems] = await pool.execute<FoodItemRow[]>(
+    const [foodItems] = await pool.query<FoodItemRow[]>(
       `
           SELECT
             f.id,

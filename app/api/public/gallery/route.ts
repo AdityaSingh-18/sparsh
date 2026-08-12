@@ -5,7 +5,15 @@ import { pool } from "@/lib/db";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const GALLERY_CATEGORIES = ["pool", "rooms", "events", "gaming"] as const;
+const GALLERY_CATEGORIES = [
+  "rooms",
+  "pool",
+  "events",
+  "gaming",
+  "weddings",
+  "parties",
+  "corporate",
+] as const;
 
 export async function GET(request: NextRequest) {
   try {
@@ -23,6 +31,8 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const placeholders = GALLERY_CATEGORIES.map(() => "?").join(", ");
+
     let query = `
       SELECT
         id,
@@ -32,7 +42,7 @@ export async function GET(request: NextRequest) {
         image_url,
         created_at
       FROM gallery_images
-      WHERE category IN (?, ?, ?, ?)
+      WHERE category IN (${placeholders})
       ORDER BY created_at DESC, id DESC
     `;
 
@@ -43,7 +53,7 @@ export async function GET(request: NextRequest) {
       queryValues.push(limit);
     }
 
-    const [rows]: any = await pool.execute(query, queryValues);
+    const [rows]: any = await pool.query(query, queryValues);
 
     const formattedData = rows.map((row: any) => ({
       id: Number(row.id),

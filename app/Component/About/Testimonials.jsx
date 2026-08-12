@@ -45,15 +45,6 @@ const Testimonials = () => {
 
   return (
     <section className="relative w-full py-24 border-b-[12px] border-[#0C1C17] flex items-center justify-center overflow-hidden">
-      
-      {/* Background Image with Light Overlay */}
-      <div 
-        className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat"
-        style={{ backgroundImage: "url('/images/resort-bg-light.jpg')" }} // Yahan background image ka path de dena
-      >
-        <div className="absolute inset-0 bg-[#FAF9F6]/90"></div> {/* Halka cream overlay taaki text clear dikhe */}
-      </div>
-
       <div className="relative z-10 w-full max-w-5xl px-6 md:px-12 flex items-center justify-between">
         
         {/* Left Arrow */}

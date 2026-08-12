@@ -299,7 +299,7 @@ export async function GET(
     );
 
     const [statsRows] =
-      await connection.execute<
+      await connection.query<
         StatsRow[]
       >(
         `
@@ -361,7 +361,7 @@ export async function GET(
       );
 
     const [countRows] =
-      await connection.execute<
+      await connection.query<
         CountRow[]
       >(
         `
@@ -398,7 +398,7 @@ export async function GET(
       PAGE_SIZE;
 
     const [rows] =
-      await connection.execute<
+      await connection.query<
         OrderRow[]
       >(
         `

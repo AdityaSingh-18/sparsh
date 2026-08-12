@@ -145,7 +145,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     await connection.beginTransaction();
 
-    const [rows] = await connection.execute<StatusRow[]>(
+    const [rows] = await connection.query<StatusRow[]>(
       `
           SELECT status
           FROM food_orders
@@ -182,7 +182,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     if (nextStatus === "approved") {
-      await connection.execute(
+      await connection.query(
         `
           UPDATE food_orders
           SET
@@ -195,7 +195,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         [actorId, orderId],
       );
     } else if (nextStatus === "rejected") {
-      await connection.execute(
+      await connection.query(
         `
           UPDATE food_orders
           SET
@@ -208,7 +208,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         [actorId, note, orderId],
       );
     } else if (nextStatus === "processing") {
-      await connection.execute(
+      await connection.query(
         `
           UPDATE food_orders
           SET
@@ -220,7 +220,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         [actorId, orderId],
       );
     } else {
-      await connection.execute(
+      await connection.query(
         `
           UPDATE food_orders
           SET
@@ -233,7 +233,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       );
     }
 
-    await connection.execute(
+    await connection.query(
       `
         INSERT INTO food_order_status_history (
           order_id,

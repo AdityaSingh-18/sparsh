@@ -27,7 +27,7 @@ export default function GallerySection() {
     const fetchImages = async () => {
       try {
         // Bina limit ke fetch kar rahe hain taaki Lightbox me sab aayen
-        const res = await fetch('/api/gallery'); 
+        const res = await fetch('/api/public/gallery'); 
         if (res.ok) {
           const data = await res.json();
           setGalleryItems(data);
