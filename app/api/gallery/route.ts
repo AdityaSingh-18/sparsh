@@ -16,6 +16,9 @@ const GALLERY_CATEGORIES = [
   "rooms",
   "events",
   "gaming",
+  "weddings",
+  "parties",
+  "corporate",
 ] as const;
 
 export async function GET(
@@ -60,6 +63,11 @@ export async function GET(
       }
     }
 
+    const placeholders =
+      GALLERY_CATEGORIES
+        .map(() => "?")
+        .join(", ");
+
     let query = `
       SELECT
         id,
@@ -69,7 +77,7 @@ export async function GET(
         image_url,
         created_at
       FROM gallery_images
-      WHERE category IN (?, ?, ?, ?)
+      WHERE category IN (${placeholders})
       ORDER BY created_at DESC, id DESC
     `;
 
@@ -84,7 +92,7 @@ export async function GET(
     }
 
     const [rows]: any =
-      await pool.execute(
+      await pool.query(
         query,
         queryValues,
       );

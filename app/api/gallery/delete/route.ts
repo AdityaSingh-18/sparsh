@@ -78,7 +78,7 @@ export async function POST(
     }
 
     const [rows]: any =
-      await pool.execute(
+      await pool.query(
         `
           SELECT image_url
           FROM gallery_images
@@ -137,7 +137,7 @@ export async function POST(
     );
 
     const [deleteResult]: any =
-      await pool.execute(
+      await pool.query(
         `
           DELETE FROM gallery_images
           WHERE id = ?

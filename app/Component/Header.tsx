@@ -515,7 +515,7 @@ export default function Header() {
             <div className="space-y-2.5 text-[#0F2C23] text-xs font-sans font-light">
               <a href="tel:+918955981214" className="flex items-center gap-3 hover:text-[#b89565] group">
                 <Phone size={13} className="text-[#b89565]" />
-                <span>+91 98295 58441</span>
+                <span>+91 89559 81214</span>
               </a>
               <a href="mailto:sparshcanopyresort@gmail.com" className="flex items-center gap-3 hover:text-[#b89565] group">
                 <Mail size={13} className="text-[#b89565]" />

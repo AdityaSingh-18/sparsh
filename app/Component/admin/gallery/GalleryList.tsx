@@ -36,6 +36,18 @@ export const GALLERY_CATEGORIES = [
     value: "gaming",
     label: "Gaming Zone",
   },
+  {
+    value: "weddings",
+    label: "Weddings",
+  },
+  {
+    value: "parties",
+    label: "Parties",
+  },
+  {
+    value: "corporate",
+    label: "Corporate",
+  },
 ] as const;
 
 export type GalleryCategory = (typeof GALLERY_CATEGORIES)[number]["value"];

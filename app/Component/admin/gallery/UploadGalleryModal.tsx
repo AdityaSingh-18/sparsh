@@ -315,6 +315,9 @@ export default function UploadGalleryModal({
                   <option value="rooms">Boutique Stays</option>
                   <option value="events">Celebrations</option>
                   <option value="gaming">Gaming Zone</option>
+                  <option value="weddings">Weddings</option>
+                  <option value="parties">Parties</option>
+                  <option value="corporate">Corporate</option>
                 </select>
               </div>
             </div>

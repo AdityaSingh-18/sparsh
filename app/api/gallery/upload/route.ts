@@ -34,6 +34,9 @@ const GALLERY_CATEGORIES = [
   "rooms",
   "events",
   "gaming",
+  "weddings",
+  "parties",
+  "corporate",
 ] as const;
 
 type GalleryCategory =
@@ -62,6 +65,9 @@ const categoryFolder: Record<
   rooms: "rooms",
   events: "events",
   gaming: "gaming",
+  weddings: "weddings",
+  parties: "parties",
+  corporate: "corporate",
 };
 
 const sanitizeFileName = (
@@ -149,7 +155,7 @@ export async function POST(
         {
           success: false,
           error:
-            "Category must be pool, rooms, events, or gaming.",
+            "Category must be pool, rooms, events, gaming, weddings, parties, or corporate.",
         },
         { status: 400 },
       );
@@ -241,12 +247,6 @@ export async function POST(
       await fileEntry.arrayBuffer(),
     );
 
-    /*
-     * Upload the image to S3.
-     *
-     * The S3 bucket can remain private.
-     * CloudFront will serve the image.
-     */
     await s3Client.send(
       new PutObjectCommand({
         Bucket: bucketName,
@@ -256,26 +256,11 @@ export async function POST(
           fileEntry.type,
         ContentDisposition:
           `inline; filename="${safeFileName}"`,
-
-        // Every image receives a unique key,
-        // so long-term CloudFront/browser
-        // caching is safe.
         CacheControl:
           "public, max-age=31536000, immutable",
       }),
     );
 
-    /*
-     * Normalize CloudFront URL.
-     *
-     * Supports both:
-     *
-     * CLOUDFRONT_URL=d14example.cloudfront.net
-     *
-     * and:
-     *
-     * CLOUDFRONT_URL=https://d14example.cloudfront.net
-     */
     const normalizedCloudFrontUrl =
       cloudFrontUrl.startsWith(
         "http://",
@@ -292,28 +277,16 @@ export async function POST(
             "",
           )}`;
 
-    /*
-     * Encode each part of the S3 key
-     * without encoding "/" itself.
-     */
     const encodedKey =
       uploadedKey
         .split("/")
         .map(encodeURIComponent)
         .join("/");
 
-    /*
-     * Use CloudFront URL instead
-     * of direct S3 URL.
-     */
     const fileUrl =
       `${normalizedCloudFrontUrl}/${encodedKey}`;
 
-    /*
-     * Save CloudFront URL
-     * in the database.
-     */
-    await pool.execute(
+    await pool.query(
       `
         INSERT INTO gallery_images
         (
@@ -342,11 +315,6 @@ export async function POST(
       { status: 201 },
     );
   } catch (error: unknown) {
-    /*
-     * If the S3 upload succeeded
-     * but database insertion failed,
-     * remove the uploaded S3 object.
-     */
     if (uploadedKey) {
       try {
         const bucketName =

@@ -28,6 +28,9 @@ const emptyCategoryCounts: GalleryCategoryCounts = {
   rooms: 0,
   events: 0,
   gaming: 0,
+  weddings: 0,
+  parties: 0,
+  corporate: 0,
 };
 
 export default function GalleryPage() {
