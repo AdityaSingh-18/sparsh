@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 
-import { 
-  requirePermissionApi 
-} from "@/lib/auth/requirePermission";
+import { requirePermissionApi } from "@/lib/auth/requirePermission";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +44,7 @@ type DeleteResult = {
 
 const getEmployeeId = async (context: RouteContext) => {
   const { employeeId: rawEmployeeId } = await context.params;
+
   return Number(rawEmployeeId);
 };
 
@@ -76,11 +75,7 @@ const formatEmployee = (row: EmployeeDetailsRow) => ({
 });
 
 export async function GET(_request: NextRequest, context: RouteContext) {
-  const authorization =
-    await requirePermissionApi(
-      "staff",
-      "view",
-    );
+  const authorization = await requirePermissionApi("staff", "view");
 
   if (!authorization.authorized) {
     return authorization.response;
@@ -91,38 +86,47 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
     if (!Number.isInteger(employeeId) || employeeId <= 0) {
       return NextResponse.json(
-        { success: false, error: "Invalid employee ID." },
+        {
+          success: false,
+          error: "Invalid employee ID.",
+        },
         { status: 400 },
       );
     }
 
     const [employeeResult] = await pool.query(
       `
-        SELECT
-          id,
-          employee_code,
-          full_name,
-          email,
-          DATE_FORMAT(dob, '%Y-%m-%d') AS dob,
-          phone_number,
-          gender,
-          emergency_contact,
-          marital_status,
-          address,
-          permanent_address,
-          department,
-          designation,
-          employment_type,
-          shift,
-          reporting_to,
-          DATE_FORMAT(joining_date, '%Y-%m-%d') AS joining_date,
-          notes,
-          monthly_salary,
-          profile_photo
-        FROM employees
-        WHERE id = ?
-        LIMIT 1
-      `,
+          SELECT
+            id,
+            employee_code,
+            full_name,
+            email,
+            DATE_FORMAT(
+              dob,
+              '%Y-%m-%d'
+            ) AS dob,
+            phone_number,
+            gender,
+            emergency_contact,
+            marital_status,
+            address,
+            permanent_address,
+            department,
+            designation,
+            employment_type,
+            shift,
+            reporting_to,
+            DATE_FORMAT(
+              joining_date,
+              '%Y-%m-%d'
+            ) AS joining_date,
+            notes,
+            monthly_salary,
+            profile_photo
+          FROM employees
+          WHERE id = ?
+          LIMIT 1
+        `,
       [employeeId],
     );
 
@@ -130,7 +134,10 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
     if (rows.length === 0) {
       return NextResponse.json(
-        { success: false, error: "Employee not found." },
+        {
+          success: false,
+          error: "Employee not found.",
+        },
         { status: 404 },
       );
     }
@@ -153,11 +160,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 }
 
 export async function PUT(request: NextRequest, context: RouteContext) {
-  const authorization =
-    await requirePermissionApi(
-      "staff",
-      "edit",
-    );
+  const authorization = await requirePermissionApi("staff", "edit");
 
   if (!authorization.authorized) {
     return authorization.response;
@@ -168,7 +171,10 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
     if (!Number.isInteger(employeeId) || employeeId <= 0) {
       return NextResponse.json(
-        { success: false, error: "Invalid employee ID." },
+        {
+          success: false,
+          error: "Invalid employee ID.",
+        },
         { status: 400 },
       );
     }
@@ -176,37 +182,69 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     const data = await request.json();
 
     const fullName = String(data.fullName || "").trim();
+
     const email = String(data.email || "").trim();
-    const dob = String(data.dob || "").trim() || null;
+
+    const dob = String(data.dob || "").trim();
+
     const phoneNumber = String(data.phoneNumber || "").trim();
-    const gender = String(data.gender || "").trim() || null;
+
+    const gender = String(data.gender || "").trim();
+
     const emergencyContact = String(data.emergencyContact || "").trim() || null;
+
     const maritalStatus = String(data.maritalStatus || "").trim() || null;
-    const address = String(data.address || "").trim() || null;
+
+    const address = String(data.address || "").trim();
+
     const permanentAddress = String(data.permanentAddress || "").trim() || null;
+
     const department = String(data.department || "").trim();
+
     const designation = String(data.designation || "").trim();
+
     const employmentType = String(data.employmentType || "").trim();
+
     const shift = String(data.shift || "").trim();
+
     const reportingTo = String(data.reportingTo || "").trim() || null;
-    const joiningDate = String(data.joiningDate || "").trim() || null;
+
+    const joiningDate = String(data.joiningDate || "").trim();
+
     const notes = String(data.notes || "").trim() || null;
-    const monthlySalary = Number(data.monthlySalary || 0);
+
+    const monthlySalaryText = String(data.monthlySalary ?? "").trim();
+
+    const monthlySalary = Number(monthlySalaryText);
+
+    /*
+     * New CloudFront URL returned by
+     * POST /api/staff/upload.
+     *
+     * null means "keep the existing
+     * profile photo".
+     */
+    const profilePhoto = String(data.profilePhoto || "").trim() || null;
 
     if (
       !fullName ||
       !email ||
+      !dob ||
       !phoneNumber ||
+      !gender ||
+      !address ||
       !department ||
       !designation ||
       !employmentType ||
-      !shift
+      !shift ||
+      !joiningDate ||
+      !monthlySalaryText
     ) {
       return NextResponse.json(
         {
           success: false,
           error:
-            "Name, email, phone, department, designation, employment type and shift are required.",
+            "Name, email, date of birth, phone, gender, current address, department, designation, employment type, shift, joining date and monthly salary are required.",
         },
         { status: 400 },
       );
@@ -224,11 +262,11 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
     const [existingResult] = await pool.query(
       `
-        SELECT id
-        FROM employees
-        WHERE id = ?
-        LIMIT 1
-      `,
+          SELECT id
+          FROM employees
+          WHERE id = ?
+          LIMIT 1
+        `,
       [employeeId],
     );
 
@@ -236,22 +274,26 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
     if (existingRows.length === 0) {
       return NextResponse.json(
-        { success: false, error: "Employee not found." },
+        {
+          success: false,
+          error: "Employee not found.",
+        },
         { status: 404 },
       );
     }
 
     const [duplicateResult] = await pool.query(
       `
-        SELECT id
-        FROM employees
-        WHERE id != ?
-          AND (
-            LOWER(email) = LOWER(?)
-            OR phone_number = ?
-          )
-        LIMIT 1
-      `,
+          SELECT id
+          FROM employees
+          WHERE id != ?
+            AND (
+              LOWER(email) =
+                LOWER(?)
+              OR phone_number = ?
+            )
+          LIMIT 1
+        `,
       [employeeId, email, phoneNumber],
     );
 
@@ -287,7 +329,12 @@ export async function PUT(request: NextRequest, context: RouteContext) {
           reporting_to = ?,
           joining_date = ?,
           notes = ?,
-          monthly_salary = ?
+          monthly_salary = ?,
+          profile_photo =
+            COALESCE(
+              ?,
+              profile_photo
+            )
         WHERE id = ?
       `,
       [
@@ -308,6 +355,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
         joiningDate,
         notes,
         monthlySalary,
+        profilePhoto,
         employeeId,
       ],
     );
@@ -330,11 +378,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 }
 
 export async function DELETE(_request: NextRequest, context: RouteContext) {
-  const authorization =
-    await requirePermissionApi(
-      "staff",
-      "delete",
-    );
+  const authorization = await requirePermissionApi("staff", "delete");
 
   if (!authorization.authorized) {
     return authorization.response;
@@ -345,16 +389,19 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
 
     if (!Number.isInteger(employeeId) || employeeId <= 0) {
       return NextResponse.json(
-        { success: false, error: "Invalid employee ID." },
+        {
+          success: false,
+          error: "Invalid employee ID.",
+        },
         { status: 400 },
       );
     }
 
     const [deleteResult] = await pool.query(
       `
-        DELETE FROM employees
-        WHERE id = ?
-      `,
+          DELETE FROM employees
+          WHERE id = ?
+        `,
       [employeeId],
     );
 
@@ -362,7 +409,10 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
 
     if (result.affectedRows === 0) {
       return NextResponse.json(
-        { success: false, error: "Employee not found." },
+        {
+          success: false,
+          error: "Employee not found.",
+        },
         { status: 404 },
       );
     }

@@ -353,7 +353,7 @@ function EmployeeDatePicker({
   return (
     <div
       ref={containerRef}
-      className="relative z-30 min-w-0"
+      className="relative min-w-0"
     >
       <button
         type="button"
@@ -594,18 +594,34 @@ export default function AddEmployeeModal({
 
   const handleChange = (
     event: React.ChangeEvent<
-      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+      | HTMLInputElement
+      | HTMLSelectElement
+      | HTMLTextAreaElement
     >,
   ) => {
-    const { name, value } = event.target;
-    const fieldName = name as keyof EmployeeFormData;
+    const { name, value } =
+      event.target;
+
+    const fieldName =
+      name as keyof EmployeeFormData;
+
+    let nextValue = value;
+
+    if (
+      fieldName === "phone" ||
+      fieldName === "emergencyContact"
+    ) {
+      nextValue = value
+        .replace(/\D/g, "")
+        .slice(0, 10);
+    }
 
     setFormData((previous) => ({
       ...previous,
       [fieldName]:
         fieldName === "employmentType"
-          ? (value as EmploymentType)
-          : value,
+          ? (nextValue as EmploymentType)
+          : nextValue,
     }));
   };
 
@@ -616,13 +632,23 @@ export default function AddEmployeeModal({
 
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      showToast("Please select a valid image", "error");
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+      showToast(
+        "Only JPG, JPEG, PNG and WEBP images are allowed",
+        "error",
+      );
+      event.target.value = "";
       return;
     }
 
-    if (file.size > 2 * 1024 * 1024) {
-      showToast("Profile image must be below 2 MB", "error");
+    if (file.size > 5 * 1024 * 1024) {
+      showToast("Profile image must be below 5 MB", "error");
       return;
     }
 
@@ -651,12 +677,16 @@ export default function AddEmployeeModal({
     if (
       !formData.fullName ||
       !formData.email ||
+      !formData.dob ||
       !formData.phone ||
+      !formData.gender ||
+      !formData.address ||
       !formData.department ||
       !formData.designation ||
       !formData.employmentType ||
       !formData.shift ||
-      !formData.joiningDate
+      !formData.joiningDate ||
+      !formData.monthlySalary
     ) {
       showToast("Please fill all required fields", "error");
       return;
@@ -872,17 +902,20 @@ export default function AddEmployeeModal({
                     </label>
                     <input
                       required
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
                       name="phone"
                       value={formData.phone}
                       onChange={handleChange}
-                      placeholder="Enter phone number"
+                      placeholder="Enter 10 digit phone number"
                       className={inputClass}
                     />
                   </div>
 
                   <div>
                     <label className="text-sm font-semibold text-gray-700 mb-2 block">
-                      Date of Birth
+                      Date of Birth <span className="text-red-500">*</span>
                     </label>
                     <EmployeeDatePicker
                       value={formData.dob}
@@ -899,9 +932,10 @@ export default function AddEmployeeModal({
 
                   <div>
                     <label className="text-sm font-semibold text-gray-700 mb-2 block">
-                      Gender
+                      Gender <span className="text-red-500">*</span>
                     </label>
                     <select
+                      required
                       name="gender"
                       value={formData.gender}
                       onChange={handleChange}
@@ -935,10 +969,13 @@ export default function AddEmployeeModal({
                       Emergency Contact
                     </label>
                     <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
                       name="emergencyContact"
                       value={formData.emergencyContact}
                       onChange={handleChange}
-                      placeholder="Enter emergency contact"
+                      placeholder="Enter 10 digit emergency contact"
                       className={inputClass}
                     />
                   </div>
@@ -967,7 +1004,7 @@ export default function AddEmployeeModal({
                           Upload photo
                         </span>
                         <span className="text-xs text-gray-400 mt-1">
-                          JPG or PNG, max 2 MB
+                          JPG, JPEG, PNG or WEBP, max 5 MB
                         </span>
                       </>
                     )}
@@ -986,7 +1023,7 @@ export default function AddEmployeeModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mt-5">
                 <div>
                   <label className="text-sm font-semibold text-gray-700 mb-2 block">
-                    Current Address
+                    Current Address <span className="text-red-500">*</span>
                   </label>
                   <textarea
                     name="address"
@@ -1128,7 +1165,7 @@ export default function AddEmployeeModal({
 
                 <div>
                   <label className="text-sm font-semibold text-gray-700 mb-2 block">
-                    Monthly Salary
+                    Monthly Salary <span className="text-red-500">*</span>
                   </label>
 
                   <div className="relative">
@@ -1137,6 +1174,7 @@ export default function AddEmployeeModal({
                       className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
                     />
                     <input
+                      required
                       type="number"
                       min="0"
                       step="0.01"
@@ -1193,7 +1231,7 @@ export default function AddEmployeeModal({
               ) : (
                 <>
                   <Save size={17} />
-                  Save Employee
+                  Add Employee
                 </>
               )}
             </button>

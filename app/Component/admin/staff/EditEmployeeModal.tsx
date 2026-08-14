@@ -1,12 +1,17 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   BriefcaseBusiness,
+  CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   FileText,
   IndianRupee,
   Loader2,
   Save,
+  Upload,
   User,
   X,
 } from "lucide-react";
@@ -18,6 +23,373 @@ type EditEmployeeModalProps = {
   onClose: () => void;
   onSaved: () => void;
 };
+
+type EmployeePhotoUploadResponse = {
+  success?: boolean;
+  url?: string;
+  error?: string;
+  message?: string;
+};
+
+const getToday = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+const formatPickerDate = (value: string) => {
+  if (!value) return "Select date";
+
+  const [year, month, day] = value.split("-").map(Number);
+
+  if (!year || !month || !day) {
+    return "Select date";
+  }
+
+  return new Date(year, month - 1, day).toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const parseDate = (value: string) => {
+  if (!value) return null;
+
+  const [year, month, day] = value.split("-").map(Number);
+
+  if (!year || !month || !day) {
+    return null;
+  }
+
+  return new Date(year, month - 1, day);
+};
+
+const toDateValue = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+const MONTH_OPTIONS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+const MIN_EMPLOYEE_YEAR = 1950;
+
+const isSameDate = (first: Date, second: Date) =>
+  first.getFullYear() === second.getFullYear() &&
+  first.getMonth() === second.getMonth() &&
+  first.getDate() === second.getDate();
+
+type EmployeeDatePickerProps = {
+  value: string;
+  max: string;
+  onChange: (value: string) => void;
+  ariaLabel: string;
+};
+
+function EmployeeDatePicker({
+  value,
+  max,
+  onChange,
+  ariaLabel,
+}: EmployeeDatePickerProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const selectedDate = parseDate(value);
+  const fallbackDate = parseDate(max) || new Date();
+
+  const [isOpen, setIsOpen] = useState(false);
+
+  const [viewDate, setViewDate] = useState(
+    selectedDate
+      ? new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1)
+      : new Date(fallbackDate.getFullYear(), fallbackDate.getMonth(), 1),
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!selectedDate) return;
+
+    setViewDate(
+      new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1),
+    );
+  }, [value]);
+
+  const calendarDays = useMemo(() => {
+    const firstDayOfMonth = new Date(
+      viewDate.getFullYear(),
+      viewDate.getMonth(),
+      1,
+    );
+
+    const gridStart = new Date(firstDayOfMonth);
+
+    const mondayBasedOffset = (firstDayOfMonth.getDay() + 6) % 7;
+
+    gridStart.setDate(gridStart.getDate() - mondayBasedOffset);
+
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(gridStart);
+
+      date.setDate(gridStart.getDate() + index);
+
+      return date;
+    });
+  }, [viewDate]);
+
+  const maxDate = parseDate(max);
+
+  const yearOptions = useMemo(() => {
+    const maximumYear = maxDate?.getFullYear() || new Date().getFullYear();
+
+    return Array.from(
+      {
+        length: maximumYear - MIN_EMPLOYEE_YEAR + 1,
+      },
+      (_, index) => maximumYear - index,
+    );
+  }, [max]);
+
+  const isDisabled = (date: Date) => {
+    if (!maxDate) return false;
+
+    const normalized = new Date(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+    );
+
+    return normalized > maxDate;
+  };
+
+  const setCalendarMonth = (year: number, month: number) => {
+    let nextYear = year;
+    let nextMonth = month;
+
+    if (
+      maxDate &&
+      (nextYear > maxDate.getFullYear() ||
+        (nextYear === maxDate.getFullYear() && nextMonth > maxDate.getMonth()))
+    ) {
+      nextYear = maxDate.getFullYear();
+      nextMonth = maxDate.getMonth();
+    }
+
+    setViewDate(new Date(nextYear, nextMonth, 1));
+  };
+
+  const changeMonth = (offset: number) => {
+    const candidate = new Date(
+      viewDate.getFullYear(),
+      viewDate.getMonth() + offset,
+      1,
+    );
+
+    setCalendarMonth(candidate.getFullYear(), candidate.getMonth());
+  };
+
+  const handleMonthChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    setCalendarMonth(viewDate.getFullYear(), Number(event.target.value));
+  };
+
+  const handleYearChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    setCalendarMonth(Number(event.target.value), viewDate.getMonth());
+  };
+
+  const nextMonthDisabled = Boolean(
+    maxDate &&
+    viewDate.getFullYear() === maxDate.getFullYear() &&
+    viewDate.getMonth() >= maxDate.getMonth(),
+  );
+
+  return (
+    <div ref={containerRef} className="relative min-w-0">
+      <button
+        type="button"
+        onClick={() => setIsOpen((previous) => !previous)}
+        className={`flex w-full min-w-0 items-center gap-3 rounded-xl border bg-white px-4 py-3 text-left text-sm transition-colors ${
+          isOpen
+            ? "border-[#b89565] ring-2 ring-[#b89565]/15"
+            : "border-gray-200 hover:border-[#b89565]"
+        }`}
+        aria-expanded={isOpen}
+        aria-label={ariaLabel}
+      >
+        <CalendarDays size={17} className="shrink-0 text-[#b89565]" />
+
+        <span className="min-w-0 flex-1 truncate font-medium text-gray-700">
+          {formatPickerDate(value)}
+        </span>
+
+        <ChevronDown
+          size={15}
+          className={`shrink-0 text-gray-400 transition-transform ${
+            isOpen ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {isOpen && (
+        <div className="absolute left-0 top-full z-[140] mt-2 w-[290px] max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-100 bg-white p-4 shadow-2xl">
+          <div className="mb-4 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => changeMonth(-1)}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-[#0F2C23]"
+              aria-label="Previous month"
+            >
+              <ChevronLeft size={16} />
+            </button>
+
+            <select
+              value={viewDate.getMonth()}
+              onChange={handleMonthChange}
+              className="min-w-0 flex-1 cursor-pointer rounded-lg border border-gray-200 bg-white px-2 py-2 text-xs font-semibold text-[#0F2C23] outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+              aria-label="Select month"
+            >
+              {MONTH_OPTIONS.map((month, index) => {
+                const disabled = Boolean(
+                  maxDate &&
+                  viewDate.getFullYear() === maxDate.getFullYear() &&
+                  index > maxDate.getMonth(),
+                );
+
+                return (
+                  <option key={month} value={index} disabled={disabled}>
+                    {month}
+                  </option>
+                );
+              })}
+            </select>
+
+            <select
+              value={viewDate.getFullYear()}
+              onChange={handleYearChange}
+              className="w-[92px] shrink-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-2 py-2 text-xs font-semibold text-[#0F2C23] outline-none transition-colors hover:border-[#b89565] focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/10"
+              aria-label="Select year"
+            >
+              {yearOptions.map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => changeMonth(1)}
+              disabled={nextMonthDisabled}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-[#0F2C23] disabled:cursor-not-allowed disabled:opacity-40"
+              aria-label="Next month"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+
+          <div className="mb-2 grid grid-cols-7 text-center">
+            {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((day) => (
+              <span
+                key={day}
+                className="py-1 text-[10px] font-bold uppercase text-gray-400"
+              >
+                {day}
+              </span>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-1">
+            {calendarDays.map((date) => {
+              const dateValue = toDateValue(date);
+
+              const selected = selectedDate
+                ? isSameDate(date, selectedDate)
+                : false;
+
+              const outsideMonth = date.getMonth() !== viewDate.getMonth();
+
+              const disabled = isDisabled(date);
+
+              return (
+                <button
+                  key={dateValue}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => {
+                    onChange(dateValue);
+                    setIsOpen(false);
+                  }}
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold transition-colors ${
+                    selected
+                      ? "bg-[#0F2C23] text-white shadow-sm"
+                      : outsideMonth
+                        ? "text-gray-300 hover:bg-gray-50"
+                        : "text-gray-700 hover:bg-[#f8f3eb] hover:text-[#0F2C23]"
+                  } disabled:cursor-not-allowed disabled:text-gray-200 disabled:hover:bg-transparent`}
+                >
+                  {date.getDate()}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 flex items-center justify-end border-t border-gray-100 pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                const todayValue = getToday();
+                const nextValue = todayValue > max ? max : todayValue;
+
+                if (!isDisabled(parseDate(nextValue) || new Date())) {
+                  onChange(nextValue);
+                }
+
+                setIsOpen(false);
+              }}
+              className="text-xs font-bold text-[#0F2C23] transition-colors hover:text-[#b89565]"
+            >
+              Today
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const emptyForm = {
   fullName: "",
@@ -45,9 +417,13 @@ export default function EditEmployeeModal({
   onClose,
   onSaved,
 }: EditEmployeeModalProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const [formData, setFormData] = useState(emptyForm);
   const [employeeCode, setEmployeeCode] = useState("");
   const [profilePhoto, setProfilePhoto] = useState("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [isFetching, setIsFetching] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -56,11 +432,25 @@ export default function EditEmployeeModal({
     "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition-colors focus:border-[#b89565] focus:ring-2 focus:ring-[#b89565]/15";
 
   useEffect(() => {
+    return () => {
+      if (photoPreview) {
+        URL.revokeObjectURL(photoPreview);
+      }
+    };
+  }, [photoPreview]);
+
+  useEffect(() => {
     if (!isOpen || !employeeId) return;
 
     const fetchEmployee = async () => {
       setIsFetching(true);
       setErrorMessage("");
+      setPhotoFile(null);
+      setPhotoPreview(null);
+
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
 
       try {
         const response = await fetch(`/api/staff/${employeeId}`, {
@@ -73,15 +463,11 @@ export default function EditEmployeeModal({
         try {
           result = JSON.parse(responseText);
         } catch {
-          throw new Error(
-            "Employee API returned HTML instead of JSON.",
-          );
+          throw new Error("Employee API returned HTML instead of JSON.");
         }
 
         if (!response.ok || !result.success) {
-          throw new Error(
-            result.error || "Failed to fetch employee.",
-          );
+          throw new Error(result.error || "Failed to fetch employee.");
         }
 
         const employee = result.employee;
@@ -110,9 +496,7 @@ export default function EditEmployeeModal({
       } catch (error) {
         console.error("Edit employee fetch error:", error);
         setErrorMessage(
-          error instanceof Error
-            ? error.message
-            : "Failed to fetch employee.",
+          error instanceof Error ? error.message : "Failed to fetch employee.",
         );
       } finally {
         setIsFetching(false);
@@ -129,60 +513,182 @@ export default function EditEmployeeModal({
   ) => {
     const { name, value } = event.target;
 
+    let nextValue = value;
+
+    if (name === "phoneNumber" || name === "emergencyContact") {
+      nextValue = value.replace(/\D/g, "").slice(0, 10);
+    }
+
     setFormData((previous) => ({
       ...previous,
-      [name]: value,
+      [name]: nextValue,
     }));
+  };
+
+  const handlePhotoChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+    if (!allowedTypes.includes(file.type)) {
+      showToast("Only JPG, JPEG, PNG and WEBP images are allowed", "error");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      showToast("Profile image must be below 5 MB", "error");
+      event.target.value = "";
+      return;
+    }
+
+    if (photoPreview) {
+      URL.revokeObjectURL(photoPreview);
+    }
+
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
   };
 
   const handleClose = () => {
     if (isSaving) return;
 
+    if (photoPreview) {
+      URL.revokeObjectURL(photoPreview);
+    }
+
     setFormData(emptyForm);
     setEmployeeCode("");
     setProfilePhoto("");
+    setPhotoFile(null);
+    setPhotoPreview(null);
     setErrorMessage("");
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+
     onClose();
   };
 
-  const handleSubmit = async (
-    event: React.FormEvent<HTMLFormElement>,
-  ) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (!employeeId) return;
 
+    if (
+      !formData.fullName ||
+      !formData.email ||
+      !formData.dob ||
+      !formData.phoneNumber ||
+      !formData.gender ||
+      !formData.address ||
+      !formData.department ||
+      !formData.designation ||
+      !formData.employmentType ||
+      !formData.shift ||
+      !formData.joiningDate ||
+      !formData.monthlySalary
+    ) {
+      showToast("Please fill all required fields", "error");
+      return;
+    }
+
     setIsSaving(true);
 
     try {
+      let updatedProfilePhoto = profilePhoto;
+
+      if (photoFile) {
+        const uploadData = new FormData();
+
+        uploadData.append("file", photoFile);
+
+        /*
+         * action=edit makes the upload
+         * endpoint check staff:edit
+         * instead of staff:add.
+         */
+        const uploadResponse = await fetch("/api/staff/upload?action=edit", {
+          method: "POST",
+          body: uploadData,
+        });
+
+        const uploadResponseText = await uploadResponse.text();
+
+        let uploadResult: EmployeePhotoUploadResponse;
+
+        try {
+          uploadResult = JSON.parse(
+            uploadResponseText,
+          ) as EmployeePhotoUploadResponse;
+        } catch {
+          throw new Error(
+            "Employee photo upload API returned HTML instead of JSON.",
+          );
+        }
+
+        if (!uploadResponse.ok || !uploadResult.success || !uploadResult.url) {
+          throw new Error(
+            uploadResult.error ||
+              uploadResult.message ||
+              "Failed to upload employee photo.",
+          );
+        }
+
+        updatedProfilePhoto = uploadResult.url;
+      }
+
       const response = await fetch(`/api/staff/${employeeId}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          ...formData,
+          profilePhoto: updatedProfilePhoto,
+        }),
       });
 
       const responseText = await response.text();
+
       let result: any;
 
       try {
         result = JSON.parse(responseText);
       } catch {
-        throw new Error(
-          "Employee update API returned HTML instead of JSON.",
-        );
+        throw new Error("Employee update API returned HTML instead of JSON.");
       }
 
       if (!response.ok || !result.success) {
         throw new Error(result.error || "Failed to update employee.");
       }
 
+      setProfilePhoto(updatedProfilePhoto);
+
+      if (photoPreview) {
+        URL.revokeObjectURL(photoPreview);
+      }
+
+      setPhotoFile(null);
+      setPhotoPreview(null);
+
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+
       showToast("Employee updated successfully");
+
       onSaved();
     } catch (error) {
       console.error("Edit employee error:", error);
-      showToast("Failed to update employee", "error");
+
+      showToast(
+        error instanceof Error ? error.message : "Failed to update employee",
+        "error",
+      );
     } finally {
       setIsSaving(false);
     }
@@ -222,10 +728,7 @@ export default function EditEmployeeModal({
 
         {isFetching ? (
           <div className="min-h-[420px] bg-[#f8faf9] flex flex-col items-center justify-center gap-4">
-            <Loader2
-              size={38}
-              className="animate-spin text-[#0F2C23]"
-            />
+            <Loader2 size={38} className="animate-spin text-[#0F2C23]" />
             <p className="text-sm font-medium text-gray-500">
               Loading employee information...
             </p>
@@ -238,9 +741,7 @@ export default function EditEmployeeModal({
             <h3 className="text-lg font-bold text-[#0F2C23]">
               Employee could not be loaded
             </h3>
-            <p className="text-sm text-gray-500 mt-2">
-              {errorMessage}
-            </p>
+            <p className="text-sm text-gray-500 mt-2">{errorMessage}</p>
           </div>
         ) : (
           <form
@@ -254,17 +755,14 @@ export default function EditEmployeeModal({
 
                 <div className="relative z-10 flex items-center gap-4 sm:gap-5">
                   <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-white/15 bg-white/10 shadow-lg sm:h-20 sm:w-20">
-                    {profilePhoto ? (
+                    {photoPreview || profilePhoto ? (
                       <img
-                        src={profilePhoto}
+                        src={photoPreview || profilePhoto}
                         alt={formData.fullName}
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      <User
-                        size={28}
-                        className="text-[#d6bd93]"
-                      />
+                      <User size={28} className="text-[#d6bd93]" />
                     )}
                   </div>
 
@@ -333,31 +831,40 @@ export default function EditEmployeeModal({
                     </label>
                     <input
                       required
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
                       name="phoneNumber"
                       value={formData.phoneNumber}
                       onChange={handleChange}
+                      placeholder="Enter 10 digit phone number"
                       className={inputClass}
                     />
                   </div>
 
                   <div>
                     <label className="text-sm font-semibold text-gray-700 mb-2 block">
-                      Date of Birth
+                      Date of Birth <span className="text-red-500">*</span>
                     </label>
-                    <input
-                      type="date"
-                      name="dob"
+                    <EmployeeDatePicker
                       value={formData.dob}
-                      onChange={handleChange}
-                      className={inputClass}
+                      max={getToday()}
+                      onChange={(value) =>
+                        setFormData((previous) => ({
+                          ...previous,
+                          dob: value,
+                        }))
+                      }
+                      ariaLabel="Select employee date of birth"
                     />
                   </div>
 
                   <div>
                     <label className="text-sm font-semibold text-gray-700 mb-2 block">
-                      Gender
+                      Gender <span className="text-red-500">*</span>
                     </label>
                     <select
+                      required
                       name="gender"
                       value={formData.gender}
                       onChange={handleChange}
@@ -391,19 +898,74 @@ export default function EditEmployeeModal({
                       Emergency Contact
                     </label>
                     <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
                       name="emergencyContact"
                       value={formData.emergencyContact}
                       onChange={handleChange}
+                      placeholder="Enter 10 digit emergency contact"
                       className={inputClass}
                     />
+                  </div>
+
+                  <div className="lg:col-span-3">
+                    <label className="text-sm font-semibold text-gray-700 mb-2 block">
+                      Profile Photo
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={isSaving}
+                      className="w-full max-w-[210px] h-[210px] rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 overflow-hidden flex flex-col items-center justify-center hover:border-[#b89565] hover:bg-[#fcfaf7] transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {photoPreview || profilePhoto ? (
+                        <img
+                          src={photoPreview || profilePhoto}
+                          alt="Employee preview"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <>
+                          <Upload size={25} className="text-gray-400" />
+                          <span className="text-sm font-semibold text-gray-700 mt-3">
+                            Upload photo
+                          </span>
+                          <span className="text-xs text-gray-400 mt-1">
+                            JPG, JPEG, PNG or WEBP, max 5 MB
+                          </span>
+                        </>
+                      )}
+                    </button>
+
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handlePhotoChange}
+                      className="hidden"
+                    />
+
+                    {(photoPreview || profilePhoto) && (
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={isSaving}
+                        className="mt-2 text-xs font-semibold text-[#b89565] hover:text-[#0F2C23] disabled:opacity-50"
+                      >
+                        Change profile photo
+                      </button>
+                    )}
                   </div>
 
                   <div className="lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-5">
                     <div>
                       <label className="text-sm font-semibold text-gray-700 mb-2 block">
-                        Current Address
+                        Current Address <span className="text-red-500">*</span>
                       </label>
                       <textarea
+                        required
                         name="address"
                         value={formData.address}
                         onChange={handleChange}
@@ -520,20 +1082,24 @@ export default function EditEmployeeModal({
 
                   <div>
                     <label className="text-sm font-semibold text-gray-700 mb-2 block">
-                      Joining Date
+                      Joining Date <span className="text-red-500">*</span>
                     </label>
-                    <input
-                      type="date"
-                      name="joiningDate"
+                    <EmployeeDatePicker
                       value={formData.joiningDate}
-                      onChange={handleChange}
-                      className={inputClass}
+                      max={getToday()}
+                      onChange={(value) =>
+                        setFormData((previous) => ({
+                          ...previous,
+                          joiningDate: value,
+                        }))
+                      }
+                      ariaLabel="Select employee joining date"
                     />
                   </div>
 
                   <div>
                     <label className="text-sm font-semibold text-gray-700 mb-2 block">
-                      Monthly Salary
+                      Monthly Salary <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
                       <IndianRupee
@@ -541,6 +1107,7 @@ export default function EditEmployeeModal({
                         className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
                       />
                       <input
+                        required
                         type="number"
                         min="0"
                         step="0.01"

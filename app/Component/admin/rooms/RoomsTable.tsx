@@ -327,9 +327,22 @@ export default function RoomsTable({
                   0,
                 );
 
-                const plainDescription = String(
-                  room.description || "",
-                ).replace(/<[^>]+>/g, "");
+                const plainDescription = String(room.description || "")
+                  .replace(/<[^>]+>/g, " ")
+                  .replace(/&nbsp;/gi, " ")
+                  .replace(/&amp;/gi, "&")
+                  .replace(/&quot;/gi, '"')
+                  .replace(/&#39;/gi, "'")
+                  .replace(/&lt;/gi, "<")
+                  .replace(/&gt;/gi, ">")
+                  .replace(/&#(\d+);/g, (_, code) =>
+                    String.fromCharCode(Number(code)),
+                  )
+                  .replace(/&#x([0-9a-f]+);/gi, (_, code) =>
+                    String.fromCharCode(parseInt(code, 16)),
+                  )
+                  .replace(/\s+/g, " ")
+                  .trim();
 
                 const normalizedStatus =
                   normalizeRoomStatus(room.status);
@@ -358,12 +371,26 @@ export default function RoomsTable({
                             {room.room_name}
                           </h3>
 
-                          <p 
-                            className="text-xs text-[#94a3b8] font-medium mt-0.5 truncate max-w-[120px]"
-                            title={plainDescription || "No description"} 
-                          >
-                            {plainDescription || "No description"}
-                          </p>
+                          <div
+                            className="
+                              mt-0.5 max-w-[120px] truncate
+                              text-xs font-medium text-[#94a3b8]
+                              [&_p]:inline
+                              [&_p]:m-0
+                              [&_div]:inline
+                              [&_strong]:font-bold
+                              [&_b]:font-bold
+                              [&_em]:italic
+                              [&_i]:italic
+                              [&_u]:underline
+                              [&_s]:line-through
+                              [&_span]:inline
+                            "
+                            title={plainDescription || "No description"}
+                            dangerouslySetInnerHTML={{
+                              __html: room.description || "No description",
+                            }}
+                          />
                         </div>
                       </div>
                     </td>

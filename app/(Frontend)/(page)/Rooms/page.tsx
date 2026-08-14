@@ -8,7 +8,6 @@ import Link from "next/link";
 export default function RoomsPage() {
   // --- STATE MANAGEMENT ---
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
-  const [priceRange, setPriceRange] = useState(25000);
   const [selectedTypes, setSelectedTypes] = useState<string[]>(["All"]);
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
   
@@ -84,15 +83,13 @@ export default function RoomsPage() {
   };
 
   const filteredRooms = rooms.filter((room) => {
-    // Comma hata kar number mein convert karega
-    const safePrice = Number(String(room.price).replace(/,/g, ''));
-    const matchesPrice = safePrice <= priceRange;
-    
     const matchesType = selectedTypes.includes("All") || selectedTypes.includes(room.room_type);
-    const roomAmenities = room.amenities || []; 
+    const roomAmenities = Array.isArray(room.amenities)
+      ? room.amenities
+      : []; 
     const matchesAmenities = selectedAmenities.length === 0 || selectedAmenities.every((a) => roomAmenities.includes(a));
     
-    return matchesPrice && matchesType && matchesAmenities;
+    return matchesType && matchesAmenities;
   });
 
   const getPlainText = (html?: string) =>
@@ -270,7 +267,6 @@ export default function RoomsPage() {
                 <p className="text-gray-500 text-sm">Try resetting filters to explore all configurations.</p>
                 <button 
                   onClick={() => {
-                    setPriceRange(25000);
                     setSelectedTypes(["All"]);
                     setSelectedAmenities([]);
                   }}

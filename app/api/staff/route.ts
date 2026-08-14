@@ -377,58 +377,45 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = (await request.json()) as CreateEmployeeBody;
-
     const fullName = cleanText(body.fullName);
-
     const email = cleanText(body.email);
-
-    const dob = cleanOptionalText(body.dob);
-
+    const dob = cleanText(body.dob);
     const phoneNumber = cleanText(body.phoneNumber);
-
-    const gender = cleanOptionalText(body.gender);
-
+    const gender = cleanText(body.gender);
     const emergencyContact = cleanOptionalText(body.emergencyContact);
-
     const maritalStatus = cleanOptionalText(body.maritalStatus);
-
-    const address = cleanOptionalText(body.address);
-
+    const address = cleanText(body.address);
     const permanentAddress = cleanOptionalText(body.permanentAddress);
-
     const department = cleanText(body.department);
-
     const designation = cleanText(body.designation);
-
     const employmentType = cleanText(body.employmentType);
-
     const shift = cleanText(body.shift);
-
     const reportingTo = cleanOptionalText(body.reportingTo);
-
     const joiningDate = cleanText(body.joiningDate);
-
     const notes = cleanOptionalText(body.notes);
-
     const profilePhoto = cleanOptionalText(body.profilePhoto);
-
-    const monthlySalary = Number(body.monthlySalary || 0);
+    const monthlySalaryText = cleanText(body.monthlySalary);
+    const monthlySalary = Number(monthlySalaryText);
 
     if (
       !fullName ||
       !email ||
+      !dob ||
       !phoneNumber ||
+      !gender ||
+      !address ||
       !department ||
       !designation ||
       !employmentType ||
       !shift ||
-      !joiningDate
+      !joiningDate ||
+      !monthlySalaryText
     ) {
       return NextResponse.json(
         {
           success: false,
           message:
-            "Name, email, phone, department, designation, employment type, shift and joining date are required.",
+            "Name, email, date of birth, phone, gender, current address, department, designation, employment type, shift, joining date and monthly salary are required.",
         },
         { status: 400 },
       );
@@ -446,7 +433,7 @@ export async function POST(request: NextRequest) {
 
     const today = getToday();
 
-    if (dob && dob > today) {
+    if (dob > today) {
       return NextResponse.json(
         {
           success: false,

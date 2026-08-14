@@ -426,12 +426,12 @@ function BookingConfirmationPoster({
               MAIN CONTENT
           ==================================================== */}
 
-          <section className="mx-auto mt-7 grid h-[667px] w-[calc(100%-66px)] grid-cols-[2fr_1.05fr] gap-[14px]">
+          <section className="mx-auto mt-7 grid min-h-[667px] w-[calc(100%-66px)] grid-cols-[2fr_1.05fr] items-stretch gap-[14px]">
             {/* =================================================
                 LEFT SIDE
             ================================================== */}
 
-            <div className="grid grid-rows-[245px_394px] gap-[27px]">
+            <div className="grid grid-rows-[245px_auto] gap-[27px]">
               {/* ===============================================
                   INCLUSIONS
               ================================================ */}
@@ -504,25 +504,15 @@ function BookingConfirmationPoster({
                   MENU
               ================================================ */}
 
-              <section className="relative rounded-[16px] border-[1.3px] border-[#d88b14] bg-white/30 px-3 pb-[13px] pt-[23px]">
+              <section className="relative min-h-[394px] rounded-[16px] border-[1.3px] border-[#d88b14] bg-white/30 px-3 pb-[13px] pt-[23px]">
                 <SectionPill className="px-[21px]">
                   MENU CHOSEN ( VEG )
                 </SectionPill>
 
-                <div className="grid h-full grid-cols-[182px_1fr]">
-                  {/* MENU LABELS */}
-
-                  <div
-                    className="grid h-full border-r-[1.5px] border-dotted border-[#d99126] pb-0 pl-[1px] pr-[9px] pt-[1px]"
-                    style={{
-                      gridTemplateRows: `repeat(${displayedMenu.length}, minmax(0, 1fr))`,
-                    }}
-                  >
-                    {displayedMenu.map(({ category }, index) => (
-                      <div
-                        key={`${category}-${index}`}
-                        className="relative flex min-h-0 items-start justify-center"
-                      >
+                <div className="grid content-start grid-cols-[182px_1fr]">
+                  {displayedMenu.map(({ category, items }, index) => (
+                    <div key={`${category}-${index}`} className="contents">
+                      <div className="relative flex min-h-[56px] items-center justify-center border-r-[1.5px] border-dotted border-[#d99126] pr-[9px]">
                         <div className="flex min-h-[28px] w-[161px] items-center justify-center overflow-hidden rounded-[10px] border border-[#d78a0a] bg-[#00110d] px-2 pb-[2px] pt-[3px] text-center text-[14px] leading-[1.03] text-white">
                           <span className="line-clamp-2">
                             {index + 1}. {category.toUpperCase()}
@@ -530,34 +520,19 @@ function BookingConfirmationPoster({
                         </div>
 
                         {index < displayedMenu.length - 1 && (
-                          <Ornament className="absolute bottom-[-3px] w-[49px]" />
+                          <Ornament className="absolute bottom-[-4px] w-[49px]" />
                         )}
                       </div>
-                    ))}
-                  </div>
-
-                  {/* MENU VALUES */}
-
-                  <div
-                    className="grid h-full pl-[14px]"
-                    style={{
-                      gridTemplateRows: `repeat(${displayedMenu.length}, minmax(0, 1fr))`,
-                    }}
-                  >
-                    {displayedMenu.map(({ category, items }, index) => (
-                      <div
-                        key={`${category}-${index}`}
-                        className="relative min-h-0"
-                      >
+                      <div className="flex min-h-[56px] items-center pl-[57px] pr-[41px]">
                         <div
-                          className="absolute bottom-[6px] left-[43px] right-[41px] min-h-[21px] overflow-hidden border-b border-[#3d3d3d] px-[6px] pb-[2px] text-left text-[15px] leading-[1.05] whitespace-nowrap text-ellipsis"
+                          className="min-h-[21px] w-full overflow-hidden text-ellipsis whitespace-nowrap border-b border-[#3d3d3d] px-[6px] pb-[2px] text-left text-[15px] leading-[1.05]"
                           title={items.join(", ")}
                         >
                           {items.length > 0 ? items.join(", ") : "-"}
                         </div>
                       </div>
-                    ))}
-                  </div>
+                    </div>
+                  ))}
                 </div>
               </section>
             </div>
